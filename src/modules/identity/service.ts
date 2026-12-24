@@ -34,7 +34,10 @@ const LOCKED = "Too many attempts. Wait 15 minutes, or ask an administrator.";
  * A valid session is not enough to use the application: see `requireUser`.
  */
 export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
-  const found = await getAuth().api.getSession({ headers: await headers() });
+  // Read the request first: that marks the page as per-request, so a build never needs the
+  // sign-in settings.
+  const requestHeaders = await headers();
+  const found = await getAuth().api.getSession({ headers: requestHeaders });
   if (!found) return null;
 
   const db = getDb();
