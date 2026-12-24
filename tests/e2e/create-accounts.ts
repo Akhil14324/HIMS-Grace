@@ -45,11 +45,17 @@ async function main() {
     env.E2E_OTHER_BRANCH = (await db.branch.findFirstOrThrow({
       where: { hospitalId: { not: card.branch.hospitalId }, hospital: { code: { not: { startsWith: "T-" } } } },
     })).id;
-    for (const [key, extra] of Object.entries({ ...accounts, ...clinical })) {
+    for (const [key, extra] of Object.entries({ ...accounts, ...clinical, TWOBRANCH: clinical.DESK })) {
       const employeeId = `E2E-${key}-${run}`;
       await createUser(db, { employeeId, name: `Test ${key}`, password, mustChangePassword: false, ...extra });
       env[`E2E_${key}`] = employeeId;
     }
+    // The branch selector needs someone with more than one branch and no second sign-in step.
+    const [two, role] = await Promise.all([
+      db.user.findFirstOrThrow({ where: { employeeId: env.E2E_TWOBRANCH } }),
+      db.role.findUniqueOrThrow({ where: { code: "RECEPTIONIST" } }),
+    ]);
+    await db.userRole.create({ data: { userId: two.id, roleId: role.id, branchId: env.E2E_OTHER_BRANCH } });
   } finally {
     await db.$disconnect();
   }

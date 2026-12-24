@@ -8,8 +8,8 @@ import "dotenv/config";
 import { PrismaClient, type Sex } from "../src/generated/prisma/client";
 import { demoHospitals } from "../src/modules/organization/demo-data";
 import { demoPatients } from "../src/modules/patients/demo-data";
-import { moduleRegistry, platformCapabilities } from "../src/modules/registry";
 import { createAdapter } from "../src/server/db/adapter";
+import { syncModules } from "../scripts/lib/sync-modules";
 import { syncRoles } from "../scripts/lib/sync-roles";
 import { departmentCatalogue } from "./department-catalogue";
 import { assertLocalDatabase } from "./local-only";
@@ -49,15 +49,7 @@ const extraPatients = [
 async function main() {
   await syncRoles(db);
 
-  const moduleIds = new Map<string, string>();
-  for (const [entry, isCore] of [
-    ...moduleRegistry.map((m) => [m, false] as const),
-    ...platformCapabilities.map((m) => [m, true] as const),
-  ]) {
-    const data = { name: entry.name, category: entry.section, isCore };
-    const row = await db.module.upsert({ where: { code: entry.code }, update: data, create: { code: entry.code, ...data } });
-    moduleIds.set(entry.code, row.id);
-  }
+  const moduleIds = await syncModules(db);
 
   const serviceIds = new Map<string, string>();
   for (const [code, name, moduleCode, category, , minutes] of services) {

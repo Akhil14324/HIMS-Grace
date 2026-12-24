@@ -8,12 +8,23 @@ import { authorize, requirePermission, type Actor } from "@/modules/access/servi
 import { auditedChange } from "@/modules/audit/service";
 import { getDb } from "@/server/db/client";
 
+import { ownBranches } from "./policy";
+
 export const LOCATION_TYPES: LocationType[] = ["BUILDING", "FLOOR", "WARD", "ROOM", "COUNTER", "OTHER"];
 export const DEPARTMENT_TYPES = ["CLINICAL", "DIAGNOSTIC", "SUPPORT", "ADMINISTRATIVE"];
 
 /** The hospitals and branches the caller may manage. */
 async function managed(actor: Actor) {
   return reachOf((await authorize(actor, "organisation", "create")).grants);
+}
+
+/** For the header selector: a signed-in user's own branches. It shows names and grants nothing. */
+export async function myBranches(actor: Actor) {
+  return getDb().branch.findMany({
+    where: ownBranches(actor.grants),
+    select: { id: true, name: true, hospital: { select: { id: true, name: true } } },
+    orderBy: [{ hospital: { name: "asc" } }, { code: "asc" }],
+  });
 }
 
 export async function listHospitals(actor: Actor) {

@@ -85,7 +85,7 @@ test("a Hospital Admin cannot open another hospital's branch, and others get no 
   await expect(admin.getByRole("heading", { name: "Page not found" })).toBeVisible();
   await admin.goto(`/departments?branch=${process.env.E2E_OTHER_BRANCH}`);
   await expect(main(admin).getByText("Departments of City Centre")).toBeVisible();
-  await expect(admin.getByRole("navigation", { name: "Branches" })).not.toContainText("Main Campus"); // The header switcher is demo data.
+  await expect(admin.getByRole("navigation", { name: "Branches" })).not.toContainText("Main Campus"); // Only the breadcrumb list, not the header switcher.
 
   const staff = await open();
   await staff.goto("/sign-in");

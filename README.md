@@ -60,8 +60,9 @@ For the database and browser tests, the test database also needs the migrations 
 ## Deployment
 
 See [backend setup and deployment](docs/BACKEND_SETUP.md): PostgreSQL logins, migrations,
-environment variables, build commands and Railway requirements. **A hosted copy cannot be signed
-into yet**: the seed and first-administrator scripts run against local databases only.
+environment variables, build commands and Railway requirements. After migrating a hosted database,
+`npm run db:bootstrap` loads roles and modules and creates the first Super Admin. Nothing has been
+deployed.
 
 ## Scripts
 
@@ -77,6 +78,7 @@ into yet**: the seed and first-administrator scripts run against local databases
 | `npm run db:migrate`, `npm run db:seed` | Apply migrations; load fictional data |
 | `npm run test:e2e` | Browser tests (needs local PostgreSQL; installed Edge; port 3100) |
 | `npm run auth:env`, `npm run auth:create-admin` | Add sign-in settings; create the first administrator |
+| `npm run db:bootstrap` | Roles, modules and first Super Admin, without demo data (hosted setup) |
 | `npm run db:validate` | Validate the Prisma schema |
 | `npm run db:generate` | Regenerate the Prisma client (also runs on install) |
 
@@ -84,9 +86,10 @@ into yet**: the seed and first-administrator scripts run against local databases
 
 | Working | Demo data only | Placeholder or not built |
 | --- | --- | --- |
-| Sign-in, sessions, two-step verification | Dashboard figures and activity | Appointments, OPD, IPD, laboratory, pharmacy, billing and other section pages |
-| Roles, permissions, audit, emergency access | Notifications | Consent wording and hospital logos |
-| Organisation, department and user administration | | Production bootstrap and deployment |
+| Sign-in, sessions, two-step verification | Notifications | Appointments, OPD, IPD, laboratory, pharmacy, billing and other section pages |
+| Roles, permissions, audit, emergency access | | Consent wording and hospital logos |
+| Organisation, department and user administration | | Deployment |
+| Header branch selector (your own branches) | | Dashboard figures and activity |
 | Patient registration, search, records, merge, consent, printing (manual check pending) | | |
 
 ## Documentation

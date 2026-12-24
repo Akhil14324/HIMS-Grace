@@ -102,7 +102,22 @@ access, allergies and insurance, ID format and appointment screens. Plan approve
 - Phase 2f was committed and pushed at the owner's request before the manual check was complete
 - Added [BACKEND_SETUP.md](BACKEND_SETUP.md) for the team that will host it. Nothing is deployed
 - Fixed: a fresh clone without `.env` failed to build. A clone from GitHub now passes `npm run check`
-- Open before hosting: a production bootstrap for roles and the first administrator (the seed and
-  that script run against local databases only)
 
 Next: finish the 2f manual check. Step 2g (appointments, queue, visits and encounters) has not started.
+
+## Production bootstrap (built and committed 2026-12-24)
+
+- `npm run db:bootstrap`: roles, permissions, modules and the first Super Admin, no demo data;
+  the database name must be typed to confirm. The demo seed and local scripts stay local-only
+- Tried on an empty local database: migrate, bootstrap twice, then sign in through the built app,
+  which asked for two-step verification. The hidden-password typing was not tried in a real terminal
+- 48 unit, 109 database and 32 browser tests; lint, typecheck, build pass; audit clean
+- Not tried against any hosted database
+
+## Real hospitals in the header (built and committed 2026-12-24)
+
+- The branch selector lists open branches where the user's roles apply, from the database; with
+  none it says "No branch yet". The choice is a display preference and grants nothing
+- Dashboard demo figures and activity removed: every branch shows "Not available"
+- Notifications are still demo items
+- 48 unit, 110 database and 32 browser tests; lint, typecheck, build pass; audit clean

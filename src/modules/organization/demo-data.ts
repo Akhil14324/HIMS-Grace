@@ -1,4 +1,4 @@
-/** FICTIONAL demonstration data. */
+/** FICTIONAL demonstration data, loaded by the local seed only. */
 export const demoHospitals = [
   {
     name: "Sunrise Demo Hospital",
@@ -12,13 +12,3 @@ export const demoHospitals = [
     branches: [{ id: "lakeview-city", name: "City Centre" }],
   },
 ] as const;
-
-export type DemoBranchId = (typeof demoHospitals)[number]["branches"][number]["id"];
-
-/** A display preference only. It grants no access and must never be used to authorise. */
-export const BRANCH_COOKIE = "hims_branch";
-
-export function resolveBranchId(value: string | undefined): DemoBranchId {
-  const ids: DemoBranchId[] = demoHospitals.flatMap((h) => h.branches.map((b) => b.id));
-  return ids.find((id) => id === value) ?? "sunrise-main";
-}

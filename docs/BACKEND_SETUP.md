@@ -4,20 +4,13 @@ For the team hosting the database and application. **HIMS is not ready for real 
 data only. Nothing has been deployed, and no Railway configuration is in this repository. The
 Railway section is what the code requires, not a tested recipe.
 
-## Read this first: what stops a hosted deployment today
+## Read this first
 
-The seed (`npm run db:seed`) and the first-administrator script (`npm run auth:create-admin`)
-**refuse to run against any database that is not on the same computer**, and refuse when
-`NODE_ENV=production` (`prisma/local-only.ts`). This is deliberate: the seed writes fictional data.
-
-The roles and permissions are loaded only by that seed. So on a hosted database, after migrations:
-
-- there are no roles, permissions, modules or services, and
-- there is no way to create the first Super Admin, so nobody can sign in.
-
-A separate, reviewed production bootstrap (roles, permissions, module list, first administrator; no
-demo patients) has to be written before a hosted copy is usable. **Do not remove the local-only
-check to work around this**, and do not copy a local database to the server.
+A hosted database is prepared in two steps, both run by a person on your team: apply the migrations,
+then run the [production bootstrap](#production-bootstrap). The demo seed (`npm run db:seed`) and
+`npm run auth:create-admin` **refuse any database that is not on the same computer**
+(`prisma/local-only.ts`). That is deliberate. Do not remove the check, and do not copy a local
+database to the server.
 
 ## Requirements
 
@@ -70,7 +63,7 @@ variable store, never in Git.
 | `DATABASE_URL` | Application | `hims_app` login |
 | `BETTER_AUTH_SECRET` | Application | At least 32 characters of random text. Generate a new one per environment |
 | `BETTER_AUTH_URL` | Application | The public address, e.g. `https://hims.example.org`. With `https`, cookies are marked Secure |
-| `MIGRATION_DATABASE_URL` | Migration step only | `hims_migrator` login |
+| `MIGRATION_DATABASE_URL` | Migrations and bootstrap only | `hims_migrator` login |
 | `SHADOW_DATABASE_URL` | Development only | Used when writing new migrations |
 | `TEST_DATABASE_URL`, `TEST_APP_DATABASE_URL` | Tests only | Both point at a disposable test database |
 
@@ -100,6 +93,42 @@ that `schema.prisma` cannot express.
 - Never edit a migration that has been applied; add a new one.
 - Never run `prisma migrate reset` or `prisma db push` against a shared or hosted database.
 
+## Production bootstrap
+
+Run after the first migration, and again after an upgrade that changes roles or modules. It needs an
+interactive terminal: either on your own computer with this repository installed (`npm ci`) and
+network access to the database, or in a shell on the host.
+
+On your own computer, give it the owner login for this terminal only. Typing it at the prompt keeps
+it out of the command history; it is visible on screen.
+
+```powershell
+$env:MIGRATION_DATABASE_URL = Read-Host 'Owner database URL'
+```
+
+```powershell
+npm run db:bootstrap
+```
+
+```powershell
+Remove-Item Env:MIGRATION_DATABASE_URL
+```
+
+What it does:
+
+1. Shows the database name and host, and continues only if you type the database name. **Check the
+   host**: without the variable above, it uses the one in your local `.env`.
+2. Loads roles, permissions and the module list. Role permissions are reset to what the code
+   defines.
+3. If there is no active Super Admin, asks for an employee ID, name and password (hidden). The
+   first sign-in requires two-step verification.
+
+It loads no hospitals, departments, services, patients or consent wording. The Super Admin creates
+hospitals, branches, departments, services, accounts and draft consent wording in the application.
+
+The header's branch selector lists the signed-in user's branches from the database. Dashboard
+figures are not built and show as not available, and the notifications menu still shows demo items.
+
 ## Build and start
 
 ```powershell
@@ -128,6 +157,7 @@ To be configured by the team. What the code needs:
 | Pre-deploy | `npm run db:migrate`, with `MIGRATION_DATABASE_URL` available |
 | Start | `npm start` |
 | Node version | As above |
+| First setup | `npm run db:bootstrap`, by a person, in a terminal. Never as a deploy step |
 | Database | PostgreSQL 18, with the two logins above created first. A managed database's default login is usually a superuser: do not give it to the application |
 
 Points to check on the first deployment:
@@ -143,5 +173,4 @@ Points to check on the first deployment:
 ## Before any real patient data
 
 The role matrix has not been reviewed, consent wording is placeholder, logos are fictional, Phase 2f
-has not been fully checked by hand, and there is no production bootstrap, backup plan or security
-review of a hosted setup. See [PROGRESS.md](PROGRESS.md) and [SECURITY_AUDIT.md](SECURITY_AUDIT.md).
+has not been fully checked by hand, and there is no backup plan or security review of a hosted setup. See [PROGRESS.md](PROGRESS.md) and [SECURITY_AUDIT.md](SECURITY_AUDIT.md).

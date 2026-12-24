@@ -17,6 +17,7 @@
     "test:db": "vitest run -c vitest.db.config.mts",
     "db:migrate": "prisma migrate deploy",
     "db:seed": "prisma db seed",
+    "db:bootstrap": "tsx scripts/bootstrap-production.ts",
     "auth:env": "tsx scripts/setup-auth-env.ts",
     "auth:create-admin": "tsx scripts/create-admin.ts"
   },

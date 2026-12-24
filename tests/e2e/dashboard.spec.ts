@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import { signIn } from "./helpers";
+
 const figures = (page: Page) => page.getByRole("region", { name: "Key figures" });
 
 test("root redirects to the dashboard", async ({ page }) => {
@@ -7,10 +9,9 @@ test("root redirects to the dashboard", async ({ page }) => {
   await expect(page).toHaveURL(/\/dashboard$/);
 });
 
-test("shows labelled demo figures, work, activity and quick actions", async ({ page }) => {
+test("shows figures, work and activity as not available, with quick actions", async ({ page }) => {
   await page.goto("/dashboard");
   await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
-  await expect(page.getByText("Fictional demonstration data")).toBeVisible();
 
   for (const label of [
     "Registered patients", "Today's appointments", "OPD patients",
@@ -18,9 +19,11 @@ test("shows labelled demo figures, work, activity and quick actions", async ({ p
   ]) {
     await expect(figures(page).getByText(label)).toBeVisible();
   }
-  await expect(figures(page).getByText("12,480")).toBeVisible();
-  await expect(page.getByText("Pending department work: 69")).toBeVisible();
-  await expect(page.getByRole("row")).toHaveCount(6); // header and five activities
+  await expect(figures(page).getByText("Not available")).toHaveCount(6);
+  await expect(figures(page)).not.toContainText(/\d/);
+  await expect(page.getByRole("row")).toHaveCount(0);
+  // This account holds no role, so it is offered no hospital.
+  await expect(page.locator("header").first()).toContainText("No branch yet");
 
   const actions = {
     "Book appointment": "/appointments",
@@ -34,13 +37,22 @@ test("shows labelled demo figures, work, activity and quick actions", async ({ p
   }
 });
 
-test("switching branch changes the figures and survives a reload", async ({ page }) => {
-  await page.goto("/dashboard");
-  await page.getByRole("button", { name: /^Hospital and branch/ }).click();
-  await page.getByRole("menuitemradio", { name: "City Centre" }).click();
-  await expect(figures(page).getByText("6,890")).toBeVisible();
-  await page.reload();
-  await expect(figures(page).getByText("6,890")).toBeVisible();
+test.describe("with two branches", () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  test("the selector offers only those two and remembers the choice", async ({ page }) => {
+    await signIn(page, "TWOBRANCH");
+    const selector = page.getByRole("button", { name: /^Hospital and branch/ });
+    const before = await selector.getAttribute("aria-label");
+    await selector.click();
+    const options = page.getByRole("menuitemradio");
+    await expect(options).toHaveCount(2);
+    await options.and(page.locator('[aria-checked="false"]')).click();
+    await expect(selector).not.toHaveAttribute("aria-label", before!);
+    const after = await selector.getAttribute("aria-label");
+    await page.reload();
+    await expect(selector).toHaveAttribute("aria-label", after!);
+  });
 });
 
 test("patient search opens with Ctrl+K, and refuses a role without patient access", async ({ page }) => {

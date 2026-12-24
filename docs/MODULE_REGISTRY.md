@@ -3,7 +3,7 @@
 The 45 modules of the original handoff (adopted 2026-12-24), in its order and numbering.
 Source of truth in code: `src/modules/registry.ts`. Keep both in step.
 
-Status: `scaffolded` means UI exists with demo data; `planned` means a placeholder only;
+Status: `scaffolded` means UI exists without real data; `planned` means a placeholder only;
 `in-progress` means some working screens exist.
 No module is complete. Codes are stable keys: never rename or reuse one.
 

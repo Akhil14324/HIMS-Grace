@@ -8,15 +8,18 @@ import { requireActor } from "@/modules/access/current";
 import { permits } from "@/modules/access/service";
 import { signOutAction } from "@/modules/identity/actions";
 import { requireUser } from "@/modules/identity/service";
-import { getSelectedBranchId } from "@/server/branch";
+import { BRANCH_COOKIE, pickBranch } from "@/modules/organization/policy";
+import { myBranches } from "@/modules/organization/service";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   // Each page checks again: layouts are not re-run on every navigation.
   const user = await requireUser();
   const actor = await requireActor();
   const emergencyAccess = permits(actor, "emergency-access", "create") || permits(actor, "emergency-access", "approve");
-  const sidebarOpen = (await cookies()).get("sidebar_state")?.value !== "false";
-  const branchId = await getSelectedBranchId();
+  const jar = await cookies();
+  const sidebarOpen = jar.get("sidebar_state")?.value !== "false";
+  const branches = await myBranches(actor);
+  const branchId = pickBranch(branches, jar.get(BRANCH_COOKIE)?.value)?.id;
 
   return (
     <SidebarProvider defaultOpen={sidebarOpen}>
@@ -24,6 +27,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <AppSidebar />
       <SidebarInset className="min-w-0">
         <AppHeader
+          branches={branches}
           branchId={branchId}
           patientSearch={permits(actor, "patient", "read")}
           user={{ name: user.name, employeeId: user.employeeId, twoFactorEnabled: user.twoFactorEnabled, emergencyAccess }}
