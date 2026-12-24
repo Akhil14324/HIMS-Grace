@@ -1,0 +1,125 @@
+// DRAFT core schema. No migration has been created or applied.
+// Review it before the first migration (see docs/DEVELOPMENT_ROADMAP.md).
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Hospital {
+  id        String   @id @default(uuid()) @db.Uuid
+  code      String   @unique
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  branches  Branch[]
+}
+
+model Branch {
+  id          String       @id @default(uuid()) @db.Uuid
+  hospitalId  String       @db.Uuid
+  code        String
+  name        String
+  isActive    Boolean      @default(true)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  hospital    Hospital     @relation(fields: [hospitalId], references: [id])
+  departments Department[]
+  visits      Visit[]
+
+  @@unique([hospitalId, code])
+}
+
+/// Departments are rows, not code, so any number can be configured per branch.
+model Department {
+  id         String      @id @default(uuid()) @db.Uuid
+  branchId   String      @db.Uuid
+  code       String
+  name       String
+  type       String
+  isActive   Boolean     @default(true)
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+  branch     Branch      @relation(fields: [branchId], references: [id])
+  encounters Encounter[]
+
+  @@unique([branchId, code])
+}
+
+/// `uhid` is the Permanent Patient ID: assigned once, never reused or edited.
+model Patient {
+  id          String    @id @default(uuid()) @db.Uuid
+  uhid        String    @unique
+  givenName   String
+  familyName  String?
+  dateOfBirth DateTime? @db.Date
+  sex         Sex       @default(UNKNOWN)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  visits      Visit[]
+
+  @@index([familyName, givenName])
+}
+
+/// One hospital visit or admission episode.
+model Visit {
+  id          String      @id @default(uuid()) @db.Uuid
+  visitNumber String      @unique
+  patientId   String      @db.Uuid
+  branchId    String      @db.Uuid
+  type        VisitType
+  startedAt   DateTime    @default(now())
+  endedAt     DateTime?
+  patient     Patient     @relation(fields: [patientId], references: [id])
+  branch      Branch      @relation(fields: [branchId], references: [id])
+  encounters  Encounter[]
+
+  @@index([patientId, startedAt])
+}
+
+/// One interaction with one department within a visit.
+model Encounter {
+  id              String     @id @default(uuid()) @db.Uuid
+  encounterNumber String     @unique
+  visitId         String     @db.Uuid
+  departmentId    String     @db.Uuid
+  startedAt       DateTime   @default(now())
+  endedAt         DateTime?
+  visit           Visit      @relation(fields: [visitId], references: [id])
+  department      Department @relation(fields: [departmentId], references: [id])
+
+  @@index([visitId])
+  @@index([departmentId, startedAt])
+}
+
+/// Append-only. Application code must never update or delete rows.
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  occurredAt DateTime @default(now())
+  actorId    String?
+  action     String
+  entityType String
+  entityId   String
+  branchId   String?  @db.Uuid
+  metadata   Json?
+
+  @@index([entityType, entityId])
+  @@index([occurredAt])
+}
+
+enum Sex {
+  FEMALE
+  MALE
+  OTHER
+  UNKNOWN
+}
+
+enum VisitType {
+  OUTPATIENT
+  INPATIENT
+  EMERGENCY
+}
