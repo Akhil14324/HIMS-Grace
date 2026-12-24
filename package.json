@@ -13,7 +13,10 @@
     "db:validate": "prisma validate",
     "postinstall": "prisma generate",
     "test": "vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:db": "vitest run -c vitest.db.config.mts",
+    "db:migrate": "prisma migrate deploy",
+    "db:seed": "prisma db seed"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",
@@ -24,7 +27,6 @@
     "dotenv": "^18.0.10",
     "lucide-react": "^1.96.0",
     "next": "16.5.3",
-    "pg": "^8.23.1",
     "radix-ui": "^1.9.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
@@ -42,8 +44,10 @@
     "@types/react-dom": "^19",
     "eslint": "^10",
     "eslint-config-next": "16.5.3",
+    "pg": "^8.23.1",
     "prisma": "^7.10.1",
     "tailwindcss": "4.3.3",
+    "tsx": "^4.23.16",
     "typescript": "^5",
     "vitest": "^5.1.2"
   },

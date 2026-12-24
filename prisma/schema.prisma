@@ -1,115 +1,19 @@
-// DRAFT core schema. No migration has been created or applied.
-// Review it before the first migration (see docs/DEVELOPMENT_ROADMAP.md).
+// Phase 2 schema. Tables and owners: docs/PHASE_2_DATA_MODEL.md.
+// CHECK constraints, triggers, sequences, grants and a few indexes are hand-written SQL in
+// prisma/migrations; Prisma does not model them.
+// createdById / updatedById are plain IDs, deliberately without foreign keys.
 
 generator client {
-  provider = "prisma-client"
-  output   = "../src/generated/prisma"
+  provider        = "prisma-client"
+  output          = "../src/generated/prisma"
+  previewFeatures = ["partialIndexes"]
 }
 
 datasource db {
   provider = "postgresql"
 }
 
-model Hospital {
-  id        String   @id @default(uuid()) @db.Uuid
-  code      String   @unique
-  name      String
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  branches  Branch[]
-}
-
-model Branch {
-  id          String       @id @default(uuid()) @db.Uuid
-  hospitalId  String       @db.Uuid
-  code        String
-  name        String
-  isActive    Boolean      @default(true)
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
-  hospital    Hospital     @relation(fields: [hospitalId], references: [id])
-  departments Department[]
-  visits      Visit[]
-
-  @@unique([hospitalId, code])
-}
-
-/// Departments are rows, not code, so any number can be configured per branch.
-model Department {
-  id         String      @id @default(uuid()) @db.Uuid
-  branchId   String      @db.Uuid
-  code       String
-  name       String
-  type       String
-  isActive   Boolean     @default(true)
-  createdAt  DateTime    @default(now())
-  updatedAt  DateTime    @updatedAt
-  branch     Branch      @relation(fields: [branchId], references: [id])
-  encounters Encounter[]
-
-  @@unique([branchId, code])
-}
-
-/// `uhid` is the Permanent Patient ID: assigned once, never reused or edited.
-model Patient {
-  id          String    @id @default(uuid()) @db.Uuid
-  uhid        String    @unique
-  givenName   String
-  familyName  String?
-  dateOfBirth DateTime? @db.Date
-  sex         Sex       @default(UNKNOWN)
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
-  visits      Visit[]
-
-  @@index([familyName, givenName])
-}
-
-/// One hospital visit or admission episode.
-model Visit {
-  id          String      @id @default(uuid()) @db.Uuid
-  visitNumber String      @unique
-  patientId   String      @db.Uuid
-  branchId    String      @db.Uuid
-  type        VisitType
-  startedAt   DateTime    @default(now())
-  endedAt     DateTime?
-  patient     Patient     @relation(fields: [patientId], references: [id])
-  branch      Branch      @relation(fields: [branchId], references: [id])
-  encounters  Encounter[]
-
-  @@index([patientId, startedAt])
-}
-
-/// One interaction with one department within a visit.
-model Encounter {
-  id              String     @id @default(uuid()) @db.Uuid
-  encounterNumber String     @unique
-  visitId         String     @db.Uuid
-  departmentId    String     @db.Uuid
-  startedAt       DateTime   @default(now())
-  endedAt         DateTime?
-  visit           Visit      @relation(fields: [visitId], references: [id])
-  department      Department @relation(fields: [departmentId], references: [id])
-
-  @@index([visitId])
-  @@index([departmentId, startedAt])
-}
-
-/// Append-only. Application code must never update or delete rows.
-model AuditLog {
-  id         String   @id @default(uuid()) @db.Uuid
-  occurredAt DateTime @default(now())
-  actorId    String?
-  action     String
-  entityType String
-  entityId   String
-  branchId   String?  @db.Uuid
-  metadata   Json?
-
-  @@index([entityType, entityId])
-  @@index([occurredAt])
-}
+// ───────────── Enums ─────────────
 
 enum Sex {
   FEMALE
@@ -122,4 +26,1210 @@ enum VisitType {
   OUTPATIENT
   INPATIENT
   EMERGENCY
+}
+
+enum Priority {
+  ROUTINE
+  URGENT
+  EMERGENCY
+}
+
+enum LocationType {
+  BUILDING
+  FLOOR
+  WARD
+  ROOM
+  COUNTER
+  OTHER
+}
+
+enum UserStatus {
+  ACTIVE
+  LOCKED
+  DEACTIVATED
+}
+
+enum PermissionScope {
+  INSTALLATION
+  HOSPITAL
+  BRANCH
+  DEPARTMENT
+  ASSIGNED
+  SELF
+}
+
+enum DepartmentPosition {
+  MEMBER
+  MANAGER
+}
+
+enum PatientStatus {
+  ACTIVE
+  TEMPORARY
+  INACTIVE
+  MERGED
+  DECEASED
+}
+
+enum AllergyStatus {
+  NOT_ASKED
+  NONE_KNOWN
+  RECORDED
+}
+
+enum IdentifierType {
+  ABHA
+  EXTERNAL_MRN
+  OTHER
+}
+
+enum MergeStatus {
+  REQUESTED
+  APPROVED
+  REJECTED
+  REVERSED
+}
+
+enum ConsentStatus {
+  GIVEN
+  WITHDRAWN
+}
+
+enum ClinicalEntryStatus {
+  ACTIVE
+  RESOLVED
+  ENTERED_IN_ERROR
+}
+
+enum AppointmentStatus {
+  BOOKED
+  CHECKED_IN
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+enum VisitStatus {
+  OPEN
+  CLOSED
+  CANCELLED
+}
+
+enum EncounterStatus {
+  PLANNED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum QueueStatus {
+  WAITING
+  CALLED
+  IN_SERVICE
+  DONE
+  SKIPPED
+  LEFT
+}
+
+enum RoutingCondition {
+  ALWAYS
+  IF_INSURED
+}
+
+enum ServiceRequestStatus {
+  ROUTED
+  UNROUTED
+  COMPLETED
+  CANCELLED
+}
+
+enum WorkItemStatus {
+  BLOCKED
+  PENDING
+  ACCEPTED
+  IN_PROGRESS
+  ON_HOLD
+  COMPLETED
+  REJECTED
+  CANCELLED
+}
+
+enum PendingOn {
+  DEPARTMENT
+  ROLE
+  USER
+  DEPENDENCY
+  PATIENT
+  EXTERNAL
+  NONE
+}
+
+enum DependencyType {
+  MUST_COMPLETE
+}
+
+enum AuditOutcome {
+  SUCCESS
+  DENIED
+  FAILED
+}
+
+enum ReviewOutcome {
+  JUSTIFIED
+  NOT_JUSTIFIED
+}
+
+// ───────────── Organisation ─────────────
+
+model Hospital {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  code        String   @unique
+  name        String
+  isActive    Boolean  @default(true)
+  version     Int      @default(1)
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+  createdById String?  @db.Uuid
+  updatedById String?  @db.Uuid
+
+  branches  Branch[]
+  userRoles UserRole[]
+
+  @@map("hospital")
+}
+
+model Branch {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  hospitalId  String   @db.Uuid
+  code        String
+  name        String
+  address     String?
+  timezone    String   @default("Asia/Kolkata")
+  isActive    Boolean  @default(true)
+  version     Int      @default(1)
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+  createdById String?  @db.Uuid
+  updatedById String?  @db.Uuid
+  hospital    Hospital @relation(fields: [hospitalId], references: [id], onDelete: Restrict)
+
+  departments        Department[]
+  locations          Location[]
+  serviceDepartments ServiceDepartment[]
+  routingRules       RoutingRule[]
+  userRoles          UserRole[]
+  patients           Patient[]
+  patientConsents    PatientConsent[]
+  visits             Visit[]
+  serviceRequests    ServiceRequest[]
+  emergencyAccesses  EmergencyAccess[]
+
+  @@unique([hospitalId, code])
+  @@map("branch")
+}
+
+/// Departments are rows, not code, so any number can be configured per branch.
+model Department {
+  id          String      @id @default(uuid(7)) @db.Uuid
+  branchId    String      @db.Uuid
+  parentId    String?     @db.Uuid
+  code        String
+  name        String
+  type        String
+  isActive    Boolean     @default(true)
+  version     Int         @default(1)
+  createdAt   DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime    @updatedAt @db.Timestamptz(3)
+  createdById String?     @db.Uuid
+  updatedById String?     @db.Uuid
+  branch      Branch      @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  parent      Department? @relation("DepartmentTree", fields: [parentId, branchId], references: [id, branchId], onDelete: Restrict, onUpdate: Restrict)
+
+  departmentsAsParent              Department[]        @relation("DepartmentTree")
+  locations                        Location[]
+  teams                            Team[]
+  departmentModules                DepartmentModule[]
+  serviceDepartments               ServiceDepartment[]
+  userRoles                        UserRole[]
+  userDepartments                  UserDepartment[]
+  appointments                     Appointment[]
+  encounters                       Encounter[]
+  queueEntries                     QueueEntry[]
+  serviceRequests                  ServiceRequest[]
+  workItemsAsSourceDepartment      WorkItem[]          @relation("WorkSource")
+  workItemsAsDestinationDepartment WorkItem[]          @relation("WorkDestination")
+
+  @@unique([branchId, code])
+  @@unique([id, branchId])
+  @@index([parentId])
+  @@map("department")
+}
+
+model Location {
+  id           String       @id @default(uuid(7)) @db.Uuid
+  branchId     String       @db.Uuid
+  parentId     String?      @db.Uuid
+  departmentId String?      @db.Uuid
+  type         LocationType
+  code         String
+  name         String
+  isActive     Boolean      @default(true)
+  version      Int          @default(1)
+  createdAt    DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime     @updatedAt @db.Timestamptz(3)
+  createdById  String?      @db.Uuid
+  updatedById  String?      @db.Uuid
+  branch       Branch       @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  parent       Location?    @relation("LocationTree", fields: [parentId, branchId], references: [id, branchId], onDelete: Restrict, onUpdate: Restrict)
+  department   Department?  @relation(fields: [departmentId, branchId], references: [id, branchId], onDelete: Restrict, onUpdate: Restrict)
+
+  locationsAsParent Location[]    @relation("LocationTree")
+  appointments      Appointment[]
+  encounters        Encounter[]
+  queueEntries      QueueEntry[]
+
+  @@unique([branchId, code])
+  @@unique([id, branchId])
+  @@map("location")
+}
+
+model Team {
+  id           String     @id @default(uuid(7)) @db.Uuid
+  departmentId String     @db.Uuid
+  code         String
+  name         String
+  isActive     Boolean    @default(true)
+  version      Int        @default(1)
+  createdAt    DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime   @updatedAt @db.Timestamptz(3)
+  createdById  String?    @db.Uuid
+  updatedById  String?    @db.Uuid
+  department   Department @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+
+  teamMembers      TeamMember[]
+  routingRuleSteps RoutingRuleStep[]
+  workItems        WorkItem[]
+
+  @@unique([departmentId, code])
+  @@unique([id, departmentId])
+  @@map("team")
+}
+
+model TeamMember {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  teamId      String    @db.Uuid
+  userId      String    @db.Uuid
+  validFrom   DateTime  @default(now()) @db.Timestamptz(3)
+  validTo     DateTime? @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
+  createdById String?   @db.Uuid
+  updatedById String?   @db.Uuid
+  team        Team      @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  user        User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([teamId, userId, validFrom])
+  @@map("team_member")
+}
+
+// ───────────── Catalogue and routing ─────────────
+
+/// Seeded from src/modules/registry.ts.
+model Module {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  code      String   @unique
+  name      String
+  category  String
+  isCore    Boolean  @default(false)
+  isActive  Boolean  @default(true)
+  version   Int      @default(1)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  services          Service[]
+  departmentModules DepartmentModule[]
+
+  @@map("module")
+}
+
+model Service {
+  id                       String   @id @default(uuid(7)) @db.Uuid
+  code                     String   @unique
+  name                     String
+  moduleId                 String   @db.Uuid
+  category                 String
+  requiresEncounter        Boolean  @default(true)
+  defaultPriority          Priority @default(ROUTINE)
+  defaultTurnaroundMinutes Int?
+  isActive                 Boolean  @default(true)
+  version                  Int      @default(1)
+  createdAt                DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt                DateTime @updatedAt @db.Timestamptz(3)
+  createdById              String?  @db.Uuid
+  updatedById              String?  @db.Uuid
+  module                   Module   @relation(fields: [moduleId], references: [id], onDelete: Restrict)
+
+  serviceDepartments          ServiceDepartment[]
+  routingRules                RoutingRule[]
+  routingRuleSteps            RoutingRuleStep[]
+  serviceDocumentRequirements ServiceDocumentRequirement[]
+  appointments                Appointment[]
+  serviceRequests             ServiceRequest[]
+  workItems                   WorkItem[]
+
+  @@index([moduleId])
+  @@map("service")
+}
+
+model DepartmentModule {
+  id           String     @id @default(uuid(7)) @db.Uuid
+  departmentId String     @db.Uuid
+  moduleId     String     @db.Uuid
+  isEnabled    Boolean    @default(true)
+  settings     Json?
+  createdAt    DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime   @updatedAt @db.Timestamptz(3)
+  createdById  String?    @db.Uuid
+  updatedById  String?    @db.Uuid
+  department   Department @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  module       Module     @relation(fields: [moduleId], references: [id], onDelete: Restrict)
+
+  @@unique([departmentId, moduleId])
+  @@map("department_module")
+}
+
+/// Which departments can perform a service, per branch. Lowest rank wins.
+model ServiceDepartment {
+  id            String     @id @default(uuid(7)) @db.Uuid
+  serviceId     String     @db.Uuid
+  branchId      String     @db.Uuid
+  departmentId  String     @db.Uuid
+  rank          Int        @default(1)
+  visitType     VisitType?
+  priority      Priority?
+  effectiveFrom DateTime   @default(now()) @db.Timestamptz(3)
+  effectiveTo   DateTime?  @db.Timestamptz(3)
+  isActive      Boolean    @default(true)
+  version       Int        @default(1)
+  createdAt     DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime   @updatedAt @db.Timestamptz(3)
+  createdById   String?    @db.Uuid
+  updatedById   String?    @db.Uuid
+  service       Service    @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  branch        Branch     @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  department    Department @relation(fields: [departmentId, branchId], references: [id, branchId], onDelete: Restrict, onUpdate: Restrict)
+
+  // Rebuilt with NULLS NOT DISTINCT in the hand-written migration.
+
+  workItems WorkItem[]
+
+  @@unique([serviceId, branchId, departmentId, visitType, priority, effectiveFrom], map: "service_department_rule_key")
+  @@index([serviceId, branchId, isActive, rank])
+  @@map("service_department")
+}
+
+model RoutingRule {
+  id            String     @id @default(uuid(7)) @db.Uuid
+  code          String
+  serviceId     String     @db.Uuid
+  branchId      String     @db.Uuid
+  visitType     VisitType?
+  priority      Priority?
+  effectiveFrom DateTime   @default(now()) @db.Timestamptz(3)
+  effectiveTo   DateTime?  @db.Timestamptz(3)
+  isActive      Boolean    @default(true)
+  version       Int        @default(1)
+  createdAt     DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime   @updatedAt @db.Timestamptz(3)
+  createdById   String?    @db.Uuid
+  updatedById   String?    @db.Uuid
+  service       Service    @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  branch        Branch     @relation(fields: [branchId], references: [id], onDelete: Restrict)
+
+  routingRuleSteps RoutingRuleStep[]
+  serviceRequests  ServiceRequest[]
+
+  @@unique([branchId, code])
+  @@index([serviceId, branchId, isActive])
+  @@map("routing_rule")
+}
+
+model RoutingRuleStep {
+  id                String           @id @default(uuid(7)) @db.Uuid
+  ruleId            String           @db.Uuid
+  stepKey           String
+  serviceId         String           @db.Uuid
+  teamId            String?          @db.Uuid
+  condition         RoutingCondition @default(ALWAYS)
+  isMandatory       Boolean          @default(true)
+  dependsOnStepKeys String[]         @default([])
+  dueWithinMinutes  Int?
+  createdAt         DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime         @updatedAt @db.Timestamptz(3)
+  rule              RoutingRule      @relation(fields: [ruleId], references: [id], onDelete: Restrict)
+  service           Service          @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  team              Team?            @relation(fields: [teamId], references: [id], onDelete: Restrict)
+
+  @@unique([ruleId, stepKey])
+  @@map("routing_rule_step")
+}
+
+model ServiceDocumentRequirement {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  serviceId    String   @db.Uuid
+  documentType String
+  isMandatory  Boolean  @default(true)
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @db.Timestamptz(3)
+  service      Service  @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+
+  @@unique([serviceId, documentType])
+  @@map("service_document_requirement")
+}
+
+// ───────────── Identity and access ─────────────
+// user, session, account, verification and two_factor follow Better Auth 1.7.32
+// (with the username and two-factor plugins). Sign-in itself arrives in step 2c.
+
+model User {
+  id                 String     @id @default(uuid(7)) @db.Uuid
+  name               String
+  email              String     @unique
+  emailVerified      Boolean    @default(false)
+  image              String?
+  username           String?    @unique
+  displayUsername    String?
+  twoFactorEnabled   Boolean    @default(false)
+  employeeId         String     @unique
+  emailIsPlaceholder Boolean    @default(false)
+  status             UserStatus @default(ACTIVE)
+  mustChangePassword Boolean    @default(true)
+  patientId          String?    @unique @db.Uuid
+  lastLoginAt        DateTime?  @db.Timestamptz(3)
+  createdAt          DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime   @updatedAt @db.Timestamptz(3)
+  patient            Patient?   @relation(fields: [patientId], references: [id], onDelete: Restrict)
+
+  teamMembers                   TeamMember[]
+  sessions                      Session[]
+  accounts                      Account[]
+  twoFactor                     TwoFactor?
+  userRoles                     UserRole[]
+  userDepartments               UserDepartment[]
+  patientHistories              PatientHistory[]
+  patientMergesAsRequestedBy    PatientMerge[]     @relation("MergeRequestedBy")
+  patientMergesAsApprovedBy     PatientMerge[]     @relation("MergeApprovedBy")
+  patientMergesAsReversedBy     PatientMerge[]     @relation("MergeReversedBy")
+  patientConsents               PatientConsent[]
+  patientAllergiesAsVerifiedBy  PatientAllergy[]   @relation("AllergyVerifiedBy")
+  patientAllergiesAsRecordedBy  PatientAllergy[]   @relation("AllergyRecordedBy")
+  patientConditionsAsVerifiedBy PatientCondition[] @relation("ConditionVerifiedBy")
+  patientConditionsAsRecordedBy PatientCondition[] @relation("ConditionRecordedBy")
+  appointments                  Appointment[]
+  encounters                    Encounter[]
+  queueEntries                  QueueEntry[]
+  serviceRequests               ServiceRequest[]
+  workItemsAsRequestedBy        WorkItem[]         @relation("WorkRequestedBy")
+  workItemsAsAssignedUser       WorkItem[]         @relation("WorkAssignedTo")
+  workItemsAsCompletedBy        WorkItem[]         @relation("WorkCompletedBy")
+  workItemDocuments             WorkItemDocument[]
+  workItemEvents                WorkItemEvent[]
+  emergencyAccessesAsUser       EmergencyAccess[]  @relation("EmergencyUser")
+  emergencyAccessesAsReviewedBy EmergencyAccess[]  @relation("EmergencyReviewer")
+
+  @@map("user")
+}
+
+model Session {
+  id                String    @id @default(uuid(7)) @db.Uuid
+  userId            String    @db.Uuid
+  token             String    @unique
+  expiresAt         DateTime  @db.Timestamptz(3)
+  absoluteExpiresAt DateTime? @db.Timestamptz(3)
+  ipAddress         String?
+  userAgent         String?
+  createdAt         DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime  @updatedAt @db.Timestamptz(3)
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("session")
+}
+
+model Account {
+  id                    String    @id @default(uuid(7)) @db.Uuid
+  userId                String    @db.Uuid
+  accountId             String
+  providerId            String
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime? @db.Timestamptz(3)
+  refreshTokenExpiresAt DateTime? @db.Timestamptz(3)
+  scope                 String?
+  /// Password hash only, written by the auth library.
+  password              String?
+  createdAt             DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt             DateTime  @updatedAt @db.Timestamptz(3)
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([providerId, accountId])
+  @@index([userId])
+  @@map("account")
+}
+
+model Verification {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  identifier String
+  value      String
+  expiresAt  DateTime @db.Timestamptz(3)
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @db.Timestamptz(3)
+
+  @@index([identifier])
+  @@map("verification")
+}
+
+model TwoFactor {
+  id                      String    @id @default(uuid(7)) @db.Uuid
+  userId                  String    @unique @db.Uuid
+  secret                  String
+  backupCodes             String
+  verified                Boolean   @default(true)
+  failedVerificationCount Int       @default(0)
+  lockedUntil             DateTime? @db.Timestamptz(3)
+  user                    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([secret])
+  @@map("two_factor")
+}
+
+model Role {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  code      String   @unique
+  name      String
+  isSystem  Boolean  @default(false)
+  isActive  Boolean  @default(true)
+  version   Int      @default(1)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  rolePermissions RolePermission[]
+  userRoles       UserRole[]
+  workItems       WorkItem[]
+
+  @@map("role")
+}
+
+model Permission {
+  id       String @id @default(uuid(7)) @db.Uuid
+  resource String
+  action   String
+
+  rolePermissions RolePermission[]
+
+  @@unique([resource, action])
+  @@map("permission")
+}
+
+model RolePermission {
+  id           String          @id @default(uuid(7)) @db.Uuid
+  roleId       String          @db.Uuid
+  permissionId String          @db.Uuid
+  scope        PermissionScope
+  role         Role            @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  permission   Permission      @relation(fields: [permissionId], references: [id], onDelete: Restrict)
+
+  @@unique([roleId, permissionId])
+  @@map("role_permission")
+}
+
+model UserRole {
+  id           String      @id @default(uuid(7)) @db.Uuid
+  userId       String      @db.Uuid
+  roleId       String      @db.Uuid
+  hospitalId   String?     @db.Uuid
+  branchId     String?     @db.Uuid
+  departmentId String?     @db.Uuid
+  validFrom    DateTime    @default(now()) @db.Timestamptz(3)
+  validTo      DateTime?   @db.Timestamptz(3)
+  revokedAt    DateTime?   @db.Timestamptz(3)
+  createdAt    DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime    @updatedAt @db.Timestamptz(3)
+  createdById  String?     @db.Uuid
+  updatedById  String?     @db.Uuid
+  user         User        @relation(fields: [userId], references: [id], onDelete: Restrict)
+  role         Role        @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  hospital     Hospital?   @relation(fields: [hospitalId], references: [id], onDelete: Restrict)
+  branch       Branch?     @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  department   Department? @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+
+  // One active assignment of a role per place. Rebuilt with NULLS NOT DISTINCT by hand.
+  @@unique([userId, roleId, hospitalId, branchId, departmentId], map: "user_role_active_key", where: raw("\"revokedAt\" IS NULL"))
+  @@index([userId, revokedAt])
+  @@map("user_role")
+}
+
+model UserDepartment {
+  id           String             @id @default(uuid(7)) @db.Uuid
+  userId       String             @db.Uuid
+  departmentId String             @db.Uuid
+  position     DepartmentPosition @default(MEMBER)
+  isPrimary    Boolean            @default(false)
+  validFrom    DateTime           @default(now()) @db.Timestamptz(3)
+  validTo      DateTime?          @db.Timestamptz(3)
+  createdAt    DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime           @updatedAt @db.Timestamptz(3)
+  createdById  String?            @db.Uuid
+  updatedById  String?            @db.Uuid
+  user         User               @relation(fields: [userId], references: [id], onDelete: Restrict)
+  department   Department         @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, departmentId, validFrom])
+  @@unique([userId], map: "user_department_primary_key", where: raw("\"isPrimary\" AND \"validTo\" IS NULL"))
+  @@map("user_department")
+}
+
+// ───────────── Patient ─────────────
+
+/// `uhid` is the Permanent Patient ID: assigned once, never reused or edited.
+model Patient {
+  id                 String        @id @default(uuid(7)) @db.Uuid
+  uhid               String        @unique
+  givenName          String
+  familyName         String?
+  sex                Sex           @default(UNKNOWN)
+  dateOfBirth        DateTime?     @db.Date
+  dobEstimated       Boolean       @default(false)
+  mobile             String?
+  noMobileReason     String?
+  email              String?
+  addressLine        String?
+  city               String?
+  state              String?
+  postalCode         String?
+  status             PatientStatus @default(ACTIVE)
+  allergyStatus      AllergyStatus @default(NOT_ASKED)
+  mergedIntoId       String?       @db.Uuid
+  registeredBranchId String        @db.Uuid
+  version            Int           @default(1)
+  createdAt          DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime      @updatedAt @db.Timestamptz(3)
+  createdById        String?       @db.Uuid
+  updatedById        String?       @db.Uuid
+  mergedInto         Patient?      @relation("MergedInto", fields: [mergedIntoId], references: [id], onDelete: Restrict)
+  registeredBranch   Branch        @relation(fields: [registeredBranchId], references: [id], onDelete: Restrict)
+
+  user                    User?
+  patientsAsMergedInto    Patient[]           @relation("MergedInto")
+  patientIdentifiers      PatientIdentifier[]
+  patientContacts         PatientContact[]
+  patientHistories        PatientHistory[]
+  patientMergesAsSource   PatientMerge[]      @relation("MergeSource")
+  patientMergesAsSurvivor PatientMerge[]      @relation("MergeSurvivor")
+  patientConsents         PatientConsent[]
+  patientAllergies        PatientAllergy[]
+  patientConditions       PatientCondition[]
+  patientCoverages        PatientCoverage[]
+  appointments            Appointment[]
+  visits                  Visit[]
+  serviceRequests         ServiceRequest[]
+  workItems               WorkItem[]
+  emergencyAccesses       EmergencyAccess[]
+
+  @@index([mobile])
+  @@index([dateOfBirth])
+  @@index([mergedIntoId])
+  @@index([familyName, givenName])
+  @@map("patient")
+}
+
+/// Other systems' numbers. The UHID lives only on Patient.
+model PatientIdentifier {
+  id          String         @id @default(uuid(7)) @db.Uuid
+  patientId   String         @db.Uuid
+  type        IdentifierType
+  value       String
+  issuer      String         @default("")
+  isActive    Boolean        @default(true)
+  version     Int            @default(1)
+  createdAt   DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime       @updatedAt @db.Timestamptz(3)
+  createdById String?        @db.Uuid
+  updatedById String?        @db.Uuid
+  patient     Patient        @relation(fields: [patientId], references: [id], onDelete: Restrict)
+
+  @@unique([type, issuer, value], map: "patient_identifier_active_key", where: raw("\"isActive\""))
+  @@index([patientId])
+  @@map("patient_identifier")
+}
+
+model PatientContact {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  patientId    String   @db.Uuid
+  relationship String
+  name         String
+  phone        String
+  isGuardian   Boolean  @default(false)
+  isEmergency  Boolean  @default(false)
+  version      Int      @default(1)
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @db.Timestamptz(3)
+  createdById  String?  @db.Uuid
+  updatedById  String?  @db.Uuid
+  patient      Patient  @relation(fields: [patientId], references: [id], onDelete: Restrict)
+
+  @@index([patientId])
+  @@map("patient_contact")
+}
+
+/// Append-only.
+model PatientHistory {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  patientId      String   @db.Uuid
+  changedAt      DateTime @default(now()) @db.Timestamptz(3)
+  changedById    String   @db.Uuid
+  changedFields  String[]
+  previousValues Json
+  reason         String?
+  patient        Patient  @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  changedBy      User     @relation(fields: [changedById], references: [id], onDelete: Restrict)
+
+  @@index([patientId, changedAt])
+  @@map("patient_history")
+}
+
+model PatientMerge {
+  id            String      @id @default(uuid(7)) @db.Uuid
+  sourceId      String      @db.Uuid
+  survivorId    String      @db.Uuid
+  status        MergeStatus @default(REQUESTED)
+  reason        String
+  requestedById String      @db.Uuid
+  approvedById  String?     @db.Uuid
+  approvedAt    DateTime?   @db.Timestamptz(3)
+  reversedById  String?     @db.Uuid
+  reversedAt    DateTime?   @db.Timestamptz(3)
+  createdAt     DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime    @updatedAt @db.Timestamptz(3)
+  source        Patient     @relation("MergeSource", fields: [sourceId], references: [id], onDelete: Restrict)
+  survivor      Patient     @relation("MergeSurvivor", fields: [survivorId], references: [id], onDelete: Restrict)
+  requestedBy   User        @relation("MergeRequestedBy", fields: [requestedById], references: [id], onDelete: Restrict)
+  approvedBy    User?       @relation("MergeApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
+  reversedBy    User?       @relation("MergeReversedBy", fields: [reversedById], references: [id], onDelete: Restrict)
+
+  @@unique([sourceId], map: "patient_merge_approved_key", where: raw("\"status\" = 'APPROVED'"))
+  @@map("patient_merge")
+}
+
+/// Append-only: a withdrawal is a new row.
+model PatientConsent {
+  id            String        @id @default(uuid(7)) @db.Uuid
+  patientId     String        @db.Uuid
+  purpose       String
+  noticeVersion String
+  status        ConsentStatus
+  recordedById  String        @db.Uuid
+  recordedAt    DateTime      @default(now()) @db.Timestamptz(3)
+  branchId      String        @db.Uuid
+  patient       Patient       @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  recordedBy    User          @relation(fields: [recordedById], references: [id], onDelete: Restrict)
+  branch        Branch        @relation(fields: [branchId], references: [id], onDelete: Restrict)
+
+  @@index([patientId, purpose, recordedAt])
+  @@map("patient_consent")
+}
+
+model PatientAllergy {
+  id           String              @id @default(uuid(7)) @db.Uuid
+  patientId    String              @db.Uuid
+  substance    String
+  reaction     String?
+  severity     String?
+  status       ClinicalEntryStatus @default(ACTIVE)
+  verifiedById String?             @db.Uuid
+  verifiedAt   DateTime?           @db.Timestamptz(3)
+  recordedById String              @db.Uuid
+  version      Int                 @default(1)
+  createdAt    DateTime            @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime            @updatedAt @db.Timestamptz(3)
+  patient      Patient             @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  verifiedBy   User?               @relation("AllergyVerifiedBy", fields: [verifiedById], references: [id], onDelete: Restrict)
+  recordedBy   User                @relation("AllergyRecordedBy", fields: [recordedById], references: [id], onDelete: Restrict)
+
+  @@index([patientId, status])
+  @@map("patient_allergy")
+}
+
+model PatientCondition {
+  id           String              @id @default(uuid(7)) @db.Uuid
+  patientId    String              @db.Uuid
+  description  String
+  status       ClinicalEntryStatus @default(ACTIVE)
+  sinceDate    DateTime?           @db.Date
+  verifiedById String?             @db.Uuid
+  recordedById String              @db.Uuid
+  version      Int                 @default(1)
+  createdAt    DateTime            @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime            @updatedAt @db.Timestamptz(3)
+  patient      Patient             @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  verifiedBy   User?               @relation("ConditionVerifiedBy", fields: [verifiedById], references: [id], onDelete: Restrict)
+  recordedBy   User                @relation("ConditionRecordedBy", fields: [recordedById], references: [id], onDelete: Restrict)
+
+  @@index([patientId, status])
+  @@map("patient_condition")
+}
+
+model PatientCoverage {
+  id                   String    @id @default(uuid(7)) @db.Uuid
+  patientId            String    @db.Uuid
+  payerName            String
+  tpaName              String?
+  policyNumber         String
+  memberId             String?
+  relationshipToHolder String
+  validFrom            DateTime? @db.Date
+  validTo              DateTime? @db.Date
+  isActive             Boolean   @default(true)
+  version              Int       @default(1)
+  createdAt            DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt            DateTime  @updatedAt @db.Timestamptz(3)
+  createdById          String?   @db.Uuid
+  updatedById          String?   @db.Uuid
+  patient              Patient   @relation(fields: [patientId], references: [id], onDelete: Restrict)
+
+  @@index([patientId, isActive])
+  @@map("patient_coverage")
+}
+
+// ───────────── Scheduling and care ─────────────
+
+model Appointment {
+  id             String            @id @default(uuid(7)) @db.Uuid
+  number         String            @unique
+  patientId      String            @db.Uuid
+  branchId       String            @db.Uuid
+  departmentId   String            @db.Uuid
+  providerId     String?           @db.Uuid
+  serviceId      String?           @db.Uuid
+  locationId     String?           @db.Uuid
+  scheduledStart DateTime          @db.Timestamptz(3)
+  scheduledEnd   DateTime          @db.Timestamptz(3)
+  status         AppointmentStatus @default(BOOKED)
+  cancelReason   String?
+  version        Int               @default(1)
+  createdAt      DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime          @updatedAt @db.Timestamptz(3)
+  createdById    String?           @db.Uuid
+  updatedById    String?           @db.Uuid
+  patient        Patient           @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  department     Department        @relation(fields: [departmentId, branchId], references: [id, branchId], onDelete: Restrict, onUpdate: Restrict)
+  provider       User?             @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  service        Service?          @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  location       Location?         @relation(fields: [locationId, branchId], references: [id, branchId], onDelete: Restrict, onUpdate: Restrict)
+
+  visit        Visit?
+  queueEntries QueueEntry[]
+
+  @@unique([id, patientId, branchId])
+  @@index([branchId, departmentId, scheduledStart])
+  @@index([patientId, scheduledStart])
+  @@map("appointment")
+}
+
+/// One hospital visit or admission episode.
+model Visit {
+  id            String       @id @default(uuid(7)) @db.Uuid
+  visitNumber   String       @unique
+  patientId     String       @db.Uuid
+  branchId      String       @db.Uuid
+  type          VisitType
+  status        VisitStatus  @default(OPEN)
+  appointmentId String?      @unique @db.Uuid
+  startedAt     DateTime     @default(now()) @db.Timestamptz(3)
+  endedAt       DateTime?    @db.Timestamptz(3)
+  version       Int          @default(1)
+  createdAt     DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime     @updatedAt @db.Timestamptz(3)
+  createdById   String?      @db.Uuid
+  updatedById   String?      @db.Uuid
+  patient       Patient      @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  branch        Branch       @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  appointment   Appointment? @relation(fields: [appointmentId, patientId, branchId], references: [id, patientId, branchId], onDelete: Restrict, onUpdate: Restrict)
+
+  encounters      Encounter[]
+  queueEntries    QueueEntry[]
+  serviceRequests ServiceRequest[]
+  workItems       WorkItem[]
+
+  @@unique([id, patientId, branchId])
+  @@unique([appointmentId, patientId, branchId])
+  @@index([patientId, startedAt])
+  @@index([branchId, status])
+  @@map("visit")
+}
+
+/// One interaction with one department within a visit.
+model Encounter {
+  id              String          @id @default(uuid(7)) @db.Uuid
+  encounterNumber String          @unique
+  visitId         String          @db.Uuid
+  patientId       String          @db.Uuid
+  branchId        String          @db.Uuid
+  departmentId    String          @db.Uuid
+  providerId      String?         @db.Uuid
+  locationId      String?         @db.Uuid
+  status          EncounterStatus @default(PLANNED)
+  startedAt       DateTime        @default(now()) @db.Timestamptz(3)
+  endedAt         DateTime?       @db.Timestamptz(3)
+  version         Int             @default(1)
+  createdAt       DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime        @updatedAt @db.Timestamptz(3)
+  createdById     String?         @db.Uuid
+  updatedById     String?         @db.Uuid
+  visit           Visit           @relation(fields: [visitId, patientId, branchId], references: [id, patientId, branchId], onDelete: Restrict, onUpdate: Restrict)
+  department      Department      @relation(fields: [departmentId, branchId], references: [id, branchId], onDelete: Restrict, onUpdate: Restrict)
+  provider        User?           @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  location        Location?       @relation(fields: [locationId, branchId], references: [id, branchId], onDelete: Restrict, onUpdate: Restrict)
+
+  serviceRequests ServiceRequest[]
+  workItems       WorkItem[]
+
+  @@unique([id, visitId])
+  @@index([visitId])
+  @@index([departmentId, startedAt])
+  @@map("encounter")
+}
+
+model QueueEntry {
+  id            String       @id @default(uuid(7)) @db.Uuid
+  visitId       String       @db.Uuid
+  patientId     String       @db.Uuid
+  branchId      String       @db.Uuid
+  departmentId  String       @db.Uuid
+  providerId    String?      @db.Uuid
+  appointmentId String?      @db.Uuid
+  locationId    String?      @db.Uuid
+  queueDate     DateTime     @db.Date
+  tokenNumber   Int
+  status        QueueStatus  @default(WAITING)
+  calledAt      DateTime?    @db.Timestamptz(3)
+  version       Int          @default(1)
+  createdAt     DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime     @updatedAt @db.Timestamptz(3)
+  createdById   String?      @db.Uuid
+  updatedById   String?      @db.Uuid
+  visit         Visit        @relation(fields: [visitId, patientId, branchId], references: [id, patientId, branchId], onDelete: Restrict, onUpdate: Restrict)
+  department    Department   @relation(fields: [departmentId, branchId], references: [id, branchId], onDelete: Restrict, onUpdate: Restrict)
+  provider      User?        @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  appointment   Appointment? @relation(fields: [appointmentId], references: [id], onDelete: Restrict)
+  location      Location?    @relation(fields: [locationId, branchId], references: [id, branchId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([branchId, departmentId, queueDate, tokenNumber])
+  @@index([departmentId, queueDate, status])
+  @@map("queue_entry")
+}
+
+// ───────────── Work and routing ─────────────
+
+model ServiceRequest {
+  id                 String               @id @default(uuid(7)) @db.Uuid
+  number             String               @unique
+  patientId          String               @db.Uuid
+  branchId           String               @db.Uuid
+  visitId            String?              @db.Uuid
+  encounterId        String?              @db.Uuid
+  serviceId          String               @db.Uuid
+  sourceDepartmentId String               @db.Uuid
+  requestedById      String               @db.Uuid
+  priority           Priority             @default(ROUTINE)
+  status             ServiceRequestStatus
+  routingRuleId      String?              @db.Uuid
+  idempotencyKey     String               @unique
+  version            Int                  @default(1)
+  createdAt          DateTime             @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime             @updatedAt @db.Timestamptz(3)
+  patient            Patient              @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  branch             Branch               @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  visit              Visit?               @relation(fields: [visitId, patientId, branchId], references: [id, patientId, branchId], onDelete: Restrict, onUpdate: Restrict)
+  encounter          Encounter?           @relation(fields: [encounterId, visitId], references: [id, visitId], onDelete: Restrict, onUpdate: Restrict)
+  service            Service              @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  sourceDepartment   Department           @relation(fields: [sourceDepartmentId, branchId], references: [id, branchId], onDelete: Restrict, onUpdate: Restrict)
+  requestedBy        User                 @relation(fields: [requestedById], references: [id], onDelete: Restrict)
+  routingRule        RoutingRule?         @relation(fields: [routingRuleId], references: [id], onDelete: Restrict)
+
+  workItems WorkItem[]
+
+  @@unique([id, patientId, branchId])
+  @@index([status])
+  @@index([patientId, createdAt])
+  @@map("service_request")
+}
+
+model WorkItem {
+  id                      String             @id @default(uuid(7)) @db.Uuid
+  number                  String             @unique
+  requestId               String?            @db.Uuid
+  stepKey                 String?
+  patientId               String             @db.Uuid
+  branchId                String             @db.Uuid
+  visitId                 String?            @db.Uuid
+  encounterId             String?            @db.Uuid
+  serviceId               String             @db.Uuid
+  sourceDepartmentId      String             @db.Uuid
+  destinationDepartmentId String             @db.Uuid
+  serviceDepartmentId     String?            @db.Uuid
+  requestedById           String             @db.Uuid
+  pendingOn               PendingOn          @default(DEPARTMENT)
+  pendingRoleId           String?            @db.Uuid
+  assignedUserId          String?            @db.Uuid
+  assignedTeamId          String?            @db.Uuid
+  priority                Priority           @default(ROUTINE)
+  status                  WorkItemStatus     @default(PENDING)
+  dueAt                   DateTime?          @db.Timestamptz(3)
+  acceptedAt              DateTime?          @db.Timestamptz(3)
+  completedAt             DateTime?          @db.Timestamptz(3)
+  completedById           String?            @db.Uuid
+  outcome                 String?
+  completionNote          String?
+  rejectionReason         String?
+  cancelReason            String?
+  version                 Int                @default(1)
+  createdAt               DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt               DateTime           @updatedAt @db.Timestamptz(3)
+  request                 ServiceRequest?    @relation(fields: [requestId, patientId, branchId], references: [id, patientId, branchId], onDelete: Restrict, onUpdate: Restrict)
+  patient                 Patient            @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  visit                   Visit?             @relation(fields: [visitId, patientId, branchId], references: [id, patientId, branchId], onDelete: Restrict, onUpdate: Restrict)
+  encounter               Encounter?         @relation(fields: [encounterId, visitId], references: [id, visitId], onDelete: Restrict, onUpdate: Restrict)
+  service                 Service            @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  sourceDepartment        Department         @relation("WorkSource", fields: [sourceDepartmentId, branchId], references: [id, branchId], onDelete: Restrict, onUpdate: Restrict)
+  destinationDepartment   Department         @relation("WorkDestination", fields: [destinationDepartmentId, branchId], references: [id, branchId], onDelete: Restrict, onUpdate: Restrict)
+  serviceDepartment       ServiceDepartment? @relation(fields: [serviceDepartmentId], references: [id], onDelete: Restrict)
+  requestedBy             User               @relation("WorkRequestedBy", fields: [requestedById], references: [id], onDelete: Restrict)
+  pendingRole             Role?              @relation(fields: [pendingRoleId], references: [id], onDelete: Restrict)
+  assignedUser            User?              @relation("WorkAssignedTo", fields: [assignedUserId], references: [id], onDelete: Restrict)
+  assignedTeam            Team?              @relation(fields: [assignedTeamId, destinationDepartmentId], references: [id, departmentId], onDelete: Restrict, onUpdate: Restrict)
+  completedBy             User?              @relation("WorkCompletedBy", fields: [completedById], references: [id], onDelete: Restrict)
+
+  workItemDocuments               WorkItemDocument[]
+  workItemDependenciesAsWorkItem  WorkItemDependency[] @relation("DependencyOwner")
+  workItemDependenciesAsDependsOn WorkItemDependency[] @relation("DependencyTarget")
+  workItemEvents                  WorkItemEvent[]
+
+  @@unique([requestId, stepKey])
+  @@index([destinationDepartmentId, status, priority, dueAt])
+  @@index([assignedUserId, status])
+  @@index([patientId, createdAt])
+  @@index([encounterId])
+  @@map("work_item")
+}
+
+/// Checklist only; no file storage in Phase 2.
+model WorkItemDocument {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  workItemId    String    @db.Uuid
+  documentType  String
+  isMandatory   Boolean   @default(true)
+  satisfiedById String?   @db.Uuid
+  satisfiedAt   DateTime? @db.Timestamptz(3)
+  note          String?
+  createdAt     DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime  @updatedAt @db.Timestamptz(3)
+  workItem      WorkItem  @relation(fields: [workItemId], references: [id], onDelete: Restrict)
+  satisfiedBy   User?     @relation(fields: [satisfiedById], references: [id], onDelete: Restrict)
+
+  @@unique([workItemId, documentType])
+  @@map("work_item_document")
+}
+
+model WorkItemDependency {
+  id          String         @id @default(uuid(7)) @db.Uuid
+  workItemId  String         @db.Uuid
+  dependsOnId String         @db.Uuid
+  type        DependencyType @default(MUST_COMPLETE)
+  createdAt   DateTime       @default(now()) @db.Timestamptz(3)
+  workItem    WorkItem       @relation("DependencyOwner", fields: [workItemId], references: [id], onDelete: Restrict)
+  dependsOn   WorkItem       @relation("DependencyTarget", fields: [dependsOnId], references: [id], onDelete: Restrict)
+
+  @@unique([workItemId, dependsOnId])
+  @@map("work_item_dependency")
+}
+
+/// Business history of a task. Append-only.
+model WorkItemEvent {
+  id         String          @id @default(uuid(7)) @db.Uuid
+  workItemId String          @db.Uuid
+  occurredAt DateTime        @default(now()) @db.Timestamptz(3)
+  actorId    String          @db.Uuid
+  type       String
+  fromStatus WorkItemStatus?
+  toStatus   WorkItemStatus?
+  details    Json?
+  workItem   WorkItem        @relation(fields: [workItemId], references: [id], onDelete: Restrict)
+  actor      User            @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([workItemId, occurredAt])
+  @@map("work_item_event")
+}
+
+/// No foreign keys by design. Payloads hold IDs only.
+model OutboxEvent {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  name        String
+  payload     Json
+  occurredAt  DateTime  @default(now()) @db.Timestamptz(3)
+  processedAt DateTime? @db.Timestamptz(3)
+  attempts    Int       @default(0)
+  lastError   String?
+
+  @@index([occurredAt], map: "outbox_event_unprocessed_idx", where: raw("\"processedAt\" IS NULL"))
+  @@map("outbox_event")
+}
+
+// ───────────── Audit and emergency access ─────────────
+
+/// The security record. Append-only. Holds IDs and field names, never patient values.
+model AuditLog {
+  id         String       @id @default(uuid(7)) @db.Uuid
+  occurredAt DateTime     @default(now()) @db.Timestamptz(3)
+  actorId    String?      @db.Uuid
+  sessionId  String?      @db.Uuid
+  action     String
+  outcome    AuditOutcome
+  entityType String
+  entityId   String?
+  patientId  String?      @db.Uuid
+  branchId   String?      @db.Uuid
+  ipAddress  String?
+  requestId  String
+  metadata   Json?
+
+  @@index([entityType, entityId, occurredAt])
+  @@index([patientId, occurredAt])
+  @@index([actorId, occurredAt])
+  @@map("audit_log")
+}
+
+model EmergencyAccess {
+  id            String         @id @default(uuid(7)) @db.Uuid
+  userId        String         @db.Uuid
+  patientId     String         @db.Uuid
+  branchId      String         @db.Uuid
+  reason        String
+  startedAt     DateTime       @default(now()) @db.Timestamptz(3)
+  expiresAt     DateTime       @db.Timestamptz(3)
+  endedAt       DateTime?      @db.Timestamptz(3)
+  reviewedById  String?        @db.Uuid
+  reviewedAt    DateTime?      @db.Timestamptz(3)
+  reviewOutcome ReviewOutcome?
+  reviewNote    String?
+  user          User           @relation("EmergencyUser", fields: [userId], references: [id], onDelete: Restrict)
+  reviewedBy    User?          @relation("EmergencyReviewer", fields: [reviewedById], references: [id], onDelete: Restrict)
+  patient       Patient        @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  branch        Branch         @relation(fields: [branchId], references: [id], onDelete: Restrict)
+
+  @@index([patientId])
+  @@index([reviewedAt, startedAt])
+  @@map("emergency_access")
 }

@@ -22,7 +22,7 @@ Approved plan (2026-12-24): [PHASE_2_PLAN.md](PHASE_2_PLAN.md) and
 | Step | Work |
 | --- | --- |
 | 2a | Test tooling and tests for current behaviour (done) |
-| 2b | Local PostgreSQL, schema, migrations, fictional seed |
+| 2b | Local PostgreSQL, schema, migrations, fictional seed (done) |
 | 2c | Sign-in, sessions, MFA |
 | 2d | Permissions, scoping, audit, emergency access |
 | 2e | Organisation, catalogue and user screens |
@@ -37,7 +37,7 @@ Phase 3 then adds the work queue and routing configuration screens on these serv
 
 - [x] Phase 2 plan approved (2026-12-24)
 - [x] Module list taken from the original HIMS handoff (2026-12-24)
-- [ ] Local or shared development PostgreSQL available (never production)
+- [x] Local or shared development PostgreSQL available (never production)
 - [x] Authentication approach chosen (Better Auth, 2026-12-24)
 - [ ] Role and permission matrix agreed
 - [ ] UHID, visit and encounter number formats agreed

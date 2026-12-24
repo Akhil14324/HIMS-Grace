@@ -1,6 +1,6 @@
 # Phase 2 plan: database architecture and core foundation
 
-**Status: approved 2026-12-24. Only step 2a (tests) is built.** Open decisions in section 10 are
+**Status: approved 2026-12-24. Steps 2a (tests) and 2b (database) are done.** Open decisions in section 10 are
 still open; each is needed before the step named there.
 Data architecture, diagrams, tables, patient identity and routing are in
 [PHASE_2_DATA_MODEL.md](PHASE_2_DATA_MODEL.md).

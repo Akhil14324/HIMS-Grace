@@ -1,0 +1,2 @@
+# Prisma records a checksum of each migration, so line endings must not differ between computers.
+prisma/migrations/** text eol=lf

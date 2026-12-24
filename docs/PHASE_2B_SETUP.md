@@ -1,79 +1,87 @@
-# Step 2b preparation: database, schema, migrations, seed
+# Step 2b: database, schema, migrations, seed
 
-**Not started. Waiting for approval. Nothing has been installed.**
+**Status (2026-12-24): complete. Migrated, seeded and tested on the local PostgreSQL 18.7.**
 
-## This computer (checked 2026-12-24)
+## What exists
 
-| Item | Result |
+| Item | Where |
 | --- | --- |
-| PostgreSQL | Not installed. No programs, service or listener on port 5432 |
-| Leftover | `C:\Program Files\PostgreSQL\17\data` exists (folder dated 2026-12-22). It may hold data from an earlier install. **Do not delete or reuse it without the owner's say** |
-| Docker | Not installed |
-| winget | Available |
+| Schema, 44 tables | `prisma/schema.prisma` |
+| Migrations: tables, then hand-written rules and grants | `prisma/migrations/` |
+| Fictional seed, safe to repeat, local databases only | `prisma/seed.ts` |
+| Database users, databases and `.env` | `scripts/setup-local-db.ps1` |
+| Constraint and permission tests (22) | `tests/db/`, run with `npm run test:db` |
 
-## Recommended setup
+## Seeded data (`hims_dev`)
 
-PostgreSQL 18, installed natively, in its own folder (the version 17 leftover is not touched).
-Confirm that the team's Railway database uses the same major version.
+| Data | Records |
+| --- | --- |
+| Hospitals, branches | 2, 3 |
+| Modules and platform capabilities | 45 + 9 |
+| Departments | 300: all 100 of [DEPARTMENT_CATALOGUE.md](DEPARTMENT_CATALOGUE.md) in each branch, 10 switched on |
+| Department–module links | 45 |
+| Services, service routing entries | 5, 15 |
+| Routing rules, steps | 3, 9 |
+| Locations | 3 |
+| Patients (fictional, including two look-alikes) | 8 |
+| Users, roles | 0: steps 2c and 2d (the role matrix needs review, D5) |
 
-Run in a terminal; it needs administrator approval:
+The other 90 departments are switched off (`isActive = false`). The overlapping pairs noted in the
+catalogue need review before both of a pair are switched on.
+
+## Verified on PostgreSQL 18.7 (2026-12-24)
+
+- Both migrations applied to empty `hims_dev`, `hims_test` and `hims_shadow`; no drift
+- `npm run test:db` also replays the migrations on the shadow database. The first run of that
+  replay failed (migration 2 assumed Prisma's own table exists); fixed before the first commit
+- The seed ran twice with the same counts
+- 44 tables, 103 foreign keys, 18 CHECK and 1 exclusion constraint, 8 triggers, 6 sequences,
+  extensions `pg_trgm` and `btree_gist`
+- 22 database tests, including refusals with the real `hims_app` login
+- Neither `hims_app` nor `hims_migrator` is a superuser
+
+Not covered: not every CHECK constraint and foreign key has its own behaviour test.
+
+## Set up another computer
+
+1. Install PostgreSQL 18 (<https://www.postgresql.org/download/windows/>), choosing your own
+   superuser password.
+2. Create the database users, databases and `.env` (asks for that password):
 
 ```powershell
-winget install -e --id PostgreSQL.PostgreSQL.18 --interactive
+powershell -ExecutionPolicy Bypass -File scripts\setup-local-db.ps1
 ```
 
-`--interactive` lets you choose the superuser password yourself. Do not accept a default
-password. Keep port 5432. Afterwards set `listen_addresses = 'localhost'` in
-`postgresql.conf` and restart the service.
+3. Restart the PostgreSQL service (as administrator) so it listens on this computer only.
+4. Migrate, seed and test:
 
-Then, in `psql` as the superuser (`\password` prompts, so no password is stored in a file):
-
-```sql
-CREATE ROLE hims_migrator LOGIN;
-CREATE ROLE hims_app LOGIN;
-\password hims_migrator
-\password hims_app
-CREATE DATABASE hims_dev OWNER hims_migrator;
-CREATE DATABASE hims_test OWNER hims_migrator;
-CREATE DATABASE hims_shadow OWNER hims_migrator;
+```powershell
+npm run db:migrate
 ```
 
-`.env` (git-ignored; fill in your own passwords):
-
-```
-DATABASE_URL=postgresql://hims_app:<password>@localhost:5432/hims_dev
-MIGRATION_DATABASE_URL=postgresql://hims_migrator:<password>@localhost:5432/hims_dev
-SHADOW_DATABASE_URL=postgresql://hims_migrator:<password>@localhost:5432/hims_shadow
-TEST_DATABASE_URL=postgresql://hims_migrator:<password>@localhost:5432/hims_test
+```powershell
+npm run db:seed
 ```
 
-## Work in step 2b
+```powershell
+npm run test:db
+```
 
-1. Point `prisma.config.ts` at the migration and shadow URLs; update `.env.example`.
-2. Replace the draft `schema.prisma` with the approved data model.
-3. First migration, then hand-written SQL: CHECK constraints, append-only triggers,
-   extensions (`pg_trgm`, `btree_gist`), grants for `hims_app`.
-4. Idempotent seed that refuses to run in production.
-5. Constraint tests against `hims_test`.
+For a later schema change use `npx prisma migrate dev`, and never edit an applied migration.
+The server running migrations needs a role named `hims_app` first (also on Railway).
 
-## Fictional seed data
+## Where this differs from the data model
 
-| Data | Content |
-| --- | --- |
-| Organisation | The current demo selector: Sunrise (Main Campus, North Clinic) and Lakeview (City Centre), as one fictional group |
-| Modules | 45 modules and 9 platform capabilities from the registry |
-| Departments | About 10 per branch from [DEPARTMENT_CATALOGUE.md](DEPARTMENT_CATALOGUE.md); all 100 available as templates |
-| Services and routing | A few examples (blood count, X-ray, theatre booking with several tasks) |
-| Patients | The 6 demo patients, renumbered in the `HSP-` format, plus a duplicate pair for testing |
-| Users | None. Accounts arrive with authentication in step 2c |
+- The sign-in tables follow Better Auth 1.7.32: `account.password` (not `passwordHash`), and
+  `two_factor` has its verification and lock-out fields.
+- `createdById` and `updatedById` have no foreign keys.
+- The seed connects with Prisma directly, because `getDb()` is server-only.
 
-## Needed before starting
+## Assumed, please confirm
 
-- Approval to install PostgreSQL 18.
-- D6: `HSP-000125` as the Patient ID format.
-- D9: team confirmation of PostgreSQL, Prisma 7 and a single application.
-- Whether the version 17 folder can be ignored.
-- D1 check: may both demo hospitals be seeded as one organisation?
+- D6: Patient IDs look like `HSP-000101`.
+- D1: both demo hospitals belong to one installation.
+- D9: your team accepts PostgreSQL, Prisma 7 and one application.
 
 ## Note
 

@@ -1,13 +1,13 @@
 # HIMS — Hospital Information Management System
 
 Phase 1 (project foundation). **This is not ready for real use**: there is no
-authentication, no database connection, and every figure and patient is fictional.
+authentication, the screens do not read the database yet, and every figure and patient is fictional.
 Do not enter real patient information.
 
 ## Stack
 
 Next.js 16 (App Router) · React 19 · TypeScript · Tailwind CSS 4 · shadcn/ui ·
-Prisma 7 · PostgreSQL (not yet provisioned) · modular monolith
+Prisma 7 · PostgreSQL 18 (local) · modular monolith
 
 ## Getting started
 
@@ -33,6 +33,8 @@ Open http://localhost:3000. No `.env` file or database is needed in Phase 1.
 | `npm run typecheck` | Route type generation and `tsc` |
 | `npm run check` | Lint, typecheck, unit tests and build |
 | `npm test` | Unit tests |
+| `npm run test:db` | Database tests (needs local PostgreSQL) |
+| `npm run db:migrate`, `npm run db:seed` | Apply migrations; load fictional data |
 | `npm run test:e2e` | Browser tests (uses installed Microsoft Edge; port 3100) |
 | `npm run db:validate` | Validate the Prisma schema |
 | `npm run db:generate` | Regenerate the Prisma client (also runs on install) |

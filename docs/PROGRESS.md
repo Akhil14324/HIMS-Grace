@@ -12,7 +12,7 @@ Done:
 
 Not done / limitations:
 - No authentication, authorisation or audit logging
-- No database connection; all data is in-memory demo data
+- The application does not read the database yet; every screen shows in-memory demo data
 - Module list follows the original handoff; no module is built beyond the demo dashboard
 
 Next: Phase 2. Full plan in PHASE_2_PLAN.md and PHASE_2_DATA_MODEL.md (2026-12-24),
@@ -32,4 +32,12 @@ access, allergies and insurance, ID format and appointment screens. Plan approve
   search, branch switch, menus. Uses the installed Edge; runs a production build on port 3100
 - `npm run check` now includes the unit tests; browser tests run with `npm run test:e2e`
 
-Next: step 2b, prepared in PHASE_2B_SETUP.md. Waiting for approval, PostgreSQL, D6 and D9.
+## Phase 2, step 2b — Database (done 2026-12-24)
+
+- Local PostgreSQL 18.7: `hims_dev`, `hims_test`, `hims_shadow`; logins `hims_migrator`, `hims_app`
+- Schema (44 tables), two migrations, fictional seed (45 modules, 100 departments per branch)
+- `npm run test:db`: 22 tests; details and record counts in PHASE_2B_SETUP.md
+- The application still reads demo data; no page uses the database
+- D6 and D1 assumed; D9 (team compatibility) unconfirmed
+
+Next: review. Step 2c (authentication) needs approval.
