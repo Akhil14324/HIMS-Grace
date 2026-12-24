@@ -33,7 +33,7 @@ test("signed out, no page shows anything", async ({ page, request }) => {
 test("a wrong password and an unknown employee ID look the same", async ({ page }) => {
   await submitSignIn(page, account("STAFF"), "not-the-password-1");
   await expect(alert(page)).toHaveText("Employee ID or password is incorrect.");
-  await submitSignIn(page, "E2E-NOBODY", "not-the-password-1");
+  await submitSignIn(page, `E2E-NOBODY-${Date.now()}`, "not-the-password-1"); // New each run, so never locked.
   await expect(alert(page)).toHaveText("Employee ID or password is incorrect.");
 });
 

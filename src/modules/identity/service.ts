@@ -57,6 +57,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     where: {
       userId: session.userId,
       revokedAt: null,
+      pendingApproval: false,
       validFrom: { lte: now },
       OR: [{ validTo: null }, { validTo: { gt: now } }],
       role: { isActive: true },

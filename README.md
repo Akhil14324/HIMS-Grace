@@ -22,7 +22,8 @@ npm run dev
 ```
 
 Open http://localhost:3000. It needs the local database ([setup](docs/PHASE_2B_SETUP.md)) and an
-account ([first administrator](docs/AUTHENTICATION.md)).
+account ([first administrator](docs/AUTHENTICATION.md)). Further accounts are created under
+Administration ([rules](docs/AUTHORIZATION.md)).
 
 ## Scripts
 

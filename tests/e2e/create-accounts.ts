@@ -24,13 +24,23 @@ async function main() {
   try {
     // CARD has no seeded or test-made care records, so this doctor starts with no patients.
     const card = await db.department.findFirstOrThrow({
-      where: { code: "CARD" }, orderBy: { branch: { code: "asc" } }, include: { branch: true },
+      where: { code: "CARD", branch: { hospital: { code: { not: { startsWith: "T-" } } } } }, orderBy: { branch: { code: "asc" } }, include: { branch: true },
     });
     const clinical = {
       DOCTOR: { role: { code: "DOCTOR", name: "Doctor", branchId: card.branchId, departmentId: card.id } },
       DOCTOR2: { role: { code: "DOCTOR", name: "Doctor", branchId: card.branchId, departmentId: card.id } },
+      ADMIN1: { role: { code: "HOSPITAL_ADMIN", name: "Hospital Admin", hospitalId: card.branch.hospitalId } },
+      ADMIN2: { role: { code: "HOSPITAL_ADMIN", name: "Hospital Admin", hospitalId: card.branch.hospitalId } },
+      ADMIN3: { role: { code: "HOSPITAL_ADMIN", name: "Hospital Admin", hospitalId: card.branch.hospitalId } },
+      SUPER: { role: { code: "SUPER_ADMIN", name: "Super Admin" } },
+      ADMIN4: { role: { code: "HOSPITAL_ADMIN", name: "Hospital Admin", hospitalId: card.branch.hospitalId } },
       HADMIN: { role: { code: "HOSPITAL_ADMIN", name: "Hospital Admin", hospitalId: card.branch.hospitalId } },
     };
+    env.E2E_CARD = card.id;
+    env.E2E_CARD_BRANCH = card.branchId;
+    env.E2E_OTHER_BRANCH = (await db.branch.findFirstOrThrow({
+      where: { hospitalId: { not: card.branch.hospitalId }, hospital: { code: { not: { startsWith: "T-" } } } },
+    })).id;
     for (const [key, extra] of Object.entries({ ...accounts, ...clinical })) {
       const employeeId = `E2E-${key}-${run}`;
       await createUser(db, { employeeId, name: `Test ${key}`, password, mustChangePassword: false, ...extra });

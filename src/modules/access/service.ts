@@ -34,6 +34,7 @@ export async function loadActor(userId: string, sessionId: string | null = null)
       userId,
       user: { status: "ACTIVE" },
       revokedAt: null,
+      pendingApproval: false,
       validFrom: { lte: now },
       OR: [{ validTo: null }, { validTo: { gt: now } }],
       role: { isActive: true },

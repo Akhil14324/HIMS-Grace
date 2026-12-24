@@ -21,8 +21,12 @@ describe("module registry", () => {
     for (const slug of slugs) expect(all.some((m) => m.section === slug), slug).toBe(true);
   });
 
-  it("claims nothing beyond the demo dashboard", () => {
-    expect(all.filter((m) => m.status !== "planned").map((m) => m.code)).toEqual(["dashboard"]);
+  it("claims nothing beyond what has screens", () => {
+    const claimed = Object.fromEntries(all.filter((m) => m.status !== "planned").map((m) => [m.code, m.status]));
+    expect(claimed).toEqual({
+      dashboard: "scaffolded", // Demo data only.
+      "department-master": "in-progress", "users-access": "in-progress", "hospital-configuration": "in-progress",
+    });
   });
 });
 

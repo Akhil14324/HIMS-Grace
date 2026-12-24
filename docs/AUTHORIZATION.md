@@ -40,16 +40,39 @@ For a write, call `requirePermission(actor, resource, action, { branchId, patien
 audit entry with `recordAudit(entry, tx)` in the same transaction. Pages and actions get the
 actor from `requireActor()`. Never accept an actor or a branch from the browser.
 
+## Administration (step 2e)
+
+Screens are under Administration: users and roles, organisation and departments, services.
+
+| Rule | Behaviour |
+| --- | --- |
+| Own account | Nobody changes their own roles, password reset or status |
+| Clinical roles | Doctor, Nurse, Lab, Radiology, Pharmacy and Clinical Reviewer grant nothing until a second administrator approves. The database refuses self-approval |
+| Two-step verification | Required for administrators and all clinical roles |
+| Hospital Admin | Only their own hospital; cannot give administrator roles or touch administrators |
+| Services and modules | The shared list is changed by the Super Admin only; departments choose what they perform |
+| Removal | Nothing is deleted: rows are switched off, roles revoked, accounts deactivated |
+
+Limits:
+
+- With one Super Admin, create a second administrator before anyone can be given a clinical role
+- A Super Admin can create that second administrator alone, so could approve their own request
+  through it. Both steps are audited; only hospital policy prevents it
+- A Hospital Admin can manage any account that has no role yet, whoever created it
+- Whoever creates an account sees its one-time password and could sign in first as that person
+- Only people holding a role in a hospital can join its teams
+- One-time passwords are shown once on screen and handed over in person; nothing is emailed
+
 ## Assumed, needing confirmation
 
 - D5: the role matrix
 - D15: another branch's history is visible only to a clinician currently caring, or in an emergency
-- D17: emergency access lasts 4 hours and is reviewed by a Hospital Admin (no second clinical reviewer)
+- D17: emergency access lasts 4 hours; either a Hospital Admin or a Clinical Reviewer reviews it (one
+  review closes it)
 - "Under care" lasts 30 days after closure; 7 days for a planned encounter; 90 for an untouched task
 
 ## Limits
 
-- No screen assigns roles yet (step 2e), so only the Super Admin exists in `hims_dev`
 - Header patient search, branch selector and dashboard still show demo data, unfiltered
 - Dashboard and placeholder pages are open to any signed-in user; they hold no real records
 - Demographics are shared across the installation, including between the two demo hospitals

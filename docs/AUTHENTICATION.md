@@ -11,7 +11,7 @@
 | Accounts | Employee ID and password. No sign-up. Passwords 12–128 characters, stored hashed |
 | Sessions | In PostgreSQL; HttpOnly, SameSite=Lax cookie (Secure when the site is HTTPS) |
 | Limits | Ends after 15 minutes idle, and 12 hours after sign-in |
-| Two-step verification | Authenticator app (TOTP) with one-time backup codes. Required for Super Admin and Hospital Admin, optional for others |
+| Two-step verification | Authenticator app (TOTP) with one-time backup codes. Required for administrators and clinical roles (including Clinical Reviewer), optional for others |
 | Wrong passwords | 5 in 15 minutes locks the account for that period. Codes: the library's limits (10 failures, 15 minutes) |
 | Deactivated accounts | Cannot sign in; open sessions end at the next request |
 | Audit | Attempts, successes, failures, sign-out, password and two-step changes. Typed IDs are not stored |
@@ -33,7 +33,6 @@ the backup codes. `npm run auth:env` adds `BETTER_AUTH_SECRET` and `BETTER_AUTH_
 
 ## Not built yet
 
-- Role assignment and user management screens, administrator password reset, deactivation from the screen (step 2e)
 - Recovery for an administrator who loses both the phone and the backup codes
 - Limiting attempts by network address; only the account is limited
 - Anyone can lock a known employee ID out for 15 minutes by guessing wrongly

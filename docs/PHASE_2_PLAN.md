@@ -1,6 +1,6 @@
 # Phase 2 plan: database architecture and core foundation
 
-**Status: approved 2026-12-24. Steps 2a (tests), 2b (database), 2c (authentication) and 2d (permissions) are done.** Open decisions in section 10 are
+**Status: approved 2026-12-24. Steps 2a (tests), 2b (database), 2c (authentication), 2d (permissions) and 2e (administration screens) are done.** Open decisions in section 10 are
 still open; each is needed before the step named there.
 Data architecture, diagrams, tables, patient identity and routing are in
 [PHASE_2_DATA_MODEL.md](PHASE_2_DATA_MODEL.md).
@@ -41,7 +41,7 @@ in PostgreSQL. It runs inside the Next.js server, so Railway needs no extra serv
 | Sessions | Database-backed, HttpOnly Secure SameSite cookie, cookie cache off |
 | Timeouts | 15 minutes idle, 12 hours absolute (absolute limit is likely custom code) |
 | Passwords | Library's salted hashing; at least 12 characters; no forced rotation |
-| MFA | TOTP; mandatory for Super Admin and Hospital Admin |
+| MFA | TOTP; mandatory for administrators and clinical roles |
 | Abuse | Rate limit and temporary lockout |
 | Reset | Administrator issues a one-time password, changed at next sign-in |
 | First Super Admin | Command-line script that prompts for the password |
@@ -86,6 +86,7 @@ section 7). PostgreSQL row-level security is a possible second barrier (decision
 | Billing Executive | Branch | Demographics and charges, no clinical notes |
 | Insurance Executive | Branch | Demographics, claims and required supporting documents |
 | Department Manager | Own departments | Department work list; no extra clinical rights |
+| Clinical Reviewer | Hospital | Reviews emergency access only; approved and MFA like other clinical roles |
 | Patient | Self | Own records only; **portal not built, role disabled** |
 
 "Under their care" means an open encounter or work item links the user or their department to
@@ -110,6 +111,7 @@ R read, C create, U update, A approve, – none.
 | Billing Executive | – | R | R | R | – | – |
 | Insurance Executive | – | R | R | R | – | – |
 | Department Manager | R (own dept) | R | R | R | – | R (own dept tasks) |
+| Clinical Reviewer | – | R | R | – | – | – |
 | Patient | – | – | – | R (self) | – | – |
 
 ### Clinical intake, coverage and emergency access
@@ -118,6 +120,7 @@ R read, C create, U update, A approve, – none.
 | --- | --- | --- | --- |
 | Hospital Admin | – | R | R and review |
 | Receptionist | C (unverified) | RCU | – |
+| Clinical Reviewer | – | – | R and review |
 | Doctor | RCU and verify | R | invoke |
 | Nurse | RCU and verify | – | invoke |
 | Pharmacist | R | – | – |

@@ -1,3 +1,5 @@
+import { ADMIN_ROLES, CLINICAL_ROLES } from "@/modules/access/catalogue";
+
 /** Sign-in and session rules. Pure values and functions, so they can be tested directly. */
 
 export const SESSION_IDLE_MS = 15 * 60_000;
@@ -11,8 +13,8 @@ export const PASSWORD_MAX = 128;
 export const MAX_PASSWORD_ATTEMPTS = 5;
 export const LOCKOUT_MS = 15 * 60_000;
 
-/** Holders of these roles must use two-step verification. */
-export const MFA_REQUIRED_ROLES = ["SUPER_ADMIN", "HOSPITAL_ADMIN"];
+/** Holders of these roles must use two-step verification: administrators and clinicians. */
+export const MFA_REQUIRED_ROLES = [...ADMIN_ROLES, ...CLINICAL_ROLES];
 
 export function isSessionExpired(session: { createdAt: Date; updatedAt: Date }, now: Date): boolean {
   return (

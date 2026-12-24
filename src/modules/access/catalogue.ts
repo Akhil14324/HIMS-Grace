@@ -16,6 +16,11 @@ export type Resource = (typeof RESOURCES)[number];
 
 export const ACTION_LETTERS: Record<string, Action> = { R: "read", C: "create", U: "update", A: "approve" };
 
+/** Roles that reach clinical records. They need a second approver and two-step verification. */
+export const CLINICAL_ROLES = ["DOCTOR", "NURSE", "LAB_TECHNICIAN", "RADIOLOGIST", "PHARMACIST", "CLINICAL_REVIEWER"];
+/** Roles that manage accounts. Only the Super Admin may give them or manage their holders. */
+export const ADMIN_ROLES = ["SUPER_ADMIN", "HOSPITAL_ADMIN"];
+
 export interface RoleDefinition {
   code: string;
   name: string;
@@ -56,6 +61,8 @@ export const ROLES: RoleDefinition[] = [
     insurance: "RCU", "work-item": "RCU" } },
   { code: "DEPARTMENT_MANAGER", name: "Department Manager", scope: "DEPARTMENT", permissions: {
     ...setup, user: "R", patient: "R", "audit-log": "R", appointment: "R", visit: "R", order: "R", "work-item": "RCUA" } },
+  // A clinician who checks emergency access, alongside the Hospital Admin (D17). Nothing else.
+  { code: "CLINICAL_REVIEWER", name: "Clinical Reviewer", scope: "HOSPITAL", permissions: { ...setup, "emergency-access": "RA" } },
   // The patient portal is not built, so the role grants nothing.
   { code: "PATIENT", name: "Patient", scope: "SELF", isActive: false, permissions: {} },
 ];

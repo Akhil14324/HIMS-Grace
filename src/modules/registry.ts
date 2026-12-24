@@ -82,8 +82,11 @@ const capabilityRows: Row[] = [
   ["hospital-configuration", "Hospital, Branch & Location Configuration", "settings", 2],
 ];
 
+/** Partly built: working screens exist, but not the whole module. */
+const started = ["users-access", "department-master", "hospital-configuration"];
+
 function define([code, name, section, phase, features = []]: Row): ModuleDefinition {
-  const status: ModuleStatus = code === "dashboard" ? "scaffolded" : "planned";
+  const status: ModuleStatus = code === "dashboard" ? "scaffolded" : started.includes(code) ? "in-progress" : "planned";
   return { code, name, section, phase, status, features };
 }
 

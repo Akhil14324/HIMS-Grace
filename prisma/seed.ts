@@ -71,14 +71,14 @@ async function main() {
     const hospitalCode = hospital.branches[0].id.split("-")[0];
     const { id: hospitalId } = await db.hospital.upsert({
       where: { code: hospitalCode },
-      update: { name: hospital.name },
+      update: {}, // Administrators may rename these; reseeding leaves them alone.
       create: { code: hospitalCode, name: hospital.name },
     });
 
     for (const branch of hospital.branches) {
       const { id: branchId } = await db.branch.upsert({
         where: { hospitalId_code: { hospitalId, code: branch.id } },
-        update: { name: branch.name },
+        update: {},
         create: { hospitalId, code: branch.id, name: branch.name },
       });
       firstBranchId ??= branchId;
@@ -87,7 +87,7 @@ async function main() {
       for (const [code, name, type] of departmentCatalogue) {
         const row = await db.department.upsert({
           where: { branchId_code: { branchId, code } },
-          update: { name, type },
+          update: {},
           create: { branchId, code, name, type, isActive: code in departmentModules },
         });
         departmentIds.set(code, row.id);

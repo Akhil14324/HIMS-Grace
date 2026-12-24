@@ -3,7 +3,8 @@
 The 45 modules of the original handoff (adopted 2026-12-24), in its order and numbering.
 Source of truth in code: `src/modules/registry.ts`. Keep both in step.
 
-Status: `scaffolded` means UI exists with demo data; `planned` means a placeholder only.
+Status: `scaffolded` means UI exists with demo data; `planned` means a placeholder only;
+`in-progress` means some working screens exist.
 No module is complete. Codes are stable keys: never rename or reuse one.
 
 ## Functional modules (45)
@@ -62,10 +63,10 @@ No module is complete. Codes are stable keys: never rename or reuse one.
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | `dashboard` | Dashboard | dashboard | 1 | scaffolded | – |
 | 2 | `work-queues` | Task & Work Queues | my-work | 3 | planned | – |
-| 3 | `department-master` | Department & Service Masters | departments | 2 | planned | – |
+| 3 | `department-master` | Department & Service Masters | departments | 2 | in-progress | – |
 | 4 | `routing` | Smart Department Routing Engine | departments | 2 | planned | – |
 | 5 | `interdepartment-communication` | Interdepartment Communication | departments | 3 | planned | – |
 | 6 | `reports` | Reports & Analytics | reports | 10 | planned | – |
-| 7 | `users-access` | Users & Access Control | administration | 2 | planned | – |
+| 7 | `users-access` | Users & Access Control | administration | 2 | in-progress | – |
 | 8 | `audit-logs` | Audit Logs | administration | 2 | planned | – |
-| 9 | `hospital-configuration` | Hospital, Branch & Location Configuration | settings | 2 | planned | – |
+| 9 | `hospital-configuration` | Hospital, Branch & Location Configuration | settings | 2 | in-progress | – |

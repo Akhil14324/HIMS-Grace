@@ -655,6 +655,10 @@ model UserRole {
   validFrom    DateTime    @default(now()) @db.Timestamptz(3)
   validTo      DateTime?   @db.Timestamptz(3)
   revokedAt    DateTime?   @db.Timestamptz(3)
+  /// A clinical role grants nothing until a second person approves it.
+  pendingApproval Boolean  @default(false)
+  approvedById    String?  @db.Uuid
+  approvedAt      DateTime? @db.Timestamptz(3)
   createdAt    DateTime    @default(now()) @db.Timestamptz(3)
   updatedAt    DateTime    @updatedAt @db.Timestamptz(3)
   createdById  String?     @db.Uuid

@@ -13,6 +13,8 @@ export default defineConfig({
   globalSetup: "./tests/e2e/global-setup.ts",
   forbidOnly: !!process.env.CI,
   reporter: "list",
+  // Server actions can take several seconds while parallel tests are hashing passwords.
+  expect: { timeout: 15_000 },
   use: {
     baseURL,
     // No traces: they would record the passwords typed during tests.

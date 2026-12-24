@@ -63,4 +63,21 @@ access, allergies and insurance, ID format and appointment screens. Plan approve
 - Not checked by hand: `hims_dev` has no doctor or Hospital Admin until step 2e
 - Committed locally
 
-Next: step 2e (organisation and user screens). It needs approval.
+## Phase 2, step 2e — Administration screens (done 2026-12-24)
+
+- Manual verification confirmed by the project owner; committed locally
+
+- Working: create accounts, give and remove roles, approve clinical roles, reset passwords,
+  deactivate; hospitals, branches, locations, departments, teams; department modules and services
+- Added: second approver for clinical roles, required two-step verification for clinicians,
+  Clinical Reviewer role for emergency access
+- Verification added Module Master, renaming, team switch-off, search and filters, and stopped the
+  seed overwriting edits (PHASE_2E_VERIFICATION.md): 34 unit, 88 database and 26 browser tests
+- Added a page for each branch and connected the Departments section to Department Master
+- Not built: authenticator reset, audit log screen, routing rules; the Settings
+  sidebar section is still a placeholder
+- The Clinical Reviewer role was added after the matrix approval and needs the owner's confirmation
+- Not checked by hand with a real account
+
+Next: step 2f (patient registration). D7 and D11 are needed first
+(PHASE_2F_DECISIONS.md).

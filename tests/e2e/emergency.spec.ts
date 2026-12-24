@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { expect, test, type Page, type Request } from "@playwright/test";
 import { Client } from "pg";
 
-import { account, password, signIn, submitSignIn, totp } from "./helpers";
+import { account, signIn, signInAndEnrol } from "./helpers";
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -24,7 +24,7 @@ test("a user without the permission gets no link and no page", async ({ page }) 
 
 test("a doctor opens a record in an emergency and an administrator reviews it", async ({ browser }) => {
   const doctor = await (await browser.newContext()).newPage();
-  await signIn(doctor, "DOCTOR");
+  await signInAndEnrol(doctor, account("DOCTOR"));
   await openFromMenu(doctor);
   await expect(doctor.getByTestId("emergency-record")).toHaveCount(0);
 
@@ -42,13 +42,7 @@ test("a doctor opens a record in an emergency and an administrator reviews it", 
 
   // An administrator must use two-step verification before reaching anything.
   const admin = await (await browser.newContext()).newPage();
-  await submitSignIn(admin, account("HADMIN"));
-  await expect(admin).toHaveURL(/\/set-up-mfa$/);
-  await admin.getByLabel("Your password").fill(password());
-  await admin.getByRole("button", { name: "Continue" }).click();
-  await admin.getByLabel("Code from the app").fill(totp(await admin.getByTestId("totp-secret").innerText()));
-  await admin.getByRole("button", { name: "Turn on two-step verification" }).click();
-  await expect(admin).toHaveURL(/\/dashboard$/);
+  await signInAndEnrol(admin, account("HADMIN"));
 
   await openFromMenu(admin);
   await expect(admin.getByLabel("Patient ID")).toHaveCount(0);
@@ -68,7 +62,7 @@ test("the server action itself refuses people without the permission", async ({ 
   const entries = async () => (await db.query("SELECT count(*)::int AS n FROM emergency_access WHERE reason = $1", [reason])).rows[0].n;
 
   const doctor = await (await browser.newContext()).newPage();
-  await signIn(doctor, "DOCTOR2");
+  await signInAndEnrol(doctor, account("DOCTOR2"));
   await openFromMenu(doctor);
   await doctor.getByLabel("Patient ID").fill("HSP-000104");
   await doctor.getByLabel("Reason").fill(reason);

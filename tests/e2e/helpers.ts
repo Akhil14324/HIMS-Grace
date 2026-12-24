@@ -17,6 +17,21 @@ export async function signIn(page: Page, key: string) {
   await expect(page).toHaveURL(/\/dashboard$/, { timeout: 15_000 });
 }
 
+/** For accounts that must use two-step verification, on their first sign-in. */
+export async function signInAndEnrol(page: Page, employeeId: string, secret = password()) {
+  await submitSignIn(page, employeeId, secret);
+  await expect(page).toHaveURL(/\/set-up-mfa$/, { timeout: 15_000 });
+  await enrol(page, secret);
+}
+
+export async function enrol(page: Page, secret = password()) {
+  await page.getByLabel("Your password").fill(secret);
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByLabel("Code from the app").fill(totp(await page.getByTestId("totp-secret").innerText()));
+  await page.getByRole("button", { name: "Turn on two-step verification" }).click();
+  await expect(page).toHaveURL(/\/dashboard$/, { timeout: 15_000 });
+}
+
 /** The six-digit code an authenticator app would show (RFC 6238). */
 export function totp(base32: string, at = Date.now()): string {
   const bits = [...base32.replace(/=+$/, "")]

@@ -33,7 +33,9 @@ const now = new Date();
 const patient = (uhid: string) => one(`SELECT id, "registeredBranchId" AS "branchId" FROM patient WHERE uhid = $1`, [uhid]);
 const department = (branchId: string, code: string) =>
   one(`SELECT id FROM department WHERE "branchId" = $1 AND code = $2`, [branchId, code]);
-const otherBranch = (branchId: string) => one(`SELECT id FROM branch WHERE id <> $1 LIMIT 1`, [branchId]);
+const otherBranch = (branchId: string) =>
+  one(`SELECT b.id FROM branch b JOIN hospital h ON h.id = b."hospitalId"
+       WHERE b.id <> $1 AND h.code NOT LIKE 'T-%' LIMIT 1`, [branchId]); // Skip test hospitals.
 const visit = (patientId: string, branchId: string) =>
   insert("visit", { visitNumber: randomUUID(), patientId, branchId, type: "OUTPATIENT", updatedAt: now });
 
@@ -53,7 +55,9 @@ describe("departments", () => {
     expect(catalogue).toHaveLength(100);
 
     const { rows } = await owner.query(
-      `SELECT array_agg(name) AS names, count(*) FILTER (WHERE "isActive")::int AS active FROM department GROUP BY "branchId"`,
+      `SELECT array_agg(name) AS names, count(*) FILTER (WHERE "isActive")::int AS active FROM department
+       WHERE "branchId" IN (SELECT b.id FROM branch b JOIN hospital h ON h.id = b."hospitalId" WHERE h.code NOT LIKE 'T-%') -- not test hospitals
+       GROUP BY "branchId"`,
     );
     expect(rows).toHaveLength(3);
     for (const row of rows) {

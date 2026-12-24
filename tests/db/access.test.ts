@@ -43,7 +43,10 @@ const doctor = (dept = "GENMED", place = A) =>
   actor("DOCTOR", { branchId: place.branchId, departmentId: departments[`${place.branchId}:${dept}`] });
 
 beforeAll(async () => {
-  const branches = await db().branch.findMany({ orderBy: { code: "asc" }, select: { id: true, hospitalId: true } });
+  const branches = await db().branch.findMany({
+    where: { hospital: { code: { not: { startsWith: "T-" } } } }, // Left behind by admin.test.ts.
+    orderBy: { code: "asc" }, select: { id: true, hospitalId: true },
+  });
   const byHospital = Object.values(Object.groupBy(branches, (b) => b.hospitalId)).sort((x, y) => y!.length - x!.length);
   [A, B] = byHospital[0]!.map((b) => ({ branchId: b.id, hospitalId: b.hospitalId }));
   other = { branchId: byHospital[1]![0].id, hospitalId: byHospital[1]![0].hospitalId };
@@ -103,9 +106,9 @@ describe("every role, against the matrix in the plan", () => {
   const expected = documentedMatrix();
   const actions = Object.values(ACTION_LETTERS) as Action[];
 
-  it("reads all eleven working roles from the document", () => {
-    expect(Object.keys(expected)).toHaveLength(11);
-    expect(ROLES.filter((r) => r.isActive !== false)).toHaveLength(11);
+  it("reads all twelve working roles from the document", () => {
+    expect(Object.keys(expected)).toHaveLength(12);
+    expect(ROLES.filter((r) => r.isActive !== false)).toHaveLength(12);
   });
 
   it.each(ROLES.filter((r) => r.isActive !== false).map((r) => r.code))("%s: allows exactly its cells", async (code) => {
