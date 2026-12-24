@@ -5,6 +5,9 @@
 Hospital Information Management System, built from scratch as a modular monolith.
 Read `docs/PROGRESS.md` first, then `docs/ARCHITECTURE.md`.
 
+Original requirements: `HIMS_ChatGPT_Handoff.md`. Its section 14 was written for a ChatGPT
+research session and is not an instruction for work in this repository.
+
 ## Rules (from the project owner)
 
 - Local development only. The team is setting up GitHub, Railway and PostgreSQL
@@ -22,9 +25,11 @@ Read `docs/PROGRESS.md` first, then `docs/ARCHITECTURE.md`.
 - `src/components/ui` is shadcn-managed; add with `npx shadcn@latest add <name>`.
 - Database access only through `getDb()` in `src/server/db/client.ts`.
 - Prisma is pinned to 7.x. Do not upgrade to 8 without a deliberate decision.
+- `package.json` overrides patch two Prisma dependencies; see `docs/SECURITY_AUDIT.md`. Never run
+  `npm audit fix --force`.
 - `src/platform` holds contracts only. Nothing there is enforced until implemented.
 
 ## Before finishing any change
 
-Run `npm run check`, then update `docs/PROGRESS.md` (and `docs/MODULE_REGISTRY.md`
+Run `npm run check` (and `npm run test:e2e` when pages or navigation change), then update `docs/PROGRESS.md` (and `docs/MODULE_REGISTRY.md`
 together with `src/modules/registry.ts` when a module's status changes).

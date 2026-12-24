@@ -31,7 +31,9 @@ Open http://localhost:3000. No `.env` file or database is needed in Phase 1.
 | `npm run build` / `npm start` | Production build and server |
 | `npm run lint` | ESLint |
 | `npm run typecheck` | Route type generation and `tsc` |
-| `npm run check` | Lint, typecheck and build |
+| `npm run check` | Lint, typecheck, unit tests and build |
+| `npm test` | Unit tests |
+| `npm run test:e2e` | Browser tests (uses installed Microsoft Edge; port 3100) |
 | `npm run db:validate` | Validate the Prisma schema |
 | `npm run db:generate` | Regenerate the Prisma client (also runs on install) |
 
@@ -47,6 +49,10 @@ Open http://localhost:3000. No `.env` file or database is needed in Phase 1.
 
 - [Architecture](docs/ARCHITECTURE.md)
 - [Roadmap](docs/DEVELOPMENT_ROADMAP.md)
+- [Security audit](docs/SECURITY_AUDIT.md)
+- [Step 2b setup](docs/PHASE_2B_SETUP.md)
+- [Department catalogue](docs/DEPARTMENT_CATALOGUE.md)
+- [Phase 2 plan](docs/PHASE_2_PLAN.md) and [data model](docs/PHASE_2_DATA_MODEL.md) (approved)
 - [Module registry](docs/MODULE_REGISTRY.md)
 - [Progress](docs/PROGRESS.md)
 - [CLAUDE.md](CLAUDE.md): working rules for AI sessions
