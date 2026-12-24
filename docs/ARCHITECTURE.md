@@ -79,8 +79,8 @@ audit outcome).
 
 ## Security position
 
-- There is **no authentication or authorisation**. Do not expose this app to a network
-  with real data.
+- Sign-in is required ([AUTHENTICATION.md](AUTHENTICATION.md)), but there is **no authorisation
+  yet**: every signed-in user sees everything. Do not expose this app to a network with real data.
 - The `hims_branch` cookie is a display preference and can be edited by anyone. It must
   never be used to authorise access.
 - Basic response headers are set in `next.config.ts`. A Content Security Policy is pending.

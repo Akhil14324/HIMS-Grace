@@ -11,12 +11,12 @@ Done:
 - Documentation; local Git repository
 
 Not done / limitations:
-- No authentication, authorisation or audit logging
-- The application does not read the database yet; every screen shows in-memory demo data
+- No authentication, authorisation or audit logging at the time (sign-in and its audit came in 2c)
+- No page read the database; every screen showed in-memory demo data
 - Module list follows the original handoff; no module is built beyond the demo dashboard
 
 Next: Phase 2. Full plan in PHASE_2_PLAN.md and PHASE_2_DATA_MODEL.md (2026-12-24),
-approved. D1-D4 agreed; D10 and D13 settled; other decisions open. Only step 2a is built.
+approved. D1-D4 agreed; D10 and D13 settled; other decisions open. Steps 2a-2c are done.
 
 Dependency advisories: resolved on 2026-12-24 with `package.json` overrides (SECURITY_AUDIT.md).
 
@@ -40,4 +40,16 @@ access, allergies and insurance, ID format and appointment screens. Plan approve
 - The application still reads demo data; no page uses the database
 - D6 and D1 assumed; D9 (team compatibility) unconfirmed
 
-Next: review. Step 2c (authentication) needs approval.
+## Phase 2, step 2c — Authentication (done 2026-12-24)
+
+- Sign-in, sessions, password change, two-step verification, lockout, first-administrator script
+- Every page needs a signed-in user. No permissions yet (step 2d); see AUTHENTICATION.md
+- Fixed: Prisma stored timestamps 5½ hours early on an India-time server
+- Browser tests now need the local database (`hims_test`)
+- The first administrator has to be created by a person: `npm run auth:create-admin`
+- Verified by hand on 2026-12-24: the administrator was created in a real terminal, signed in,
+  set up two-step verification, signed out and signed in again with a code. The idle limit, lockout
+  and backup codes are covered by browser tests and the 12-hour limit by a unit test, not by hand
+- Checks: 24 unit, 23 database and 18 browser tests; lint, type check, build, `npm audit` clean
+
+Next: step 2d (permission guard, scoped repositories, audit log, emergency access). It needs approval and a review of the role matrix (D5).

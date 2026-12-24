@@ -23,7 +23,7 @@ Approved plan (2026-12-24): [PHASE_2_PLAN.md](PHASE_2_PLAN.md) and
 | --- | --- |
 | 2a | Test tooling and tests for current behaviour (done) |
 | 2b | Local PostgreSQL, schema, migrations, fictional seed (done) |
-| 2c | Sign-in, sessions, MFA |
+| 2c | Sign-in, sessions, MFA (done) |
 | 2d | Permissions, scoping, audit, emergency access |
 | 2e | Organisation, catalogue and user screens |
 | 2f | Patient registration, duplicates, merge |

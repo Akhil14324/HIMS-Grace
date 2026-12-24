@@ -62,12 +62,12 @@ test("patient search opens with Ctrl+K and finds a demo patient", async ({ page 
   await expect(dialog.getByText("No demo patient matches.")).toBeVisible();
 });
 
-test("notifications can be marked read; the profile says nobody is signed in", async ({ page }) => {
+test("notifications can be marked read; the profile shows who is signed in", async ({ page }) => {
   await page.goto("/dashboard");
   await page.getByRole("button", { name: "Notifications, 3 unread" }).click();
   await page.getByRole("menuitem", { name: "Mark all as read" }).click();
   await expect(page.getByRole("button", { name: "Notifications, 0 unread" })).toBeVisible();
 
   await page.getByRole("button", { name: "User profile" }).click();
-  await expect(page.getByRole("menu")).toContainText("Not signed in");
+  await expect(page.getByRole("menu")).toContainText("Test STAFF");
 });

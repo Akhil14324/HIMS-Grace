@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { navItems } from "@/config/navigation";
+import { requireUser } from "@/modules/identity/service";
 import { moduleRegistry, platformCapabilities } from "@/modules/registry";
 
 /** Placeholder for every section that does not have its own route folder yet. */
@@ -20,6 +21,7 @@ export async function generateMetadata({ params }: PageProps<"/[section]">): Pro
 }
 
 export default async function SectionPage({ params }: PageProps<"/[section]">) {
+  await requireUser();
   const { section } = await params;
   const item = navItems.find((i) => i.slug === section);
   if (!item) notFound();

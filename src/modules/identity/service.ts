@@ -1,0 +1,223 @@
+import "server-only";
+import { createHmac } from "node:crypto";
+import { isAPIError } from "better-auth/api";
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { cache } from "react";
+
+import { countAudit, lastAuditAt, recordAudit } from "@/modules/audit/service";
+import { getAuth } from "@/server/auth";
+import { getDb } from "@/server/db/client";
+import { getAuthEnv } from "@/server/env";
+
+import {
+  isSessionExpired, LOCKOUT_MS, MAX_PASSWORD_ATTEMPTS, newPasswordProblem, requiredStep,
+  SESSION_TOUCH_MS,
+} from "./policy";
+
+export interface CurrentUser {
+  id: string;
+  sessionId: string;
+  name: string;
+  employeeId: string;
+  twoFactorEnabled: boolean;
+  mustChangePassword: boolean;
+  roleCodes: string[];
+}
+
+export type Result = { ok: true } | { ok: false; error: string };
+const fail = (error: string): Result => ({ ok: false, error });
+const LOCKED = "Too many attempts. Wait 15 minutes, or ask an administrator.";
+
+/**
+ * The signed-in user, or null. Also applies the idle limit. Cached for one request.
+ * A valid session is not enough to use the application: see `requireUser`.
+ */
+export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
+  const found = await getAuth().api.getSession({ headers: await headers() });
+  if (!found) return null;
+
+  const db = getDb();
+  const now = new Date();
+  const session = await db.session.findUnique({
+    where: { id: found.session.id },
+    include: { user: true },
+  });
+  if (!session) return null;
+  if (isSessionExpired(session, now) || session.user.status !== "ACTIVE") {
+    await db.session.deleteMany({ where: { id: session.id } });
+    await recordAudit({ action: "auth.session_ended", outcome: "DENIED", entityType: "session", entityId: session.id, actorId: session.userId });
+    return null;
+  }
+  if (now.getTime() - session.updatedAt.getTime() > SESSION_TOUCH_MS) {
+    await db.session.updateMany({ where: { id: session.id }, data: { updatedAt: now } });
+  }
+
+  const roles = await db.userRole.findMany({
+    where: {
+      userId: session.userId,
+      revokedAt: null,
+      validFrom: { lte: now },
+      OR: [{ validTo: null }, { validTo: { gt: now } }],
+      role: { isActive: true },
+    },
+    select: { role: { select: { code: true } } },
+  });
+  return {
+    id: session.userId,
+    sessionId: session.id,
+    name: session.user.name,
+    employeeId: session.user.employeeId,
+    twoFactorEnabled: session.user.twoFactorEnabled,
+    mustChangePassword: session.user.mustChangePassword,
+    roleCodes: roles.map((r) => r.role.code),
+  };
+});
+
+/**
+ * The guard for every page, action and service that needs a signed-in user. It redirects when
+ * there is no session or a required step is unfinished. It does not check permissions (step 2d).
+ */
+export async function requireUser(): Promise<CurrentUser> {
+  const user = await getCurrentUser();
+  if (!user) redirect("/sign-in");
+  const step = requiredStep(user);
+  if (step) redirect(step);
+  return user;
+}
+
+/**
+ * Records a password attempt and says whether it may proceed. The attempt is written before the
+ * password is checked, so parallel guesses cannot slip past the limit.
+ */
+async function allowPasswordAttempt(subject: string): Promise<boolean> {
+  const windowStart = new Date(Date.now() - LOCKOUT_MS);
+  const success = await lastAuditAt("auth.password_accepted", subject);
+  const since = success && success > windowStart ? success : windowStart;
+  if ((await countAudit("auth.password_attempt", subject, since)) >= MAX_PASSWORD_ATTEMPTS) return false;
+  await recordAudit({ action: "auth.password_attempt", outcome: "SUCCESS", entityType: "account", entityId: subject });
+  return (await countAudit("auth.password_attempt", subject, since)) <= MAX_PASSWORD_ATTEMPTS;
+}
+
+/** A stable key for a typed employee ID, so what was typed is never stored. */
+const subjectFor = (employeeId: string) =>
+  createHmac("sha256", getAuthEnv().BETTER_AUTH_SECRET).update(employeeId.toLowerCase()).digest("hex");
+
+const passwordAccepted = (subject: string, actorId?: string) =>
+  recordAudit({ action: "auth.password_accepted", outcome: "SUCCESS", entityType: "account", entityId: subject, actorId });
+
+async function completeSignIn(userId: string) {
+  await getDb().user.update({ where: { id: userId }, data: { lastLoginAt: new Date() } });
+  await recordAudit({ action: "auth.sign_in", outcome: "SUCCESS", entityType: "user", entityId: userId, actorId: userId });
+}
+
+export async function signIn(employeeId: string, password: string): Promise<Result & { needsCode?: boolean }> {
+  const wrong = fail("Employee ID or password is incorrect.");
+  if (!employeeId || !password) return wrong;
+  const subject = subjectFor(employeeId);
+  if (!(await allowPasswordAttempt(subject))) {
+    await recordAudit({ action: "auth.sign_in", outcome: "DENIED", entityType: "account", entityId: subject, metadata: { reason: "locked" } });
+    return fail(LOCKED);
+  }
+  try {
+    const response = await getAuth().api.signInUsername({
+      body: { username: employeeId, password },
+      headers: await headers(),
+    });
+    if ("twoFactorRedirect" in response) {
+      await passwordAccepted(subject);
+      return { ok: true, needsCode: true };
+    }
+    await passwordAccepted(subject, response.user.id);
+    await completeSignIn(response.user.id);
+    return { ok: true };
+  } catch (error) {
+    if (!isAPIError(error)) throw error;
+    await recordAudit({ action: "auth.sign_in", outcome: "FAILED", entityType: "account", entityId: subject });
+    return wrong;
+  }
+}
+
+/** The second step of signing in: a code from the authenticator app, or a backup code. */
+export async function verifySignInCode(code: string): Promise<Result> {
+  const value = code.trim();
+  const api = getAuth().api;
+  try {
+    const request = { body: { code: value }, headers: await headers() };
+    const response = /^\d{6}$/.test(value) ? await api.verifyTOTP(request) : await api.verifyBackupCode(request);
+    if (!response.user) return fail("That code was not accepted.");
+    await completeSignIn(response.user.id);
+    return { ok: true };
+  } catch (error) {
+    if (!isAPIError(error)) throw error;
+    await recordAudit({ action: "auth.code_rejected", outcome: "FAILED", entityType: "session" });
+    return fail("That code was not accepted. If this keeps happening, start again from sign-in.");
+  }
+}
+
+export async function changePassword(current: string, next: string, confirmation: string): Promise<Result> {
+  const user = await getCurrentUser();
+  if (!user) redirect("/sign-in");
+  const problem = newPasswordProblem(current, next, confirmation);
+  if (problem) return fail(problem);
+  const subject = subjectFor(user.employeeId);
+  if (!(await allowPasswordAttempt(subject))) return fail(LOCKED);
+  try {
+    await getAuth().api.changePassword({
+      body: { currentPassword: current, newPassword: next, revokeOtherSessions: true },
+      headers: await headers(),
+    });
+  } catch (error) {
+    if (!isAPIError(error)) throw error;
+    return fail("The current password is incorrect.");
+  }
+  await passwordAccepted(subject, user.id);
+  await getDb().user.update({ where: { id: user.id }, data: { mustChangePassword: false } });
+  await recordAudit({ action: "auth.password_changed", outcome: "SUCCESS", entityType: "user", entityId: user.id, actorId: user.id });
+  return { ok: true };
+}
+
+/** Creates the authenticator secret. It takes effect only once a code from it is confirmed. */
+export async function startMfaSetup(password: string): Promise<Result & { uri?: string; backupCodes?: string[] }> {
+  const user = await getCurrentUser();
+  if (!user) redirect("/sign-in");
+  if (user.mustChangePassword) redirect("/change-password");
+  const subject = subjectFor(user.employeeId);
+  if (!(await allowPasswordAttempt(subject))) return fail(LOCKED);
+  try {
+    const response = await getAuth().api.enableTwoFactor({ body: { password }, headers: await headers() });
+    if (!("totpURI" in response)) return fail("Two-step verification could not be started.");
+    await passwordAccepted(subject, user.id);
+    return { ok: true, uri: response.totpURI, backupCodes: response.backupCodes };
+  } catch (error) {
+    if (!isAPIError(error)) throw error;
+    return fail("The password is incorrect.");
+  }
+}
+
+export async function confirmMfaSetup(code: string): Promise<Result> {
+  const user = await getCurrentUser();
+  if (!user) redirect("/sign-in");
+  if (user.mustChangePassword) redirect("/change-password");
+  try {
+    await getAuth().api.verifyTOTP({ body: { code: code.trim() }, headers: await headers() });
+  } catch (error) {
+    if (!isAPIError(error)) throw error;
+    return fail("That code was not accepted. Check the time on your phone and try the next code.");
+  }
+  // Sessions that started without a code must not outlive this. The library has just replaced
+  // the current one, so keep only the newest.
+  const db = getDb();
+  const newest = await db.session.findFirst({ where: { userId: user.id }, orderBy: { createdAt: "desc" } });
+  await db.session.deleteMany({ where: { userId: user.id, id: { not: newest?.id } } });
+  await recordAudit({ action: "auth.mfa_enabled", outcome: "SUCCESS", entityType: "user", entityId: user.id, actorId: user.id });
+  return { ok: true };
+}
+
+export async function signOut(): Promise<void> {
+  const user = await getCurrentUser();
+  if (user) {
+    await getAuth().api.signOut({ headers: await headers() });
+    await recordAudit({ action: "auth.sign_out", outcome: "SUCCESS", entityType: "user", entityId: user.id, actorId: user.id });
+  }
+}

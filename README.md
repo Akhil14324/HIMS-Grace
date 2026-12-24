@@ -1,7 +1,7 @@
 # HIMS — Hospital Information Management System
 
-Phase 1 (project foundation). **This is not ready for real use**: there is no
-authentication, the screens do not read the database yet, and every figure and patient is fictional.
+Phase 2, in progress (sign-in works). **This is not ready for real use**: there is no
+permission checking yet, the screens do not read the database, and every figure and patient is fictional.
 Do not enter real patient information.
 
 ## Stack
@@ -21,7 +21,8 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000. No `.env` file or database is needed in Phase 1.
+Open http://localhost:3000. It needs the local database ([setup](docs/PHASE_2B_SETUP.md)) and an
+account ([first administrator](docs/AUTHENTICATION.md)).
 
 ## Scripts
 
@@ -35,7 +36,8 @@ Open http://localhost:3000. No `.env` file or database is needed in Phase 1.
 | `npm test` | Unit tests |
 | `npm run test:db` | Database tests (needs local PostgreSQL) |
 | `npm run db:migrate`, `npm run db:seed` | Apply migrations; load fictional data |
-| `npm run test:e2e` | Browser tests (uses installed Microsoft Edge; port 3100) |
+| `npm run test:e2e` | Browser tests (needs local PostgreSQL; installed Edge; port 3100) |
+| `npm run auth:env`, `npm run auth:create-admin` | Add sign-in settings; create the first administrator |
 | `npm run db:validate` | Validate the Prisma schema |
 | `npm run db:generate` | Regenerate the Prisma client (also runs on install) |
 
@@ -51,6 +53,7 @@ Open http://localhost:3000. No `.env` file or database is needed in Phase 1.
 
 - [Architecture](docs/ARCHITECTURE.md)
 - [Roadmap](docs/DEVELOPMENT_ROADMAP.md)
+- [Authentication](docs/AUTHENTICATION.md)
 - [Security audit](docs/SECURITY_AUDIT.md)
 - [Step 2b setup](docs/PHASE_2B_SETUP.md)
 - [Department catalogue](docs/DEPARTMENT_CATALOGUE.md)

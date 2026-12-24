@@ -13,6 +13,7 @@ import { Progress } from "@/components/ui/progress";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { MetricCard } from "@/modules/dashboard/components/metric-card";
 import { getDashboard } from "@/modules/dashboard/service";
+import { requireUser } from "@/modules/identity/service";
 import { getSelectedBranchId } from "@/server/branch";
 
 export const metadata: Metadata = { title: "Dashboard" };
@@ -27,6 +28,7 @@ const quickActions = [
 ];
 
 export default async function DashboardPage() {
+  await requireUser();
   const data = await getDashboard(await getSelectedBranchId());
   const { metrics } = data;
 

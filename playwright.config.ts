@@ -1,27 +1,39 @@
+import "dotenv/config";
 import { defineConfig, devices } from "@playwright/test";
 
 const port = 3100; // Not 3000, so a running dev server is left alone.
+const baseURL = `http://127.0.0.1:${port}`;
+// Uses the Edge already installed on Windows, so no browser download is needed.
+// Set E2E_BROWSER_CHANNEL=chrome (or another channel) to override.
+const browser = { ...devices["Desktop Chrome"], channel: process.env.E2E_BROWSER_CHANNEL ?? "msedge" };
 
+/** Needs the local PostgreSQL: the application under test runs against hims_test. */
 export default defineConfig({
   testDir: "./tests/e2e",
+  globalSetup: "./tests/e2e/global-setup.ts",
   forbidOnly: !!process.env.CI,
   reporter: "list",
   use: {
-    baseURL: `http://127.0.0.1:${port}`,
-    trace: "retain-on-failure",
+    baseURL,
+    // No traces: they would record the passwords typed during tests.
+    trace: "off",
   },
-  // Uses the Edge already installed on Windows, so no browser download is needed.
-  // Set E2E_BROWSER_CHANNEL=chrome (or another channel) to override.
   projects: [
+    { name: "setup", testMatch: /auth\.setup\.ts/, use: browser },
     {
       name: "desktop",
-      use: { ...devices["Desktop Chrome"], channel: process.env.E2E_BROWSER_CHANNEL ?? "msedge" },
+      dependencies: ["setup"],
+      use: { ...browser, storageState: "test-results/.auth/staff.json" },
     },
   ],
   webServer: {
     command: `npm run build && npm run start -- -H 127.0.0.1 -p ${port}`,
-    url: `http://127.0.0.1:${port}/dashboard`,
+    url: `${baseURL}/sign-in`,
     reuseExistingServer: false,
     timeout: 180_000,
+    env: {
+      DATABASE_URL: process.env.TEST_APP_DATABASE_URL ?? "",
+      BETTER_AUTH_URL: baseURL,
+    },
   },
 });

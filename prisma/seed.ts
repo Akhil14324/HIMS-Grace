@@ -4,17 +4,17 @@
  * Run with `npm run db:seed`.
  */
 import "dotenv/config";
-import { PrismaPg } from "@prisma/adapter-pg";
 
 import { PrismaClient, type Sex } from "../src/generated/prisma/client";
 import { demoHospitals } from "../src/modules/organization/demo-data";
 import { demoPatients } from "../src/modules/patients/demo-data";
 import { moduleRegistry, platformCapabilities } from "../src/modules/registry";
+import { createAdapter } from "../src/server/db/adapter";
 import { departmentCatalogue } from "./department-catalogue";
 import { assertLocalDatabase } from "./local-only";
 
 const url = assertLocalDatabase(process.env.MIGRATION_DATABASE_URL);
-const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: url }) });
+const db = new PrismaClient({ adapter: createAdapter(url) });
 
 /** Each branch gets the whole catalogue; only these are switched on, with their modules. */
 const departmentModules: Record<string, string[]> = {
