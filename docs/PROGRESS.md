@@ -101,6 +101,7 @@ access, allergies and insurance, ID format and appointment screens. Plan approve
 
 - Phase 2f was committed and pushed at the owner's request before the manual check was complete
 - Added [BACKEND_SETUP.md](BACKEND_SETUP.md) for the team that will host it. Nothing is deployed
+- Fixed: a fresh clone without `.env` failed to build. A clone from GitHub now passes `npm run check`
 - Open before hosting: a production bootstrap for roles and the first administrator (the seed and
   that script run against local databases only)
 
