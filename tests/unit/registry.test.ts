@@ -25,7 +25,7 @@ describe("module registry", () => {
     const claimed = Object.fromEntries(all.filter((m) => m.status !== "planned").map((m) => [m.code, m.status]));
     expect(claimed).toEqual({
       dashboard: "scaffolded", // Demo data only.
-      "department-master": "in-progress", "users-access": "in-progress", "hospital-configuration": "in-progress",
+      "patient-registration": "in-progress", "department-master": "in-progress", "users-access": "in-progress", "hospital-configuration": "in-progress",
     });
   });
 });

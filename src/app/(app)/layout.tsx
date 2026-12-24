@@ -25,6 +25,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <SidebarInset className="min-w-0">
         <AppHeader
           branchId={branchId}
+          patientSearch={permits(actor, "patient", "read")}
           user={{ name: user.name, employeeId: user.employeeId, twoFactorEnabled: user.twoFactorEnabled, emergencyAccess }}
           signOut={signOutAction}
         />

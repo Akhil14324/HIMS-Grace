@@ -5,6 +5,8 @@ import {
   Receipt, Stethoscope, UserPlus, Users, BedSingle,
 } from "lucide-react";
 
+import { requireActor } from "@/modules/access/current";
+import { permits } from "@/modules/access/service";
 import { PageHeader } from "@/components/shared/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -19,7 +21,7 @@ import { getSelectedBranchId } from "@/server/branch";
 export const metadata: Metadata = { title: "Dashboard" };
 
 const quickActions = [
-  { label: "Register patient", href: "/patients", icon: UserPlus },
+  { label: "Register patient", href: "/patients/new", icon: UserPlus },
   { label: "Book appointment", href: "/appointments", icon: CalendarPlus },
   { label: "Admit patient", href: "/ipd", icon: BedDouble },
   { label: "Emergency case", href: "/emergency", icon: Ambulance },
@@ -29,6 +31,9 @@ const quickActions = [
 
 export default async function DashboardPage() {
   await requireUser();
+  // Without the permission, the button leads to the page that explains who has it.
+  const canRegister = permits(await requireActor(), "patient", "create");
+  const actions = quickActions.map((a) => (a.href === "/patients/new" && !canRegister ? { ...a, href: "/patients" } : a));
   const data = await getDashboard(await getSelectedBranchId());
   const { metrics } = data;
 
@@ -52,10 +57,10 @@ export default async function DashboardPage() {
       <Card>
         <CardHeader>
           <CardTitle>Quick actions</CardTitle>
-          <CardDescription>These open placeholder pages. The workflows are not built yet.</CardDescription>
+          <CardDescription>Register patient is built, for reception. The others open placeholder pages.</CardDescription>
         </CardHeader>
         <CardContent className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
-          {quickActions.map((action) => (
+          {actions.map((action) => (
             <Button key={action.href} variant="outline" asChild className="justify-start">
               <Link href={action.href}><action.icon />{action.label}</Link>
             </Button>

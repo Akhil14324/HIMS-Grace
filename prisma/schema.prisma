@@ -93,6 +93,13 @@ enum MergeStatus {
 enum ConsentStatus {
   GIVEN
   WITHDRAWN
+  DECLINED
+  UNAVAILABLE
+}
+
+enum ConsentGiver {
+  PATIENT
+  GUARDIAN
 }
 
 enum ClinicalEntryStatus {
@@ -536,6 +543,8 @@ model User {
   workItemEvents                WorkItemEvent[]
   emergencyAccessesAsUser       EmergencyAccess[]  @relation("EmergencyUser")
   emergencyAccessesAsReviewedBy EmergencyAccess[]  @relation("EmergencyReviewer")
+  policiesDrafted               ConsentPolicy[]    @relation("PolicyDraftedBy")
+  policiesApproved              ConsentPolicy[]    @relation("PolicyApprovedBy")
 
   @@map("user")
 }
@@ -646,28 +655,28 @@ model RolePermission {
 }
 
 model UserRole {
-  id           String      @id @default(uuid(7)) @db.Uuid
-  userId       String      @db.Uuid
-  roleId       String      @db.Uuid
-  hospitalId   String?     @db.Uuid
-  branchId     String?     @db.Uuid
-  departmentId String?     @db.Uuid
-  validFrom    DateTime    @default(now()) @db.Timestamptz(3)
-  validTo      DateTime?   @db.Timestamptz(3)
-  revokedAt    DateTime?   @db.Timestamptz(3)
+  id              String      @id @default(uuid(7)) @db.Uuid
+  userId          String      @db.Uuid
+  roleId          String      @db.Uuid
+  hospitalId      String?     @db.Uuid
+  branchId        String?     @db.Uuid
+  departmentId    String?     @db.Uuid
+  validFrom       DateTime    @default(now()) @db.Timestamptz(3)
+  validTo         DateTime?   @db.Timestamptz(3)
+  revokedAt       DateTime?   @db.Timestamptz(3)
   /// A clinical role grants nothing until a second person approves it.
-  pendingApproval Boolean  @default(false)
-  approvedById    String?  @db.Uuid
-  approvedAt      DateTime? @db.Timestamptz(3)
-  createdAt    DateTime    @default(now()) @db.Timestamptz(3)
-  updatedAt    DateTime    @updatedAt @db.Timestamptz(3)
-  createdById  String?     @db.Uuid
-  updatedById  String?     @db.Uuid
-  user         User        @relation(fields: [userId], references: [id], onDelete: Restrict)
-  role         Role        @relation(fields: [roleId], references: [id], onDelete: Restrict)
-  hospital     Hospital?   @relation(fields: [hospitalId], references: [id], onDelete: Restrict)
-  branch       Branch?     @relation(fields: [branchId], references: [id], onDelete: Restrict)
-  department   Department? @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  pendingApproval Boolean     @default(false)
+  approvedById    String?     @db.Uuid
+  approvedAt      DateTime?   @db.Timestamptz(3)
+  createdAt       DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime    @updatedAt @db.Timestamptz(3)
+  createdById     String?     @db.Uuid
+  updatedById     String?     @db.Uuid
+  user            User        @relation(fields: [userId], references: [id], onDelete: Restrict)
+  role            Role        @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  hospital        Hospital?   @relation(fields: [hospitalId], references: [id], onDelete: Restrict)
+  branch          Branch?     @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  department      Department? @relation(fields: [departmentId], references: [id], onDelete: Restrict)
 
   // One active assignment of a role per place. Rebuilt with NULLS NOT DISTINCT by hand.
   @@unique([userId, roleId, hospitalId, branchId, departmentId], map: "user_role_active_key", where: raw("\"revokedAt\" IS NULL"))
@@ -770,19 +779,20 @@ model PatientIdentifier {
 }
 
 model PatientContact {
-  id           String   @id @default(uuid(7)) @db.Uuid
-  patientId    String   @db.Uuid
+  id           String           @id @default(uuid(7)) @db.Uuid
+  patientId    String           @db.Uuid
   relationship String
   name         String
   phone        String
-  isGuardian   Boolean  @default(false)
-  isEmergency  Boolean  @default(false)
-  version      Int      @default(1)
-  createdAt    DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt    DateTime @updatedAt @db.Timestamptz(3)
-  createdById  String?  @db.Uuid
-  updatedById  String?  @db.Uuid
-  patient      Patient  @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  isGuardian   Boolean          @default(false)
+  isEmergency  Boolean          @default(false)
+  version      Int              @default(1)
+  createdAt    DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime         @updatedAt @db.Timestamptz(3)
+  createdById  String?          @db.Uuid
+  updatedById  String?          @db.Uuid
+  patient      Patient          @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  consents     PatientConsent[]
 
   @@index([patientId])
   @@map("patient_contact")
@@ -828,18 +838,44 @@ model PatientMerge {
 }
 
 /// Append-only: a withdrawal is a new row.
+/// The wording patients are asked about. A version is used only once management approves it.
+model ConsentPolicy {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  purpose      String
+  version      String
+  title        String
+  statement    String
+  /// A privacy notice is received or not; it cannot be withdrawn.
+  isNotice     Boolean   @default(false)
+  isActive     Boolean   @default(true)
+  createdAt    DateTime  @default(now()) @db.Timestamptz(3)
+  createdById  String?   @db.Uuid
+  approvedById String?   @db.Uuid
+  approvedAt   DateTime? @db.Timestamptz(3)
+  createdBy    User?     @relation("PolicyDraftedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  approvedBy   User?     @relation("PolicyApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
+
+  @@unique([purpose, version])
+  @@map("consent_policy")
+}
+
 model PatientConsent {
-  id            String        @id @default(uuid(7)) @db.Uuid
-  patientId     String        @db.Uuid
+  id            String          @id @default(uuid(7)) @db.Uuid
+  patientId     String          @db.Uuid
   purpose       String
   noticeVersion String
   status        ConsentStatus
-  recordedById  String        @db.Uuid
-  recordedAt    DateTime      @default(now()) @db.Timestamptz(3)
-  branchId      String        @db.Uuid
-  patient       Patient       @relation(fields: [patientId], references: [id], onDelete: Restrict)
-  recordedBy    User          @relation(fields: [recordedById], references: [id], onDelete: Restrict)
-  branch        Branch        @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  recordedById  String          @db.Uuid
+  recordedAt    DateTime        @default(now()) @db.Timestamptz(3)
+  branchId      String          @db.Uuid
+  /// Null when consent could not be obtained.
+  givenBy       ConsentGiver?
+  contactId     String?         @db.Uuid
+  note          String?
+  patient       Patient         @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  recordedBy    User            @relation(fields: [recordedById], references: [id], onDelete: Restrict)
+  branch        Branch          @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  contact       PatientContact? @relation(fields: [contactId], references: [id], onDelete: Restrict)
 
   @@index([patientId, purpose, recordedAt])
   @@map("patient_consent")

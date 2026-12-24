@@ -1,29 +1,67 @@
 # HIMS — Hospital Information Management System
 
-Phase 2, in progress (sign-in and permissions work). **This is not ready for real use**: the role
-matrix is unreviewed, most screens do not read the database, and every figure and patient is fictional.
-Do not enter real patient information.
+Phases 1 and 2a–2f are built. **Phase 2f (patient registration) is implemented and passes the automated
+tests, but its full manual verification is still pending.** Phase 2g has not started.
+
+**This is not ready for real use**: the role matrix is unreviewed, many screens are placeholders, and
+every figure and patient is fictional. Do not enter real patient information.
 
 ## Stack
 
 Next.js 16 (App Router) · React 19 · TypeScript · Tailwind CSS 4 · shadcn/ui ·
-Prisma 7 · PostgreSQL 18 (local) · modular monolith
+Prisma 7 · PostgreSQL 18 · Better Auth · modular monolith
 
-## Getting started
+## Local setup
 
-Requires Node.js 22.18+, 24.11+ or 26+, and npm.
+Requires Node.js 22.18+, 24.11+ or 26+, npm and PostgreSQL 18. The setup script is for Windows
+(PowerShell); on other systems create the logins and databases as in
+[backend setup](docs/BACKEND_SETUP.md) and copy `.env.example` to `.env`.
 
 ```powershell
 npm install
+```
+
+Create the database logins, databases and `.env` (asks for the PostgreSQL `postgres` password in
+your terminal; it is not stored):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\setup-local-db.ps1
+```
+
+Restart the PostgreSQL service, then:
+
+```powershell
+npm run db:migrate
+```
+
+```powershell
+npm run db:seed
+```
+
+```powershell
+npm run auth:env
+```
+
+```powershell
+npm run auth:create-admin
 ```
 
 ```powershell
 npm run dev
 ```
 
-Open http://localhost:3000. It needs the local database ([setup](docs/PHASE_2B_SETUP.md)) and an
-account ([first administrator](docs/AUTHENTICATION.md)). Further accounts are created under
-Administration ([rules](docs/AUTHORIZATION.md)).
+Open http://localhost:3000 and sign in. Further accounts are created under Administration
+([rules](docs/AUTHORIZATION.md)). The Super Admin has no patient access by design: register patients
+with a Receptionist account.
+
+For the database and browser tests, the test database also needs the migrations (run
+`npm run db:migrate` once with `MIGRATION_DATABASE_URL` set to the value of `TEST_DATABASE_URL`).
+
+## Deployment
+
+See [backend setup and deployment](docs/BACKEND_SETUP.md): PostgreSQL logins, migrations,
+environment variables, build commands and Railway requirements. **A hosted copy cannot be signed
+into yet**: the seed and first-administrator scripts run against local databases only.
 
 ## Scripts
 
@@ -44,14 +82,17 @@ Administration ([rules](docs/AUTHORIZATION.md)).
 
 ## What works, and what does not
 
-| Working | Demo data only | Placeholder |
+| Working | Demo data only | Placeholder or not built |
 | --- | --- | --- |
-| Navigation, collapsible and responsive sidebar | Dashboard figures and activity | All 19 other section pages |
-| Ctrl+K search over 6 demo patients | Hospital/branch list | Quick actions (link to placeholders) |
-| Branch switch (changes demo figures) | Notifications | User profile (no sign-in) |
+| Sign-in, sessions, two-step verification | Dashboard figures and activity | Appointments, OPD, IPD, laboratory, pharmacy, billing and other section pages |
+| Roles, permissions, audit, emergency access | Notifications | Consent wording and hospital logos |
+| Organisation, department and user administration | | Production bootstrap and deployment |
+| Patient registration, search, records, merge, consent, printing (manual check pending) | | |
 
 ## Documentation
 
+- [Backend setup and deployment](docs/BACKEND_SETUP.md)
+- [Phase 2f manual checks](docs/PHASE_2F_VERIFICATION.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Roadmap](docs/DEVELOPMENT_ROADMAP.md)
 - [Authentication](docs/AUTHENTICATION.md)

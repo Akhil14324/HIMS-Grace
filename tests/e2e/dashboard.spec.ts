@@ -23,7 +23,6 @@ test("shows labelled demo figures, work, activity and quick actions", async ({ p
   await expect(page.getByRole("row")).toHaveCount(6); // header and five activities
 
   const actions = {
-    "Register patient": "/patients",
     "Book appointment": "/appointments",
     "Admit patient": "/ipd",
     "Emergency case": "/emergency",
@@ -44,8 +43,9 @@ test("switching branch changes the figures and survives a reload", async ({ page
   await expect(figures(page).getByText("6,890")).toBeVisible();
 });
 
-test("patient search opens with Ctrl+K and finds a demo patient", async ({ page }) => {
+test("patient search opens with Ctrl+K, and refuses a role without patient access", async ({ page }) => {
   await page.goto("/dashboard");
+  await expect(page.getByRole("link", { name: "Register patient" })).toHaveAttribute("href", "/patients");
   await expect(page.getByRole("button", { name: "Search patients" })).toBeVisible();
   const dialog = page.getByRole("dialog");
   // Retried because the shortcut is attached only once the page has hydrated.
@@ -54,12 +54,9 @@ test("patient search opens with Ctrl+K and finds a demo patient", async ({ page 
     await expect(dialog).toBeVisible({ timeout: 1000 });
   }).toPass();
 
-  await dialog.getByRole("combobox").fill("DEMO-000102");
-  await dialog.getByRole("option", { name: /Ravi Example/ }).click();
-  await expect(dialog.getByRole("status")).toContainText("IPD, Cardiology");
-
-  await dialog.getByRole("combobox").fill("nobody");
-  await expect(dialog.getByText("No demo patient matches.")).toBeVisible();
+  await dialog.getByRole("combobox").fill("Asha");
+  await expect(dialog.getByText("Your role does not open patient records.")).toBeVisible();
+  await expect(dialog.getByRole("option")).toHaveCount(0);
 });
 
 test("notifications can be marked read; the profile shows who is signed in", async ({ page }) => {

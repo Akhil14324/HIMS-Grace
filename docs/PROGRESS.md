@@ -79,5 +79,29 @@ access, allergies and insurance, ID format and appointment screens. Plan approve
 - The Clinical Reviewer role was added after the matrix approval and needs the owner's confirmation
 - Not checked by hand with a real account
 
-Next: step 2f (patient registration). D7 and D11 are needed first
-(PHASE_2F_DECISIONS.md).
+## Phase 2, step 2f — Patient registration (implemented 2026-12-24, full manual verification pending)
+
+- D7 option B and D11 option B approved by the project owner
+- Working: search, registration with duplicate warnings, temporary records, corrections with
+  history, guardians and contacts, allergies and history, insurance, merge with second-person
+  approval and reversal
+- Then added: consent and privacy records with configurable, approved wording; printed ID card and
+  acknowledgement; change history; later identifiers; live header search; Register patient button
+- Two migrations (consent). 45 unit, 106 database and 28 browser tests
+- Manual check found the Super Admin being shown "Not implemented"; it now says the role has no
+  access. Added the directory with filters and pages; searches no longer appear in the address
+- 45 unit, 107 database and 32 browser tests (rerun before the push; lint, typecheck, build pass; audit clean)
+- A role without access now sees "Access denied" rather than "Page not found" on patient screens
+- Checked on the dev server by role with two temporary accounts, since deactivated; this left two
+  fictional "Verify" patients in the development database
+- Placeholders: consent wording and hospital logos
+- Manual verification pending (PHASE_2F_VERIFICATION.md)
+
+## Pushed to GitHub (2026-12-24)
+
+- Phase 2f was committed and pushed at the owner's request before the manual check was complete
+- Added [BACKEND_SETUP.md](BACKEND_SETUP.md) for the team that will host it. Nothing is deployed
+- Open before hosting: a production bootstrap for roles and the first administrator (the seed and
+  that script run against local databases only)
+
+Next: finish the 2f manual check. Step 2g (appointments, queue, visits and encounters) has not started.

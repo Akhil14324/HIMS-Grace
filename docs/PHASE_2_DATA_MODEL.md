@@ -15,7 +15,7 @@ in `prisma/schema.prisma` once approved. Companion: [PHASE_2_PLAN.md](PHASE_2_PL
 | Organisation | hospital, branch, location, department, team, team_member |
 | Catalogue and routing | module, service, department_module, service_department, routing_rule, routing_rule_step, service_document_requirement |
 | Identity and access | user, session, account, verification, two_factor, role, permission, role_permission, user_role, user_department |
-| Patient | patient, patient_identifier, patient_contact, patient_history, patient_merge, patient_consent, patient_allergy, patient_condition, patient_coverage |
+| Patient | patient, patient_identifier, patient_contact, patient_history, patient_merge, patient_consent, consent_policy, patient_allergy, patient_condition, patient_coverage |
 | Scheduling and care | appointment, visit, encounter, queue_entry |
 | Work | service_request, work_item, work_item_document, work_item_dependency, work_item_event, outbox_event |
 | Audit and emergency access | audit_log, emergency_access |
@@ -184,7 +184,7 @@ Exact column names in the four Better Auth tables follow the library's generated
 | patient_contact | patientId FK, relationship, name, phone, isGuardian, isEmergency | I(patientId) |
 | patient_history | patientId FK, changedAt, changedById, changedFields, previousValues json, reason? | I(patientId, changedAt). Append-only |
 | patient_merge | sourceId FK, survivorId FK, status (REQUESTED, APPROVED, REJECTED, REVERSED), reason, requestedById, approvedById?, approvedAt?, reversedById?, reversedAt? | source differs from survivor; approver differs from requester; partial U(sourceId) where approved |
-| patient_consent | patientId FK, purpose, noticeVersion, status (GIVEN, WITHDRAWN), recordedById, recordedAt, branchId | I(patientId, purpose, recordedAt). Append-only |
+| patient_consent | patientId FK, purpose, noticeVersion, status (GIVEN, DECLINED, WITHDRAWN, UNAVAILABLE), givenBy?, contactId? FK, note?, recordedById, recordedAt, branchId | I(patientId, purpose, recordedAt). Append-only |
 
 | patient_allergy | patientId FK, substance, reaction?, severity?, status (ACTIVE, RESOLVED, ENTERED_IN_ERROR), verifiedById?, verifiedAt?, recordedById | I(patientId, status) |
 | patient_condition | patientId FK, description, status (ACTIVE, RESOLVED, ENTERED_IN_ERROR), sinceDate?, verifiedById?, recordedById | I(patientId, status). Relevant history as reported |

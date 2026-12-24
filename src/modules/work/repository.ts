@@ -13,3 +13,7 @@ export const workItemsScoped = (access: Access) =>
     orderBy: { createdAt: "desc" },
     take: 100,
   });
+
+export const countUnfinished = (patientId: string) => getDb().workItem.count({
+  where: { patientId, status: { in: ["BLOCKED", "PENDING", "ACCEPTED", "IN_PROGRESS", "ON_HOLD"] } },
+});

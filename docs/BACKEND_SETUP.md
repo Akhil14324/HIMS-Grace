@@ -1,0 +1,147 @@
+# Backend setup and deployment
+
+For the team hosting the database and application. **HIMS is not ready for real use**: use fictional
+data only. Nothing has been deployed, and no Railway configuration is in this repository. The
+Railway section is what the code requires, not a tested recipe.
+
+## Read this first: what stops a hosted deployment today
+
+The seed (`npm run db:seed`) and the first-administrator script (`npm run auth:create-admin`)
+**refuse to run against any database that is not on the same computer**, and refuse when
+`NODE_ENV=production` (`prisma/local-only.ts`). This is deliberate: the seed writes fictional data.
+
+The roles and permissions are loaded only by that seed. So on a hosted database, after migrations:
+
+- there are no roles, permissions, modules or services, and
+- there is no way to create the first Super Admin, so nobody can sign in.
+
+A separate, reviewed production bootstrap (roles, permissions, module list, first administrator; no
+demo patients) has to be written before a hosted copy is usable. **Do not remove the local-only
+check to work around this**, and do not copy a local database to the server.
+
+## Requirements
+
+| Item | Version |
+| --- | --- |
+| Node.js | 22.18+, 24.11+ or 26+ (`engines` in `package.json`) |
+| PostgreSQL | 18 (developed and tested on 18.7; other versions are untested) |
+| PostgreSQL extensions | `pg_trgm`, `btree_gist` (created by the second migration) |
+
+## PostgreSQL
+
+The application and the migrations use **different logins**:
+
+| Login | Used by | Rights |
+| --- | --- | --- |
+| `hims_migrator` | `npm run db:migrate` | Owns the database and schema |
+| `hims_app` | The running application | Reads and writes rows; cannot change the schema, delete records or edit audit and history tables |
+
+The role **`hims_app` must exist, with exactly that name, before the first migration**: the
+migrations grant rights to it. Do not run the application as the owner or as a superuser, because
+that removes the database-level protection of audit, history and consent records.
+
+On a new server, as a superuser (in `psql`; `\password` prompts and keeps the password out of files
+and history):
+
+```sql
+CREATE ROLE hims_migrator LOGIN;
+CREATE ROLE hims_app LOGIN;
+\password hims_migrator
+\password hims_app
+CREATE DATABASE hims OWNER hims_migrator;
+```
+
+`hims_migrator` must be allowed to create the two extensions (both are "trusted" extensions, so
+database ownership is enough on a standard PostgreSQL).
+
+Keep development, test and production databases separate. Take backups and test a restore before
+storing anything that matters; neither is set up by this repository.
+
+For a local development machine, `scripts/setup-local-db.ps1` does all of this and writes `.env`
+(see the [README](../README.md)).
+
+## Environment variables
+
+Names and placeholders are in [`.env.example`](../.env.example). Set real values in the host's
+variable store, never in Git.
+
+| Variable | Where | Meaning |
+| --- | --- | --- |
+| `DATABASE_URL` | Application | `hims_app` login |
+| `BETTER_AUTH_SECRET` | Application | At least 32 characters of random text. Generate a new one per environment |
+| `BETTER_AUTH_URL` | Application | The public address, e.g. `https://hims.example.org`. With `https`, cookies are marked Secure |
+| `MIGRATION_DATABASE_URL` | Migration step only | `hims_migrator` login |
+| `SHADOW_DATABASE_URL` | Development only | Used when writing new migrations |
+| `TEST_DATABASE_URL`, `TEST_APP_DATABASE_URL` | Tests only | Both point at a disposable test database |
+
+A new secret can be generated with:
+
+```powershell
+node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
+```
+
+Changing `BETTER_AUTH_SECRET` signs everyone out and breaks every enrolled authenticator.
+
+If `MIGRATION_DATABASE_URL` is not set, Prisma falls back to `DATABASE_URL`, and migrations then
+fail for lack of rights. If the database requires TLS, add the provider's `sslmode` setting to the
+URLs and check that the connection works; this has not been tested.
+
+## Migrations
+
+Migrations are in `prisma/migrations/`. They include hand-written constraints, triggers and grants
+that `schema.prisma` cannot express.
+
+| Command | Use |
+| --- | --- |
+| `npm run db:migrate` | Apply pending migrations (`prisma migrate deploy`). Safe for hosted databases |
+| `npm run db:generate` | Regenerate the Prisma client (also runs on `npm install`) |
+| `npm run db:validate` | Check the schema |
+
+- Never edit a migration that has been applied; add a new one.
+- Never run `prisma migrate reset` or `prisma db push` against a shared or hosted database.
+
+## Build and start
+
+```powershell
+npm ci
+```
+
+```powershell
+npm run build
+```
+
+```powershell
+npm start
+```
+
+The build needs no database. `npm start` runs `next start`, which listens on the `PORT` variable
+(default 3000).
+
+## Railway
+
+To be configured by the team. What the code needs:
+
+| Setting | Value |
+| --- | --- |
+| Install | `npm ci` (runs `prisma generate`). Development dependencies are needed: `prisma`, TypeScript and Tailwind are among them |
+| Build | `npm run build` |
+| Pre-deploy | `npm run db:migrate`, with `MIGRATION_DATABASE_URL` available |
+| Start | `npm start` |
+| Node version | As above |
+| Database | PostgreSQL 18, with the two logins above created first. A managed database's default login is usually a superuser: do not give it to the application |
+
+Points to check on the first deployment:
+
+- Development dependencies must still be present when the pre-deploy step runs.
+- `BETTER_AUTH_URL` must match the public address exactly.
+- There is no health-check endpoint; `/sign-in` can be used.
+- Failed sign-ins are limited per employee ID, not per network address. Consider rate limiting at
+  the edge.
+- Set `MIGRATION_DATABASE_URL` for the pre-deploy step only if the platform allows it, so the
+  running application does not hold the owner password.
+
+## Before any real patient data
+
+The role matrix has not been reviewed, consent wording is placeholder, logos are fictional, Phase 2f
+has not been fully checked by hand, and there is no production bootstrap, backup plan or security
+review of a hosted setup. See [PROGRESS.md](PROGRESS.md) and [SECURITY_AUDIT.md](SECURITY_AUDIT.md).

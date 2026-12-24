@@ -79,6 +79,13 @@ const liveTask = (now: Date): Prisma.WorkItemWhereInput => ({
 
 /** Patients with a live or recently closed encounter or task involving this user or department. */
 function underCare(grant: Grant, userId: string, now: Date): Prisma.PatientWhereInput {
+  // Merged records are one person: care of any of them is care of all.
+  const own = ownCare(grant, userId, now);
+  const group: Prisma.PatientWhereInput = { OR: [own, { patientsAsMergedInto: { some: own } }] };
+  return { OR: [group, { mergedInto: group }] };
+}
+
+function ownCare(grant: Grant, userId: string, now: Date): Prisma.PatientWhereInput {
   const branchId = grant.branchId!;
   const department = grant.departmentId;
   return {

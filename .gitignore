@@ -43,6 +43,18 @@ next-env.d.ts
 # keep the template env file
 !.env.example
 
+# local databases, dumps and logs
+*.dump
+*.backup
+*.bak
+*.db
+*.sqlite*
+*.log
+/pgdata/
+
+# personal assistant settings
+.claude/settings.local.json
+
 # generated Prisma client
 /src/generated/
 

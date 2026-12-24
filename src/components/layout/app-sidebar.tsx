@@ -40,7 +40,7 @@ export function AppSidebar() {
                 <SidebarMenu>
                   {group.items.map((item) => {
                     const href = `/${item.slug}`;
-                    const active = pathname === href;
+                    const active = pathname === href || pathname.startsWith(`${href}/`);
                     return (
                       <SidebarMenuItem key={item.slug}>
                         <SidebarMenuButton asChild isActive={active} tooltip={item.title}>

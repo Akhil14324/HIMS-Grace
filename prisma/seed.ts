@@ -155,6 +155,22 @@ async function main() {
       },
     });
   }
+  // Placeholder wording for hospital management to replace and approve. Nothing can be
+  // recorded against a version until it is approved.
+  const policies = [
+    { purpose: "PRIVACY_NOTICE", title: "Privacy notice", isNotice: true },
+    { purpose: "TREATMENT", title: "Consent to treatment", isNotice: false },
+    { purpose: "INSURANCE_SHARING", title: "Sharing details with insurers", isNotice: false },
+    { purpose: "COMMUNICATION", title: "Messages and reminders", isNotice: false },
+  ];
+  for (const policy of policies) {
+    await db.consentPolicy.upsert({
+      where: { purpose_version: { purpose: policy.purpose, version: "0.1-draft" } },
+      update: {},
+      create: { ...policy, version: "0.1-draft", statement: "DRAFT PLACEHOLDER. Hospital management has not approved any wording." },
+    });
+  }
+
   // New registrations continue after the seeded IDs; the sequence never goes backwards.
   await db.$executeRaw`SELECT setval('patient_uhid_seq', GREATEST((SELECT last_value FROM patient_uhid_seq), ${Math.max(...patients.map((p) => p.number))}::bigint))`;
 

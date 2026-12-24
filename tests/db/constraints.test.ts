@@ -43,7 +43,8 @@ describe("seed", () => {
   it("holds 45 modules, 9 capabilities and 8 patients, without duplicates", async () => {
     expect(await one(`SELECT count(*) FILTER (WHERE NOT "isCore")::int AS modules, count(*) FILTER (WHERE "isCore")::int AS core FROM module`))
       .toEqual({ modules: 45, core: 9 });
-    expect(await one(`SELECT count(*)::int AS n, count(DISTINCT uhid)::int AS ids FROM patient`)).toEqual({ n: 8, ids: 8 });
+    expect(await one(`SELECT count(*)::int AS n, count(DISTINCT uhid)::int AS ids FROM patient
+       WHERE uhid BETWEEN 'HSP-000101' AND 'HSP-000108'` /* Tests register more. */)).toEqual({ n: 8, ids: 8 });
   });
 });
 

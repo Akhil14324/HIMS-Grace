@@ -279,6 +279,11 @@ describe("emergency access", () => {
     expect(await reviewEmergencyAccess(await access.actor(), access.row.id, "JUSTIFIED", "")).toMatchObject({ ok: false });
 
     const reviewer = await actor("HOSPITAL_ADMIN", { hospitalId: A.hospitalId });
+    // The queue shows the oldest 200, and the test database keeps every earlier run's entries.
+    await db().emergencyAccess.updateMany({
+      where: { reviewedAt: null, id: { not: access.row.id }, startedAt: { lt: access.row.startedAt } },
+      data: { reviewedById: reviewer.userId, reviewedAt: new Date(), reviewOutcome: "JUSTIFIED" },
+    });
     expect((await listForReview(reviewer)).map((e) => e.id)).toContain(access.row.id);
     expect(await reviewEmergencyAccess(reviewer, access.row.id, "NOT_JUSTIFIED", "")).toMatchObject({ ok: false });
     expect(await reviewEmergencyAccess(reviewer, access.row.id, "NOT_JUSTIFIED", "No emergency recorded")).toEqual({ ok: true });

@@ -28,6 +28,10 @@ async function main() {
     });
     const clinical = {
       DOCTOR: { role: { code: "DOCTOR", name: "Doctor", branchId: card.branchId, departmentId: card.id } },
+      DESK: { role: { code: "RECEPTIONIST", name: "Receptionist", branchId: card.branchId } },
+      MERGEADMIN: { role: { code: "HOSPITAL_ADMIN", name: "Hospital Admin", hospitalId: card.branch.hospitalId } },
+      LISTADMIN: { role: { code: "HOSPITAL_ADMIN", name: "Hospital Admin", hospitalId: card.branch.hospitalId } },
+      LISTSUPER: { role: { code: "SUPER_ADMIN", name: "Super Admin" } },
       DOCTOR2: { role: { code: "DOCTOR", name: "Doctor", branchId: card.branchId, departmentId: card.id } },
       ADMIN1: { role: { code: "HOSPITAL_ADMIN", name: "Hospital Admin", hospitalId: card.branch.hospitalId } },
       ADMIN2: { role: { code: "HOSPITAL_ADMIN", name: "Hospital Admin", hospitalId: card.branch.hospitalId } },

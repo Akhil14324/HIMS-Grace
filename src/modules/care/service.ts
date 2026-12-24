@@ -12,6 +12,9 @@ const viewed = (actor: Actor, entityType: string, patientId: string, results: nu
     metadata: { results, emergency: actor.emergencyPatientIds.includes(patientId) },
   });
 
+/** For rules that must not act while a patient is being seen. Returns no patient data. */
+export const hasOpenVisit = (patientId: string) => repository.hasOpenVisit(patientId);
+
 export async function listVisits(actor: Actor, patientId: string) {
   const visits = await repository.visitsScoped(await authorize(actor, "visit", "read"), patientId);
   await viewed(actor, "visit", patientId, visits.length);

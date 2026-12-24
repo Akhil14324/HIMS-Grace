@@ -1,6 +1,6 @@
 # Decisions needed before step 2f (patient registration)
 
-Neither is decided. Examples use fictional people.
+**Decided on 2026-12-24: D7 option B and D11 option B** (project owner). Examples use fictional people.
 
 ## D7: which fields are mandatory at registration?
 

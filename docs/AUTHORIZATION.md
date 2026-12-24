@@ -40,6 +40,16 @@ For a write, call `requirePermission(actor, resource, action, { branchId, patien
 audit entry with `recordAudit(entry, tx)` in the same transaction. Pages and actions get the
 actor from `requireActor()`. Never accept an actor or a branch from the browser.
 
+## Patients (step 2f)
+
+Writes go through `actingBranch` (`src/modules/patients/write.ts`), so clinical roles need a care
+relationship. History and insurance are each checked with their own permission against the patient.
+Merged records are one person: care of either opens both. A merge is approved by a Hospital Admin of
+the retired record's hospital who did not ask for it; the database also refuses self-approval.
+
+Consent is recorded with patient update permission (Receptionist, Nurse). Wording is drafted by the
+Super Admin and approved by a Hospital Admin. Print views need patient update and are audited.
+
 ## Administration (step 2e)
 
 Screens are under Administration: users and roles, organisation and departments, services.
