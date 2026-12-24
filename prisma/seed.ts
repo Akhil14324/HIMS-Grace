@@ -1,6 +1,6 @@
 /**
  * FICTIONAL demonstration data for local development. Safe to run again.
- * Creates no users and no roles: accounts arrive with step 2c, roles with step 2d.
+ * Also loads the draft roles and permissions. Creates no users.
  * Run with `npm run db:seed`.
  */
 import "dotenv/config";
@@ -10,6 +10,7 @@ import { demoHospitals } from "../src/modules/organization/demo-data";
 import { demoPatients } from "../src/modules/patients/demo-data";
 import { moduleRegistry, platformCapabilities } from "../src/modules/registry";
 import { createAdapter } from "../src/server/db/adapter";
+import { syncRoles } from "../scripts/lib/sync-roles";
 import { departmentCatalogue } from "./department-catalogue";
 import { assertLocalDatabase } from "./local-only";
 
@@ -46,6 +47,8 @@ const extraPatients = [
 ];
 
 async function main() {
+  await syncRoles(db);
+
   const moduleIds = new Map<string, string>();
   for (const [entry, isCore] of [
     ...moduleRegistry.map((m) => [m, false] as const),

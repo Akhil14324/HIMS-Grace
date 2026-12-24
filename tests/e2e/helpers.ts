@@ -13,7 +13,8 @@ export async function submitSignIn(page: Page, employeeId: string, secret = pass
 
 export async function signIn(page: Page, key: string) {
   await submitSignIn(page, account(key));
-  await expect(page).toHaveURL(/\/dashboard$/);
+  // Password hashing is deliberately slow, and slower with tests running in parallel.
+  await expect(page).toHaveURL(/\/dashboard$/, { timeout: 15_000 });
 }
 
 /** The six-digit code an authenticator app would show (RFC 6238). */

@@ -139,8 +139,9 @@ test("sign-ins are audited without storing what was typed", async () => {
   );
   const seen = rows.map((r) => `${r.action} ${r.outcome}`);
   expect(seen).toEqual(expect.arrayContaining(["auth.sign_in SUCCESS", "auth.sign_in FAILED", "auth.sign_in DENIED"]));
+  // Match the test employee IDs by name: record IDs are random and can contain "e2e-".
   const [leak] = await sql(
-    `SELECT count(*)::int AS n FROM audit_log WHERE coalesce("entityId", '') || coalesce(metadata::text, '') ILIKE '%e2e-%'`,
+    `SELECT count(*)::int AS n FROM audit_log WHERE coalesce("entityId", '') || coalesce(metadata::text, '') ~* 'e2e-(staff|leaver|lockme|idle|newadmin|doctor|hadmin|nobody)'`,
     [],
   );
   expect(leak.n).toBe(0);

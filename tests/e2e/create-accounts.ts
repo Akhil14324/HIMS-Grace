@@ -22,7 +22,16 @@ async function main() {
   const password = randomBytes(18).toString("base64url");
   const env: Record<string, string> = { E2E_PASSWORD: password };
   try {
-    for (const [key, extra] of Object.entries(accounts)) {
+    // CARD has no seeded or test-made care records, so this doctor starts with no patients.
+    const card = await db.department.findFirstOrThrow({
+      where: { code: "CARD" }, orderBy: { branch: { code: "asc" } }, include: { branch: true },
+    });
+    const clinical = {
+      DOCTOR: { role: { code: "DOCTOR", name: "Doctor", branchId: card.branchId, departmentId: card.id } },
+      DOCTOR2: { role: { code: "DOCTOR", name: "Doctor", branchId: card.branchId, departmentId: card.id } },
+      HADMIN: { role: { code: "HOSPITAL_ADMIN", name: "Hospital Admin", hospitalId: card.branch.hospitalId } },
+    };
+    for (const [key, extra] of Object.entries({ ...accounts, ...clinical })) {
       const employeeId = `E2E-${key}-${run}`;
       await createUser(db, { employeeId, name: `Test ${key}`, password, mustChangePassword: false, ...extra });
       env[`E2E_${key}`] = employeeId;

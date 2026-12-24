@@ -188,7 +188,11 @@ describe("application user", () => {
     "DELETE FROM audit_log",
     "CREATE TABLE intruder (id int)",
     "SELECT * FROM _prisma_migrations",
+    "TRUNCATE audit_log",
+    "ALTER TABLE audit_log DISABLE TRIGGER audit_log_append_only",
+    "DROP TRIGGER audit_log_append_only ON audit_log",
+    "SET session_replication_role = replica",
   ])("is refused: %s", async (sql) => {
-    await expect(app.query(sql)).rejects.toThrow(/permission denied/);
+    await expect(app.query(sql)).rejects.toThrow(/permission denied|must be owner/);
   });
 });

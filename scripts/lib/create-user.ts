@@ -10,7 +10,7 @@ export interface NewUser {
   password: string;
   mustChangePassword?: boolean;
   /** A system role to hold, for example SUPER_ADMIN. */
-  role?: { code: string; name: string };
+  role?: { code: string; name: string; hospitalId?: string; branchId?: string; departmentId?: string };
 }
 
 export async function createUser(db: PrismaClient, input: NewUser): Promise<string> {
@@ -35,12 +35,9 @@ export async function createUser(db: PrismaClient, input: NewUser): Promise<stri
       data: { userId: user.id, accountId: user.id, providerId: "credential", password },
     });
     if (input.role) {
-      const role = await tx.role.upsert({
-        where: { code: input.role.code },
-        update: {},
-        create: { ...input.role, isSystem: true },
-      });
-      await tx.userRole.create({ data: { userId: user.id, roleId: role.id } });
+      const { code, name, ...place } = input.role;
+      const role = await tx.role.upsert({ where: { code }, update: {}, create: { code, name, isSystem: true } });
+      await tx.userRole.create({ data: { userId: user.id, roleId: role.id, ...place } });
     }
     await tx.auditLog.create({
       data: {

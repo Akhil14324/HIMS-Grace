@@ -79,8 +79,9 @@ audit outcome).
 
 ## Security position
 
-- Sign-in is required ([AUTHENTICATION.md](AUTHENTICATION.md)), but there is **no authorisation
-  yet**: every signed-in user sees everything. Do not expose this app to a network with real data.
+- Sign-in is required ([AUTHENTICATION.md](AUTHENTICATION.md)), and patient records are
+  limited by role ([AUTHORIZATION.md](AUTHORIZATION.md)), but the role matrix is unreviewed and no
+  security review has been done. Do not expose this app to a network with real data.
 - The `hims_branch` cookie is a display preference and can be edited by anyone. It must
   never be used to authorise access.
 - Basic response headers are set in `next.config.ts`. A Content Security Policy is pending.

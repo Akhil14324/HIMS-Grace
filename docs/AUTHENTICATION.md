@@ -1,7 +1,7 @@
 # Sign-in, sessions and two-step verification (step 2c)
 
-**Built, tested and verified by hand locally on 2026-12-24.** Sign-in is real; permissions are not (step 2d):
-**every signed-in user can open every page and every branch.** All screens still show demo data.
+**Built, tested and verified by hand locally on 2026-12-24.** Permissions came in step 2d
+([AUTHORIZATION.md](AUTHORIZATION.md)). The dashboard and most screens still show demo data.
 
 ## How it works
 
@@ -33,7 +33,7 @@ the backup codes. `npm run auth:env` adds `BETTER_AUTH_SECRET` and `BETTER_AUTH_
 
 ## Not built yet
 
-- User management screens, administrator password reset, deactivation from the screen (step 2e)
+- Role assignment and user management screens, administrator password reset, deactivation from the screen (step 2e)
 - Recovery for an administrator who loses both the phone and the backup codes
 - Limiting attempts by network address; only the account is limited
 - Anyone can lock a known employee ID out for 15 minutes by guessing wrongly

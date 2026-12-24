@@ -13,6 +13,8 @@ export default function setup() {
   if (!new URL(url).pathname.endsWith("_test")) throw new Error("TEST_DATABASE_URL must be a _test database.");
   const env = { ...process.env, MIGRATION_DATABASE_URL: url };
   execFileSync(process.execPath, ["node_modules/prisma/build/index.js", "migrate", "deploy"], { env, stdio: "pipe" });
+  // Fictional reference data and roles, which the emergency access test needs.
+  execFileSync(process.execPath, ["node_modules/tsx/dist/cli.mjs", "prisma/seed.ts"], { env, stdio: "pipe" });
   const output = execFileSync(process.execPath, ["node_modules/tsx/dist/cli.mjs", "tests/e2e/create-accounts.ts"], {
     env, encoding: "utf8",
   });

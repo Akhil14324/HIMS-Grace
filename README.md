@@ -1,7 +1,7 @@
 # HIMS — Hospital Information Management System
 
-Phase 2, in progress (sign-in works). **This is not ready for real use**: there is no
-permission checking yet, the screens do not read the database, and every figure and patient is fictional.
+Phase 2, in progress (sign-in and permissions work). **This is not ready for real use**: the role
+matrix is unreviewed, most screens do not read the database, and every figure and patient is fictional.
 Do not enter real patient information.
 
 ## Stack
@@ -54,6 +54,7 @@ account ([first administrator](docs/AUTHENTICATION.md)).
 - [Architecture](docs/ARCHITECTURE.md)
 - [Roadmap](docs/DEVELOPMENT_ROADMAP.md)
 - [Authentication](docs/AUTHENTICATION.md)
+- [Permissions and emergency access](docs/AUTHORIZATION.md)
 - [Security audit](docs/SECURITY_AUDIT.md)
 - [Step 2b setup](docs/PHASE_2B_SETUP.md)
 - [Department catalogue](docs/DEPARTMENT_CATALOGUE.md)

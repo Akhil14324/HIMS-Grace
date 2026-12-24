@@ -52,4 +52,15 @@ access, allergies and insurance, ID format and appointment screens. Plan approve
   and backup codes are covered by browser tests and the 12-hour limit by a unit test, not by hand
 - Checks: 24 unit, 23 database and 18 browser tests; lint, type check, build, `npm audit` clean
 
-Next: step 2d (permission guard, scoped repositories, audit log, emergency access). It needs approval and a review of the role matrix (D5).
+## Phase 2, step 2d — Permissions (done 2026-12-24)
+
+- Permission guard, patient, visit, encounter and task repositories that filter by scope, audit
+  of access and refusals, emergency access with a review screen; see AUTHORIZATION.md
+- The hospital has **not** yet confirmed the role matrix (D5); D15 and D17 assumed
+- Verified and hardened the same day (PHASE_2D_VERIFICATION.md): 25 unit, 71 database and 21
+  browser tests; lint, type check, build, `npm audit` clean
+- Matrix and five tightened defaults approved by the project owner; management confirmation pending
+- Not checked by hand: `hims_dev` has no doctor or Hospital Admin until step 2e
+- Committed locally
+
+Next: step 2e (organisation and user screens). It needs approval.

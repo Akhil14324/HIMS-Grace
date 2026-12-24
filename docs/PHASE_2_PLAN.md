@@ -1,6 +1,6 @@
 # Phase 2 plan: database architecture and core foundation
 
-**Status: approved 2026-12-24. Steps 2a (tests), 2b (database) and 2c (authentication) are done.** Open decisions in section 10 are
+**Status: approved 2026-12-24. Steps 2a (tests), 2b (database), 2c (authentication) and 2d (permissions) are done.** Open decisions in section 10 are
 still open; each is needed before the step named there.
 Data architecture, diagrams, tables, patient identity and routing are in
 [PHASE_2_DATA_MODEL.md](PHASE_2_DATA_MODEL.md).
@@ -117,7 +117,7 @@ R read, C create, U update, A approve, – none.
 | Role | Allergies and history | Insurance details | Emergency access |
 | --- | --- | --- | --- |
 | Hospital Admin | – | R | R and review |
-| Receptionist | RC (unverified) | RCU | – |
+| Receptionist | C (unverified) | RCU | – |
 | Doctor | RCU and verify | R | invoke |
 | Nurse | RCU and verify | – | invoke |
 | Pharmacist | R | – | – |
@@ -138,13 +138,21 @@ R read, C create, U update, A approve, – none.
 | Radiologist | – | R | R | R | RCUA | – | – | – | RU |
 | Pharmacist | – | R | – | R | R | RCU | R | – | RU |
 | Billing Executive | R | R | – | R | – | R | RCU | R | RU |
-| Insurance Executive | – | R | – | R | R | – | R | RCU | RCU |
+| Insurance Executive | – | R | – | – | – | – | R | RCU | RCU |
 | Department Manager | R | R | – | R | – | – | – | – | RCUA |
 | Patient | R (self) | R (self) | – | – | R (self, released) | – | R (self) | R (self) | – |
 
 A = sign clinical notes and reports, or approve reassignment and cancellation of tasks.
 Nobody may change their own roles, approve their own merge request, or edit the audit log.
-This matrix needs review by the hospital before it is seeded.
+Approved by the project owner on 2026-12-24 with these least-privilege defaults; hospital
+management still has to confirm them (D5):
+
+- Reception records allergies and history but does not read them back
+- Insurance has no orders or results until they can be limited to a claim
+- Reception, billing and insurance see only tasks they raised, or their department's
+- Radiology sees its own encounters and the one that raised a request
+- Planned encounters count as care for 7 days, untouched tasks for 90; active encounters do not expire
+- Kept: pharmacists read allergies and conditions; demographics are shared across one organisation
 
 ## 4. Department and module architecture
 

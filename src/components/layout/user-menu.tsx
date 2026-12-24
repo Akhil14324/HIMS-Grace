@@ -14,6 +14,7 @@ export interface MenuUser {
   name: string;
   employeeId: string;
   twoFactorEnabled: boolean;
+  emergencyAccess: boolean;
 }
 
 export function UserMenu({ user, signOut }: { user: MenuUser; signOut: () => Promise<void> }) {
@@ -34,6 +35,9 @@ export function UserMenu({ user, signOut }: { user: MenuUser; signOut: () => Pro
           <span className="font-normal">Employee ID {user.employeeId}</span>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
+        {user.emergencyAccess && (
+          <DropdownMenuItem asChild><Link href="/emergency-access">Emergency access</Link></DropdownMenuItem>
+        )}
         <DropdownMenuItem asChild><Link href="/change-password">Change password</Link></DropdownMenuItem>
         {!user.twoFactorEnabled && (
           <DropdownMenuItem asChild><Link href="/set-up-mfa">Set up two-step verification</Link></DropdownMenuItem>

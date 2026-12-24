@@ -1,6 +1,6 @@
 import type { BranchId, UserId } from "./identifiers";
 
-/** Contract for role-based access control (not implemented; no auth exists yet). */
+/** Contract for role-based access control (implemented differently in src/modules/access). */
 export type PermissionAction = "read" | "create" | "update" | "delete" | "approve";
 export type Permission = `${string}:${PermissionAction}`;
 

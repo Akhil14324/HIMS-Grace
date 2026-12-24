@@ -11,12 +11,16 @@ export interface AuditEntry {
   entityId?: string | null;
   actorId?: string | null;
   sessionId?: string | null;
+  patientId?: string | null;
+  branchId?: string | null;
+  requestId?: string;
   /** IDs and field names only: never patient values, and nothing a user typed. */
   metadata?: Prisma.InputJsonValue;
 }
 
-export async function recordAudit(entry: AuditEntry): Promise<void> {
-  await getDb().auditLog.create({ data: { ...entry, requestId: randomUUID() } });
+/** Pass the transaction when recording a change, so both are saved or neither is. */
+export async function recordAudit(entry: AuditEntry, db: Prisma.TransactionClient = getDb()): Promise<void> {
+  await db.auditLog.create({ data: { ...entry, requestId: entry.requestId ?? randomUUID() } });
 }
 
 /** How many matching entries exist after `since`. */
