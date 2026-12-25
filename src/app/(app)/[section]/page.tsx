@@ -9,7 +9,7 @@ import { requireUser } from "@/modules/identity/service";
 export const dynamicParams = false;
 
 export function generateStaticParams() {
-  return navItems.filter((i) => !["dashboard", "administration", "departments", "patients"].includes(i.slug)).map((i) => ({ section: i.slug }));
+  return navItems.filter((i) => !["dashboard", "administration", "departments", "patients", "appointments", "opd", "my-work"].includes(i.slug)).map((i) => ({ section: i.slug }));
 }
 
 export async function generateMetadata({ params }: PageProps<"/[section]">): Promise<Metadata> {

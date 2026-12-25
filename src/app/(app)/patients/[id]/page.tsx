@@ -12,6 +12,8 @@ import { requireActor } from "@/modules/access/current";
 import { permits } from "@/modules/access/service";
 import { requireUser } from "@/modules/identity/service";
 import * as actions from "@/modules/patients/actions";
+
+import { AppointmentsTab, PatientTabs, VisitsTab } from "./care-tabs";
 import { ConsentCard } from "@/modules/patients/components/consent-card";
 import { DemographicsFields } from "@/modules/patients/components/demographics-fields";
 import { ageOn, CHILD_UNDER, IDENTIFIER_TYPES } from "@/modules/patients/policy";
@@ -40,7 +42,24 @@ export default async function PatientPage({ params, searchParams }: PageProps<"/
   }
   if (patient.mergedIntoId) redirect(`/patients/${patient.mergedIntoId}`);
 
-  const { registered } = await searchParams;
+  const { registered, tab } = await searchParams;
+  const heading = (
+    <PageHeader
+      title={`${patient.givenName} ${patient.familyName ?? ""}`.trim()}
+      description={`${patient.uhid} · ${patient.sex.toLowerCase()}`}
+    >
+      <Link className="text-sm underline" href="/patients">Back to search</Link>
+    </PageHeader>
+  );
+  if (tab === "appointments" || tab === "visits") {
+    return (
+      <>
+        {heading}
+        <PatientTabs id={id} current={tab} />
+        {tab === "appointments" ? <AppointmentsTab actor={actor} patientId={id} /> : <VisitsTab actor={actor} patientId={id} />}
+      </>
+    );
+  }
   const can = {
     edit: permits(actor, "patient", "update"),
     record: permits(actor, "clinical-history", "create"),
@@ -82,6 +101,7 @@ export default async function PatientPage({ params, searchParams }: PageProps<"/
           <Link className="underline" href="/patients">Back to search</Link>
         </div>
       </PageHeader>
+      <PatientTabs id={id} current="overview" />
       {registered && <p role="status" className="text-sm font-medium">Registered. The Patient ID is {patient.uhid}.</p>}
       {patient.status === "TEMPORARY" && <p className="text-sm font-medium">Temporary record: complete it once the patient is identified.</p>}
       {patient.emergency && <p className="text-sm font-medium">Opened with emergency access.</p>}

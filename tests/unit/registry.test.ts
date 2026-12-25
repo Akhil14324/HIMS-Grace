@@ -24,8 +24,8 @@ describe("module registry", () => {
   it("claims nothing beyond what has screens", () => {
     const claimed = Object.fromEntries(all.filter((m) => m.status !== "planned").map((m) => [m.code, m.status]));
     expect(claimed).toEqual({
-      dashboard: "scaffolded", // Demo data only.
-      "patient-registration": "in-progress", "department-master": "in-progress", "users-access": "in-progress", "hospital-configuration": "in-progress",
+      dashboard: "scaffolded", // Appointment and queue figures are real.
+      "patient-registration": "in-progress", appointments: "in-progress", opd: "in-progress", "department-master": "in-progress", "users-access": "in-progress", "hospital-configuration": "in-progress",
     });
   });
 });

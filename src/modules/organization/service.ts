@@ -22,7 +22,7 @@ async function managed(actor: Actor) {
 export async function myBranches(actor: Actor) {
   return getDb().branch.findMany({
     where: ownBranches(actor.grants),
-    select: { id: true, name: true, hospital: { select: { id: true, name: true } } },
+    select: { id: true, name: true, timezone: true, hospital: { select: { id: true, name: true } } },
     orderBy: [{ hospital: { name: "asc" } }, { code: "asc" }],
   });
 }
@@ -237,5 +237,21 @@ export async function getBranch(actor: Actor, id: string) {
         include: { teams: { orderBy: { code: "asc" }, include: { _count: { select: { teamMembers: { where: { validTo: null } } } } } } },
       },
     },
+  });
+}
+
+/** For booking and queues: the department and its branch, or null when it is closed. Grants nothing. */
+export function openDepartment(id: string) {
+  return getDb().department.findFirst({
+    where: { id, isActive: true, branch: { isActive: true, hospital: { isActive: true } } },
+    select: { id: true, name: true, code: true, branchId: true, branch: { select: { name: true, timezone: true, hospitalId: true } } },
+  });
+}
+
+export function openDepartments(branchIds: string[]) {
+  return getDb().department.findMany({
+    where: { branchId: { in: branchIds }, isActive: true },
+    select: { id: true, name: true, branchId: true },
+    orderBy: { name: "asc" },
   });
 }

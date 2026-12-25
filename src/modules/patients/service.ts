@@ -304,3 +304,28 @@ export async function endCoverage(actor: Actor, patientId: string, coverageId: s
     return { id: coverageId };
   });
 }
+
+/** For booking and check-in: a record the caller may add to, for someone who can still attend. */
+export async function attendingPatient(actor: Actor, id: string) {
+  const patient = await writablePatient(actor, id);
+  if (patient.status === "DECEASED" || patient.status === "INACTIVE") {
+    throw new Invalid(`This record is marked ${patient.status.toLowerCase()}.`);
+  }
+  return patient;
+}
+
+export interface PatientLabel {
+  id: string;
+  uhid: string;
+  name: string;
+}
+
+/**
+ * Names for a list of appointments or queue places. Only patients the caller's patient permission
+ * already opens are named; for anyone else there is no entry.
+ */
+export async function patientLabels(actor: Actor, ids: string[]): Promise<Map<string, PatientLabel>> {
+  if (!ids.length || !permits(actor, "patient", "read")) return new Map();
+  const rows = await repository.labelsScoped(await authorize(actor, "patient", "read"), [...new Set(ids)]);
+  return new Map(rows.map((p) => [p.id, { id: p.id, uhid: p.uhid, name: [p.givenName, p.familyName].filter(Boolean).join(" ") }]));
+}

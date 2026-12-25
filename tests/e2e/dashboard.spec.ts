@@ -14,12 +14,12 @@ test("shows figures, work and activity as not available, with quick actions", as
   await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
 
   for (const label of [
-    "Registered patients", "Today's appointments", "OPD patients",
+    "Registered patients", "Today's appointments", "OPD patients", "Waiting in queue",
     "Admitted patients", "Available beds", "Emergency cases",
   ]) {
     await expect(figures(page).getByText(label)).toBeVisible();
   }
-  await expect(figures(page).getByText("Not available")).toHaveCount(6);
+  await expect(figures(page).getByText("Not available")).toHaveCount(7);
   await expect(figures(page)).not.toContainText(/\d/);
   await expect(page.getByRole("row")).toHaveCount(0);
   // This account holds no role, so it is offered no hospital.
@@ -27,6 +27,7 @@ test("shows figures, work and activity as not available, with quick actions", as
 
   const actions = {
     "Book appointment": "/appointments",
+    "Patient queue": "/appointments/queue",
     "Admit patient": "/ipd",
     "Emergency case": "/emergency",
     "Lab order": "/laboratory",

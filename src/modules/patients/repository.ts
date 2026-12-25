@@ -71,6 +71,11 @@ export const branchesScoped = (access: Access) => getDb().patient.findMany({
 export const findScoped = (access: Access, id: string) =>
   getDb().patient.findFirst({ where: { AND: [{ id }, patientWhere(access)] }, select: demographics });
 
+export const labelsScoped = (access: Access, ids: string[]) => getDb().patient.findMany({
+  where: { AND: [{ id: { in: ids } }, patientWhere(access)] },
+  select: { id: true, uhid: true, givenName: true, familyName: true },
+});
+
 /** The record and everything merged into it. */
 export async function groupIds(id: string): Promise<string[]> {
   const rows = await getDb().patient.findMany({ where: { mergedIntoId: id }, select: { id: true } });

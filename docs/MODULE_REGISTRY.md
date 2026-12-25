@@ -12,8 +12,8 @@ No module is complete. Codes are stable keys: never rename or reuse one.
 | # | Code | Name | Section | Phase | Status | Includes |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | `patient-registration` | Patient Registration | patients | 2 | in-progress | – |
-| 2 | `appointments` | Appointment Management | appointments | 2 | planned | – |
-| 3 | `opd` | OPD Management | opd | 4 | planned | – |
+| 2 | `appointments` | Appointment Management | appointments | 2 | in-progress | – |
+| 3 | `opd` | OPD Management | opd | 4 | in-progress | – |
 | 4 | `ipd` | IPD Management | ipd | 5 | planned | Admission, Bed management |
 | 5 | `emergency` | Emergency / Casualty | emergency | 5 | planned | – |
 | 6 | `discharge-transfer` | Patient Discharge & Transfer | ipd | 5 | planned | – |

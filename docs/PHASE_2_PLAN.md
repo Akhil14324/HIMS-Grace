@@ -241,7 +241,7 @@ Each step ends with `npm run check`, tests and updated docs, then waits for revi
 | 2d | Permission guard, scoped repositories, audit log, emergency access | Every role has allow and deny tests; branch isolation proven |
 | 2e | Hospital, branch, location, department, team, module, service and user screens | An administrator onboards a receptionist and a department |
 | 2f | Patient registration with allergies, history and insurance; search, duplicates, merge | Concurrent registrations get distinct IDs; merge reverses cleanly |
-| 2g | Appointments, walk-ins, queues and tokens, visits, encounters | A returning patient is booked, queued and seen with new visit and encounter IDs |
+| 2g | Appointments, walk-ins, queues and tokens, visits, encounters | A returning patient is booked, queued and seen with new visit and encounter IDs (built and manually verified) |
 | 2h | Service requests, work items, routing engine | Routing tests pass, including several tasks, unrouted and dependency cases |
 | 2i | Security review; Railway readiness checklist | Findings fixed or recorded |
 

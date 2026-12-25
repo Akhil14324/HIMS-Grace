@@ -177,3 +177,29 @@ export const workItemWhere = (access: Access, now = new Date()): Prisma.WorkItem
       default: return { OR: [{ destinationDepartmentId: g.departmentId! }, { sourceDepartmentId: g.departmentId! }] };
     }
   }, {});
+
+/**
+ * For records that sit in a department and may name a doctor: appointments, queue places and
+ * encounters. Clinical and department roles see their own department's and their own.
+ */
+export function placeWhere(access: Access) {
+  type Place = {
+    branchId?: string;
+    departmentId?: string;
+    providerId?: string;
+    department?: { branch: { hospitalId: string } };
+    OR?: Place[];
+    AND?: Place[];
+  };
+  return anyOf<Place>({ ...access, emergencyPatientIds: [] }, (g) => {
+    switch (g.scope) {
+      case "INSTALLATION": return null;
+      case "HOSPITAL": return { department: { branch: { hospitalId: g.hospitalId! } } };
+      case "BRANCH": return { branchId: g.branchId! };
+      default: return {
+        branchId: g.branchId!,
+        OR: [{ providerId: access.userId }, ...(g.departmentId ? [{ departmentId: g.departmentId }] : [])],
+      };
+    }
+  }, {}) as Place;
+}

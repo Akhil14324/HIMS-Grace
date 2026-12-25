@@ -1,0 +1,297 @@
+/** Step 2g against a real database. Every patient is fictional and kept under a throwaway hospital. */
+import "dotenv/config";
+import { randomBytes, randomInt, randomUUID } from "node:crypto";
+import { beforeAll, describe, expect, it } from "vitest";
+
+import { ROLES } from "@/modules/access/catalogue";
+import { Invalid } from "@/modules/access/errors";
+import { AccessDenied, loadActor, type Actor } from "@/modules/access/service";
+import * as availability from "@/modules/appointments/availability";
+import { addDays, localParts } from "@/modules/appointments/policy";
+import * as appointments from "@/modules/appointments/service";
+import * as care from "@/modules/care/service";
+import * as org from "@/modules/organization/service";
+import * as patients from "@/modules/patients/service";
+import * as queue from "@/modules/queue/service";
+import { getDb } from "@/server/db/client";
+
+import { createUser } from "../../scripts/lib/create-user";
+
+process.env.DATABASE_URL = process.env.TEST_APP_DATABASE_URL;
+const db = () => getDb();
+const ZONE = "Asia/Kolkata";
+const today = localParts(new Date(), ZONE).date;
+const tomorrow = addDays(today, 1);
+const later = addDays(today, 2);
+const short = () => randomUUID().slice(0, 6).toUpperCase();
+const letters = () => Array.from({ length: 9 }, () => "abcdefghijklmnopqrstuvwxyz"[randomInt(26)]).join("");
+const password = randomBytes(18).toString("base64url");
+
+async function actor(code: string, place: { hospitalId?: string; branchId?: string; departmentId?: string } = {}) {
+  const role = ROLES.find((r) => r.code === code)!;
+  const id = await createUser(db(), {
+    employeeId: `T-${randomUUID().slice(0, 12)}`, name: `Test ${role.name}`, password,
+    role: { code, name: role.name, ...place },
+  });
+  return loadActor(id);
+}
+
+async function hospital(root: Actor) {
+  const h = await org.createHospital(root, { code: `T-${short()}`, name: "Test hospital (fictional)" });
+  const b = await org.createBranch(root, { hospitalId: h.id, code: `ZZ-${short()}`, name: "Test branch" });
+  const gen = await org.createDepartment(root, { branchId: b.id, code: "GEN", name: "General", type: "CLINICAL" });
+  const card = await org.createDepartment(root, { branchId: b.id, code: "CARD", name: "Cardiology", type: "CLINICAL" });
+  const at = (departmentId: string) => ({ branchId: b.id, departmentId });
+  return {
+    hospitalId: h.id, branchId: b.id, gen: gen.id, card: card.id,
+    desk: await actor("RECEPTIONIST", { branchId: b.id }),
+    admin: await actor("HOSPITAL_ADMIN", { hospitalId: h.id }),
+    doctor: await actor("DOCTOR", at(gen.id)),
+    nurse: await actor("NURSE", at(gen.id)),
+    cardiologist: await actor("DOCTOR", at(card.id)),
+  };
+}
+
+let mine: Awaited<ReturnType<typeof hospital>>, theirs: typeof mine;
+let root: Actor;
+
+beforeAll(async () => {
+  root = await actor("SUPER_ADMIN");
+  mine = await hospital(root);
+  theirs = await hospital(root);
+  for (const [departmentId, providerId] of [[mine.gen, mine.doctor.userId], [mine.card, mine.cardiologist.userId]]) {
+    await availability.addSchedule(mine.admin, {
+      departmentId, providerId, weekdays: [0, 1, 2, 3, 4, 5, 6], start: "09:00", end: "13:00",
+      breakStart: "11:00", breakEnd: "11:30", slotMinutes: 30,
+    });
+  }
+}, 90_000);
+
+async function patient() {
+  const result = await patients.registerPatient(mine.desk, {
+    temporary: false, givenName: letters(), familyName: letters(), sex: "FEMALE", dateOfBirth: "", age: "34",
+    mobile: `9${randomInt(100_000_000, 999_999_999)}`, noMobileReason: "", email: "", addressLine: "", city: "", state: "",
+    postalCode: "", guardianName: "", guardianRelationship: "", guardianPhone: "", identifierType: "", identifierValue: "",
+    duplicateReason: "",
+  });
+  if (!("patient" in result)) throw new Error("Unexpected duplicate warning");
+  return result.patient.id;
+}
+
+const booking = (patientId: string, over: Partial<appointments.Booking> = {}): appointments.Booking => ({
+  patientId, departmentId: mine.gen, providerId: mine.doctor.userId, date: tomorrow, time: "09:00",
+  reason: "Test booking", followUpOfId: "", requestKey: randomUUID(), ...over,
+});
+
+/** An appointment for right now, which the booking screen would no longer offer. */
+async function arrivingNow(patientId: string, departmentId = mine.gen) {
+  const start = new Date();
+  return (await db().appointment.create({ data: {
+    number: `T-${randomUUID()}`, patientId, branchId: mine.branchId, departmentId,
+    scheduledStart: start, scheduledEnd: new Date(start.getTime() + 60_000),
+  } })).id;
+}
+
+const walkIn = (patientId: string, departmentId = mine.gen, who = mine.desk) =>
+  queue.walkIn(who, { patientId, departmentId, providerId: "", type: "OUTPATIENT" });
+
+const entry = (id: string) => db().queueEntry.findUniqueOrThrow({ where: { id } });
+
+describe("doctor availability", () => {
+  it("is configured by administrators, without overlapping sessions", async () => {
+    const session = {
+      departmentId: mine.gen, providerId: mine.doctor.userId, weekdays: [1], start: "12:00", end: "14:00",
+      breakStart: "", breakEnd: "", slotMinutes: 15,
+    };
+    await expect(availability.addSchedule(mine.desk, session)).rejects.toThrow(AccessDenied);
+    await expect(availability.addSchedule(theirs.admin, session)).rejects.toThrow(AccessDenied);
+    await expect(availability.addSchedule(mine.admin, session)).rejects.toThrow(/overlaps/);
+    await expect(availability.addSchedule(mine.admin, { ...session, providerId: mine.cardiologist.userId })).rejects.toThrow(/doctor of that department/);
+  });
+
+  it("offers the session's times without the break, and none during leave", async () => {
+    const slots = () => availability.availableSlots(mine.desk, { departmentId: mine.card, providerId: mine.cardiologist.userId, date: later });
+    expect((await slots()).map((s) => s.time)).toEqual(["09:00", "09:30", "10:00", "10:30", "11:30", "12:00", "12:30"]);
+    await availability.addLeave(mine.admin, { branchId: mine.branchId, providerId: mine.cardiologist.userId, fromDate: later, fromTime: "09:00", toDate: later, toTime: "12:00" });
+    expect((await slots()).map((s) => s.time)).toEqual(["12:00", "12:30"]);
+  });
+});
+
+describe("appointments", () => {
+  it("books once however often the form is sent, with history and audit", async () => {
+    const id = await patient();
+    const request = booking(id, { time: "09:00" });
+    const [first, second] = await Promise.all([appointments.bookAppointment(mine.desk, request), appointments.bookAppointment(mine.desk, request)]);
+    expect(second.id).toBe(first.id);
+    expect(first.number).toMatch(/^A\d{2}-\d{7}$/);
+    expect(await db().appointment.count({ where: { patientId: id } })).toBe(1);
+    expect(await db().appointmentEvent.count({ where: { appointmentId: first.id } })).toBe(1);
+    expect(await db().auditLog.count({ where: { action: "appointment.booked", entityId: first.id } })).toBe(1);
+  });
+
+  it("refuses a second booking of a doctor's or a patient's time, even at once", async () => {
+    const [a, b] = [await patient(), await patient()];
+    const results = await Promise.allSettled([a, b].map((p) => appointments.bookAppointment(mine.desk, booking(p, { time: "09:30" }))));
+    expect(results.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
+    const winner = results[0].status === "fulfilled" ? a : b;
+    await expect(appointments.bookAppointment(mine.desk, booking(winner, {
+      time: "09:30", departmentId: mine.card, providerId: mine.cardiologist.userId,
+    }))).rejects.toThrow(/already has appointment/);
+    await expect(appointments.bookAppointment(mine.desk, booking(winner, { time: "11:00" }))).rejects.toThrow(/not free/);
+    await expect(appointments.bookAppointment(mine.desk, booking(winner, { date: addDays(today, -1) }))).rejects.toThrow(Invalid);
+  });
+
+  it("reschedules, confirms, cancels and frees the time, keeping the history", async () => {
+    const id = await patient();
+    const { id: appointmentId } = await appointments.bookAppointment(mine.desk, booking(id, { time: "10:00" }));
+    await appointments.confirmAppointment(mine.desk, appointmentId);
+    await appointments.rescheduleAppointment(mine.desk, appointmentId, { providerId: mine.doctor.userId, date: tomorrow, time: "10:30", version: 2 });
+    await expect(appointments.rescheduleAppointment(mine.desk, appointmentId, { providerId: mine.doctor.userId, date: tomorrow, time: "12:00", version: 1 }))
+      .rejects.toThrow(/Someone else/);
+    await appointments.cancelAppointment(mine.desk, appointmentId, "Patient asked");
+    await expect(appointments.confirmAppointment(mine.desk, appointmentId)).rejects.toThrow(Invalid);
+    const seen = await appointments.getAppointment(mine.desk, appointmentId);
+    expect(seen!.events.map((e) => e.toStatus)).toEqual(["BOOKED", "CONFIRMED", "BOOKED", "CANCELLED"]);
+    const free = await availability.availableSlots(mine.desk, { departmentId: mine.gen, providerId: mine.doctor.userId, date: tomorrow });
+    expect(free.map((s) => s.time)).toContain("10:30");
+    await expect(db().appointmentEvent.updateMany({ where: { appointmentId }, data: { note: "x" } })).rejects.toThrow();
+
+    // A follow-up points back, and only to the same patient's appointment.
+    await expect(appointments.bookAppointment(mine.desk, booking(await patient(), { time: "12:00", followUpOfId: appointmentId })))
+      .rejects.toThrow(/same patient/);
+    const followUp = await appointments.bookAppointment(mine.desk, booking(id, { time: "12:00", followUpOfId: appointmentId }));
+    expect((await appointments.getAppointment(mine.desk, followUp.id))!.followUpOfId).toBe(appointmentId);
+  });
+
+  it("stays within the hospital and the role", async () => {
+    const id = await patient();
+    const { id: appointmentId } = await appointments.bookAppointment(mine.desk, booking(id, { date: later, time: "09:00" }));
+    await expect(appointments.bookAppointment(mine.nurse, booking(id, { time: "12:30" }))).rejects.toThrow(AccessDenied);
+    await expect(appointments.bookAppointment(theirs.desk, booking(id, { time: "12:30" }))).rejects.toThrow(AccessDenied);
+    expect(await appointments.getAppointment(theirs.desk, appointmentId)).toBeNull();
+    expect(await appointments.listAppointments(theirs.desk, { branchId: mine.branchId })).toEqual([]);
+    await expect(appointments.cancelAppointment(theirs.desk, appointmentId, "x")).rejects.toThrow(Invalid);
+    await expect(queue.checkIn(theirs.desk, appointmentId)).rejects.toThrow(Invalid);
+    await expect(walkIn(id, mine.gen, theirs.desk)).rejects.toThrow(AccessDenied);
+    await expect(appointments.listAppointments(root)).rejects.toThrow(AccessDenied);
+    // Another department's clinician does not see it; the department's sees it without the name.
+    expect(await appointments.getAppointment(mine.cardiologist, appointmentId)).toBeNull();
+    expect((await appointments.getAppointment(mine.doctor, appointmentId))!.patient).toBeNull();
+  });
+});
+
+describe("check-in and tokens", () => {
+  it("makes one visit, encounter and token however often it is pressed", async () => {
+    const id = await patient();
+    const appointmentId = await arrivingNow(id);
+    const tickets = await Promise.all(Array.from({ length: 5 }, () => queue.checkIn(mine.desk, appointmentId)));
+    expect(new Set(tickets.map((t) => t.token)).size).toBe(1);
+    expect(tickets.filter((t) => !t.already)).toHaveLength(1);
+    expect(tickets[0].visitNumber).toMatch(/^V\d{2}-\d{7}$/);
+    expect(await db().visit.count({ where: { patientId: id } })).toBe(1);
+    expect(await db().encounter.count({ where: { patientId: id } })).toBe(1);
+    expect(await db().queueEntry.count({ where: { patientId: id } })).toBe(1);
+    expect((await db().appointment.findUniqueOrThrow({ where: { id: appointmentId } })).status).toBe("CHECKED_IN");
+    expect(await db().auditLog.count({ where: { patientId: id, action: "queue.token_issued" } })).toBe(1);
+    // The planned encounter is what lets the department's clinicians open the patient.
+    expect(await patients.getPatient(mine.nurse, id)).not.toBeNull();
+    expect(await patients.getPatient(mine.cardiologist, id)).toBeNull();
+  });
+
+  it("refuses to check in on another day", async () => {
+    const id = await patient();
+    const { id: appointmentId } = await appointments.bookAppointment(mine.desk, booking(id, { date: later, time: "09:30" }));
+    await expect(queue.checkIn(mine.desk, appointmentId)).rejects.toThrow(/day of the appointment/);
+  });
+
+  it("numbers walk-ins uniquely by the department's rule, and repeats a token rather than adding one", async () => {
+    await availability.saveQueueSetting(mine.admin, { departmentId: mine.card, prefix: "hc", startNumber: 100 });
+    const people = [await patient(), await patient(), await patient()];
+    const tickets = await Promise.all(people.map((p) => walkIn(p, mine.card)));
+    expect(tickets.map((t) => t.token).sort()).toEqual(["HC-100", "HC-101", "HC-102"]);
+    expect(await walkIn(people[0], mine.card)).toMatchObject({ token: tickets[0].token, already: true });
+    // The same attendance at a second department keeps the visit and adds an encounter.
+    const second = await walkIn(people[0], mine.gen);
+    expect(second.visitNumber).toBe(tickets[0].visitNumber);
+    expect(await db().encounter.count({ where: { patientId: people[0] } })).toBe(2);
+    expect(await care.listVisits(mine.desk, people[0])).toHaveLength(1);
+  });
+
+  it("sends a walk-in with a booking today to that booking", async () => {
+    const id = await patient();
+    await arrivingNow(id);
+    await expect(walkIn(id)).rejects.toThrow(/Check that in/);
+  });
+});
+
+describe("queue", () => {
+  it("is moved by clinical staff, urgent patients first", async () => {
+    const [first, second] = [await walkIn(await patient()), await walkIn(await patient())];
+    await expect(queue.queueAction(mine.desk, first.entryId, "call", 1)).rejects.toThrow(AccessDenied);
+    await expect(queue.setPriority(mine.desk, second.entryId, "EMERGENCY", 1)).rejects.toThrow(AccessDenied);
+    await expect(queue.queueAction(mine.cardiologist, first.entryId, "call", 1)).rejects.toThrow(Invalid);
+    await expect(queue.queueAction(theirs.nurse, first.entryId, "call", 1)).rejects.toThrow(Invalid);
+
+    await queue.setPriority(mine.nurse, second.entryId, "EMERGENCY", 1);
+    expect(await queue.callNext(mine.nurse, mine.gen)).toBe(second.token);
+    await queue.queueAction(mine.nurse, second.entryId, "recall", (await entry(second.entryId)).version);
+    await queue.queueAction(mine.nurse, second.entryId, "hold", (await entry(second.entryId)).version);
+    await expect(queue.queueAction(mine.nurse, second.entryId, "recall", (await entry(second.entryId)).version)).rejects.toThrow(/not possible/);
+    await queue.queueAction(mine.nurse, second.entryId, "resume", (await entry(second.entryId)).version);
+    expect(await entry(second.entryId)).toMatchObject({ status: "WAITING", priority: "EMERGENCY" });
+
+    const board = await queue.waitingBoard(mine.desk, mine.gen);
+    expect(Object.keys(board).sort()).toEqual(["called", "department", "inService", "waiting"]);
+    expect(board.waiting[0]).toBe(second.token);
+  });
+
+  it("closes what arrival opened when the patient leaves", async () => {
+    const id = await patient();
+    const appointmentId = await arrivingNow(id);
+    const ticket = await queue.checkIn(mine.desk, appointmentId);
+    await queue.queueAction(mine.nurse, ticket.entryId, "cancel", 1);
+    expect((await entry(ticket.entryId)).status).toBe("CANCELLED");
+    expect(await db().encounter.findFirstOrThrow({ where: { patientId: id } })).toMatchObject({ status: "CANCELLED" });
+    expect(await db().visit.findFirstOrThrow({ where: { patientId: id } })).toMatchObject({ status: "CANCELLED" });
+    expect((await db().appointment.findUniqueOrThrow({ where: { id: appointmentId } })).status).toBe("CANCELLED");
+  });
+});
+
+describe("encounters", () => {
+  it("are run by the department's doctor, and are closed for good once completed", async () => {
+    const id = await patient();
+    const appointmentId = await arrivingNow(id);
+    const ticket = await queue.checkIn(mine.desk, appointmentId);
+    const { encounterId, visitId } = await entry(ticket.entryId);
+
+    await expect(queue.startConsultation(mine.desk, encounterId!)).rejects.toThrow(AccessDenied);
+    await expect(queue.startConsultation(mine.nurse, encounterId!)).rejects.toThrow(AccessDenied);
+    await expect(queue.startConsultation(mine.cardiologist, encounterId!)).rejects.toThrow(Invalid);
+    await queue.startConsultation(mine.doctor, encounterId!);
+    expect((await entry(ticket.entryId)).status).toBe("IN_SERVICE");
+
+    // A second interaction in the same visit.
+    const added = await care.addEncounter(mine.doctor, visitId, mine.gen);
+    await expect(care.addEncounter(mine.doctor, visitId, mine.card)).rejects.toThrow(/own departments/);
+
+    await queue.completeConsultation(mine.doctor, encounterId!, true);
+    expect((await entry(ticket.entryId)).status).toBe("DONE");
+    expect((await db().appointment.findUniqueOrThrow({ where: { id: appointmentId } })).status).toBe("COMPLETED");
+    // The added encounter is still waiting, so the visit stays open.
+    expect((await care.getVisit(mine.doctor, visitId))!).toMatchObject({ status: "OPEN", endedAt: null });
+    await expect(care.completeVisit(mine.doctor, visitId)).rejects.toThrow(/still waiting/);
+    await queue.cancelEncounter(mine.doctor, added.id);
+    expect((await care.getVisit(mine.doctor, visitId))!.status).toBe("CLOSED");
+
+    await expect(queue.completeConsultation(mine.doctor, encounterId!, false)).rejects.toThrow(/closed/);
+    await expect(db().encounter.update({ where: { id: encounterId! }, data: { providerId: mine.cardiologist.userId } })).rejects.toThrow(/closed encounter/);
+    const seen = await care.getEncounter(mine.doctor, encounterId!);
+    expect(seen!.events.map((e) => e.toStatus)).toEqual(["PLANNED", "IN_PROGRESS", "COMPLETED"]);
+    expect(seen!.endedAt).not.toBeNull();
+    await expect(care.getEncounter(mine.desk, encounterId!)).rejects.toThrow(AccessDenied);
+    await expect(care.getEncounter(theirs.doctor, encounterId!)).resolves.toBeNull();
+    for (const action of ["encounter.in_progress", "encounter.completed"]) {
+      expect(await db().auditLog.count({ where: { action, entityId: encounterId! } })).toBe(1);
+    }
+  });
+});

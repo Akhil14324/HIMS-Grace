@@ -79,17 +79,17 @@ describe("hand-written database objects", () => {
     ]));
   });
 
-  it("protects the four append-only tables against update, delete and truncate", async () => {
+  it("protects the six append-only tables against update, delete and truncate", async () => {
     const found = await names(`SELECT tgname AS name FROM pg_trigger WHERE NOT tgisinternal`);
-    for (const table of ["audit_log", "patient_history", "patient_consent", "work_item_event"]) {
+    for (const table of ["audit_log", "patient_history", "patient_consent", "work_item_event", "appointment_event", "encounter_event"]) {
       expect(found).toContain(`${table}_append_only`);
       expect(found).toContain(`${table}_no_truncate`);
     }
   });
 
-  it("refuses overlapping appointments for one provider", async () => {
+  it("refuses overlapping appointments for one doctor or one patient", async () => {
     const found = await names(`SELECT conname AS name FROM pg_constraint WHERE contype = 'x'`);
-    expect(found).toEqual(["appointment_no_provider_overlap"]);
+    expect(found.sort()).toEqual(["appointment_no_patient_overlap", "appointment_no_provider_overlap"]);
   });
 
   it("refuses a second identical routing entry even where values are empty", async () => {

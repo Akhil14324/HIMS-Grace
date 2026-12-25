@@ -1,15 +1,26 @@
+/**
+ * Visits and encounters. A Visit ID is one attendance; an Encounter ID is one clinical
+ * interaction within it. No clinical content yet: notes, diagnoses and orders are later steps.
+ */
 import "server-only";
 
-import { authorize, type Actor } from "@/modules/access/service";
+import type { EncounterStatus, Prisma, VisitType } from "@/generated/prisma/client";
+import { Invalid } from "@/modules/access/errors";
+import { encounterWhere, placeWhere, visitWhere } from "@/modules/access/policy";
+import { auditDenied, authorize, permits, requirePermission, type Actor } from "@/modules/access/service";
 import { recordAudit } from "@/modules/audit/service";
+import { patientLabels } from "@/modules/patients/service";
+import { getDb } from "@/server/db/client";
 
 import * as repository from "./repository";
+
+const by = (actor: Actor) => ({ actorId: actor.userId, sessionId: actor.sessionId, requestId: actor.requestId });
+const uuid = (value: string) => /^[0-9a-f-]{36}$/i.test(value);
 
 const viewed = (actor: Actor, entityType: string, patientId: string, results: number) =>
   recordAudit({
     action: `${entityType}.list`, outcome: "SUCCESS", entityType, patientId,
-    actorId: actor.userId, sessionId: actor.sessionId, requestId: actor.requestId,
-    metadata: { results, emergency: actor.emergencyPatientIds.includes(patientId) },
+    ...by(actor), metadata: { results, emergency: actor.emergencyPatientIds.includes(patientId) },
   });
 
 /** For rules that must not act while a patient is being seen. Returns no patient data. */
@@ -25,4 +36,239 @@ export async function listEncounters(actor: Actor, patientId: string) {
   const encounters = await repository.encountersScoped(await authorize(actor, "encounter", "read"), patientId);
   await viewed(actor, "encounter", patientId, encounters.length);
   return encounters;
+}
+
+/** The visit and, for those who may read them, its encounters. Null when out of reach. */
+export async function getVisit(actor: Actor, id: string) {
+  const access = await authorize(actor, "visit", "read");
+  const visit = uuid(id)
+    ? await getDb().visit.findFirst({ where: { AND: [{ id }, visitWhere(access)] }, select: repository.visitDetail })
+    : null;
+  if (!visit) {
+    if (uuid(id) && await getDb().visit.count({ where: { id } })) await auditDenied(actor, "visit", "read");
+    return null;
+  }
+  const encounters = permits(actor, "encounter", "read")
+    ? await getDb().encounter.findMany({
+      where: { AND: [{ visitId: id }, encounterWhere(await authorize(actor, "encounter", "read"))] },
+      select: repository.encounterDetail, orderBy: { createdAt: "asc" },
+    })
+    : null;
+  await recordAudit({ ...by(actor), action: "visit.view", outcome: "SUCCESS", entityType: "visit", entityId: id, patientId: visit.patientId });
+  const patient = (await patientLabels(actor, [visit.patientId])).get(visit.patientId) ?? null;
+  return { ...visit, patient, encounters };
+}
+
+export async function getEncounter(actor: Actor, id: string) {
+  const access = await authorize(actor, "encounter", "read");
+  const encounter = uuid(id)
+    ? await getDb().encounter.findFirst({ where: { AND: [{ id }, encounterWhere(access)] }, select: repository.encounterDetail })
+    : null;
+  if (!encounter) {
+    if (uuid(id) && await getDb().encounter.count({ where: { id } })) await auditDenied(actor, "encounter", "read");
+    return null;
+  }
+  const events = await getDb().encounterEvent.findMany({ where: { encounterId: id }, orderBy: [{ occurredAt: "asc" }, { id: "asc" }] });
+  const actors = await getDb().user.findMany({ where: { id: { in: events.map((e) => e.actorId) } }, select: { id: true, name: true } });
+  await recordAudit({ ...by(actor), action: "encounter.view", outcome: "SUCCESS", entityType: "encounter", entityId: id, patientId: encounter.patientId });
+  const patient = (await patientLabels(actor, [encounter.patientId])).get(encounter.patientId) ?? null;
+  return { ...encounter, patient, events: events.map((e) => ({ ...e, by: actors.find((a) => a.id === e.actorId)?.name ?? "—" })) };
+}
+
+/** A department's work for a period: what arrived then, and anything still unfinished. */
+export async function listDepartmentEncounters(actor: Actor, input: { branchId: string; from: Date; to: Date; mine?: boolean }) {
+  const access = await authorize(actor, "encounter", "read");
+  const rows = await getDb().encounter.findMany({
+    where: { AND: [
+      encounterWhere(access), placeWhere(access) as Prisma.EncounterWhereInput,
+      { branchId: input.branchId },
+      { OR: [{ createdAt: { gte: input.from, lt: input.to } }, { status: "IN_PROGRESS" }] },
+      input.mine ? { providerId: actor.userId } : {},
+    ] },
+    select: repository.encounterDetail, orderBy: { createdAt: "asc" }, take: 200,
+  });
+  await recordAudit({ ...by(actor), action: "encounter.list", outcome: "SUCCESS", entityType: "encounter", metadata: { results: rows.length } });
+  const labels = await patientLabels(actor, rows.map((r) => r.patientId));
+  return rows.map((r) => ({ ...r, patient: labels.get(r.patientId) ?? null }));
+}
+
+/** How many of the caller's outpatient visits started in a period, for the dashboard. */
+export async function countVisits(actor: Actor, branchId: string, type: VisitType, from: Date, to: Date) {
+  const access = await authorize(actor, "visit", "read");
+  return getDb().visit.count({ where: { AND: [
+    visitWhere(access), { branchId, type, status: { not: "CANCELLED" }, startedAt: { gte: from, lt: to } },
+  ] } });
+}
+
+// ───── Changes. The caller supplies the transaction so that queue and appointment move with them. ─────
+
+async function nextNumber(tx: Prisma.TransactionClient, prefix: "V" | "E", at: Date) {
+  const [{ n }] = prefix === "V"
+    ? await tx.$queryRaw<{ n: bigint }[]>`SELECT nextval('visit_number_seq') AS n`
+    : await tx.$queryRaw<{ n: bigint }[]>`SELECT nextval('encounter_number_seq') AS n`;
+  return `${prefix}${String(at.getUTCFullYear()).slice(2)}-${String(n).padStart(7, "0")}`;
+}
+
+async function createEncounter(
+  tx: Prisma.TransactionClient, actorId: string,
+  input: { visitId: string; patientId: string; branchId: string; departmentId: string; providerId: string | null },
+) {
+  const encounter = await tx.encounter.create({
+    data: { ...input, encounterNumber: await nextNumber(tx, "E", new Date()), status: "PLANNED", createdById: actorId },
+    select: { id: true, encounterNumber: true },
+  });
+  await tx.encounterEvent.create({ data: { encounterId: encounter.id, actorId, toStatus: "PLANNED" } });
+  return encounter;
+}
+
+export interface Arrival {
+  patientId: string;
+  branchId: string;
+  departmentId: string;
+  providerId: string | null;
+  type: VisitType;
+  appointmentId: string | null;
+  /** The start of today where the branch is. */
+  since: Date;
+}
+
+/**
+ * Today's open visit of this kind, or a new one, with a planned encounter for the department.
+ * The planned encounter is what opens the patient to that department's clinicians. The caller
+ * has checked the permission to create a visit and holds the patient's lock.
+ */
+export async function recordArrival(tx: Prisma.TransactionClient, actor: Actor, input: Arrival) {
+  const { since, appointmentId, type, ...place } = input;
+  const open = await tx.visit.findFirst({
+    where: { patientId: place.patientId, branchId: place.branchId, type, status: "OPEN", startedAt: { gte: since } },
+    select: { id: true, visitNumber: true }, orderBy: { startedAt: "desc" },
+  });
+  const visit = open ?? await tx.visit.create({
+    data: {
+      ...place, type, appointmentId, walkIn: !appointmentId,
+      visitNumber: await nextNumber(tx, "V", new Date()), createdById: actor.userId,
+    },
+    select: { id: true, visitNumber: true },
+  });
+  if (!open) {
+    await recordAudit({
+      ...by(actor), action: "visit.created", outcome: "SUCCESS", entityType: "visit", entityId: visit.id,
+      patientId: place.patientId, branchId: place.branchId,
+    }, tx);
+  }
+  const encounter = await createEncounter(tx, actor.userId, { visitId: visit.id, ...place });
+  await recordAudit({
+    ...by(actor), action: "encounter.planned", outcome: "SUCCESS", entityType: "encounter", entityId: encounter.id,
+    patientId: place.patientId, branchId: place.branchId,
+  }, tx);
+  return { visit, encounter };
+}
+
+/** An encounter the caller may change this way, in their own department or assigned to them. */
+export async function writableEncounter(actor: Actor, id: string, action: "update" | "approve") {
+  const access = await authorize(actor, "encounter", action);
+  const encounter = uuid(id)
+    ? await getDb().encounter.findFirst({
+      where: { AND: [{ id }, placeWhere(access) as Prisma.EncounterWhereInput] }, select: repository.encounterDetail,
+    })
+    : null;
+  if (!encounter) {
+    await auditDenied(actor, "encounter", action);
+    throw new Invalid("No such encounter in your department.");
+  }
+  await requirePermission(actor, "encounter", action, {
+    branchId: encounter.branchId, departmentId: encounter.departmentId, patientId: encounter.patientId,
+  });
+  return encounter;
+}
+
+const ALLOWED: Record<EncounterStatus, EncounterStatus[]> = {
+  PLANNED: ["IN_PROGRESS", "CANCELLED"], IN_PROGRESS: ["COMPLETED"], COMPLETED: [], CANCELLED: [],
+};
+
+export async function changeEncounter(
+  tx: Prisma.TransactionClient, actor: Actor,
+  current: { id: string; status: EncounterStatus; version: number; patientId: string; branchId: string; providerId: string | null },
+  to: EncounterStatus,
+) {
+  if (!ALLOWED[current.status].includes(to)) {
+    throw new Invalid(current.status === "COMPLETED" || current.status === "CANCELLED"
+      ? "This encounter is closed and cannot be changed."
+      : "That step is not possible for this encounter.");
+  }
+  const now = new Date();
+  const { count } = await tx.encounter.updateMany({
+    where: { id: current.id, version: current.version },
+    data: {
+      status: to, version: { increment: 1 }, updatedById: actor.userId,
+      // While planned, the start time is when the patient arrived; the history keeps it.
+      ...(to === "IN_PROGRESS" ? { startedAt: now, providerId: current.providerId ?? actor.userId } : { endedAt: now }),
+    },
+  });
+  if (!count) throw new Invalid("Someone else changed this encounter. Reload and try again.");
+  await tx.encounterEvent.create({ data: { encounterId: current.id, actorId: actor.userId, fromStatus: current.status, toStatus: to } });
+  await recordAudit({
+    ...by(actor), action: `encounter.${to.toLowerCase()}`, outcome: "SUCCESS", entityType: "encounter",
+    entityId: current.id, patientId: current.patientId, branchId: current.branchId,
+  }, tx);
+}
+
+/** A further interaction within an open visit, in one of the caller's own departments. */
+export async function addEncounter(actor: Actor, visitId: string, departmentId: string) {
+  const access = await authorize(actor, "encounter", "create");
+  const own = [...new Set(access.grants.flatMap((g) => (g.departmentId ? [g.departmentId] : [])))];
+  const visit = uuid(visitId)
+    ? await getDb().visit.findFirst({
+      where: { AND: [{ id: visitId }, visitWhere(await authorize(actor, "visit", "read"))] },
+      select: { id: true, patientId: true, branchId: true, status: true },
+    })
+    : null;
+  if (!visit) throw new Invalid("No such visit.");
+  if (visit.status !== "OPEN") throw new Invalid("This visit has ended.");
+  // Sending a patient to another department is a referral, which is a later step.
+  const department = own.includes(departmentId)
+    ? await getDb().department.findFirst({ where: { id: departmentId, branchId: visit.branchId, isActive: true }, select: { id: true } })
+    : null;
+  if (!department) throw new Invalid("Choose one of your own departments in this branch.");
+  await requirePermission(actor, "encounter", "create", { branchId: visit.branchId, departmentId, patientId: visit.patientId });
+  const doctor = access.grants.some((g) => g.role === "DOCTOR");
+  return getDb().$transaction(async (tx) => {
+    const created = await createEncounter(tx, actor.userId, {
+      visitId: visit.id, patientId: visit.patientId, branchId: visit.branchId, departmentId, providerId: doctor ? actor.userId : null,
+    });
+    await recordAudit({
+      ...by(actor), action: "encounter.planned", outcome: "SUCCESS", entityType: "encounter", entityId: created.id,
+      patientId: visit.patientId, branchId: visit.branchId,
+    }, tx);
+    return created;
+  });
+}
+
+/** Ends a visit when nothing in it is still waiting or under way. */
+export async function endVisit(tx: Prisma.TransactionClient, actor: Actor, visitId: string): Promise<boolean> {
+  const encounters = await tx.encounter.findMany({ where: { visitId }, select: { status: true } });
+  if (encounters.some((e) => e.status === "PLANNED" || e.status === "IN_PROGRESS")) return false;
+  const status = encounters.some((e) => e.status === "COMPLETED") ? "CLOSED" : "CANCELLED";
+  const visit = await tx.visit.findUniqueOrThrow({ where: { id: visitId }, select: { status: true, patientId: true, branchId: true } });
+  if (visit.status !== "OPEN") return false;
+  await tx.visit.update({ where: { id: visitId }, data: { status, endedAt: new Date(), version: { increment: 1 }, updatedById: actor.userId } });
+  await recordAudit({
+    ...by(actor), action: status === "CLOSED" ? "visit.completed" : "visit.cancelled", outcome: "SUCCESS", entityType: "visit",
+    entityId: visitId, patientId: visit.patientId, branchId: visit.branchId,
+  }, tx);
+  return true;
+}
+
+export async function completeVisit(actor: Actor, id: string) {
+  const access = await authorize(actor, "visit", "update");
+  const visit = uuid(id)
+    ? await getDb().visit.findFirst({ where: { AND: [{ id }, visitWhere(access)] }, select: { id: true, patientId: true, branchId: true, status: true } })
+    : null;
+  if (!visit) throw new Invalid("No such visit.");
+  await requirePermission(actor, "visit", "update", { branchId: visit.branchId, patientId: visit.patientId });
+  if (visit.status !== "OPEN") throw new Invalid("This visit has already ended.");
+  await getDb().$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"attend:" + visit.patientId}))`;
+    if (!(await endVisit(tx, actor, visit.id))) throw new Invalid("An encounter in this visit is still waiting or under way.");
+  });
 }

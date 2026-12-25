@@ -40,15 +40,28 @@ async function main() {
       ADMIN4: { role: { code: "HOSPITAL_ADMIN", name: "Hospital Admin", hospitalId: card.branch.hospitalId } },
       HADMIN: { role: { code: "HOSPITAL_ADMIN", name: "Hospital Admin", hospitalId: card.branch.hospitalId } },
     };
+    // A department of its own for the appointment journey.
+    const opd = await db.department.findFirstOrThrow({
+      where: { branchId: card.branchId, code: "PAED" },
+    });
+    const journey = {
+      OPDDESK: { role: { code: "RECEPTIONIST", name: "Receptionist", branchId: card.branchId } },
+      OPDADMIN: { role: { code: "HOSPITAL_ADMIN", name: "Hospital Admin", hospitalId: card.branch.hospitalId } },
+      OPDDOC: { role: { code: "DOCTOR", name: "Doctor", branchId: card.branchId, departmentId: opd.id } },
+      OPDNURSE: { role: { code: "NURSE", name: "Nurse", branchId: card.branchId, departmentId: opd.id } },
+    };
+    env.E2E_OPD = opd.id;
     env.E2E_CARD = card.id;
     env.E2E_CARD_BRANCH = card.branchId;
     env.E2E_OTHER_BRANCH = (await db.branch.findFirstOrThrow({
       where: { hospitalId: { not: card.branch.hospitalId }, hospital: { code: { not: { startsWith: "T-" } } } },
     })).id;
-    for (const [key, extra] of Object.entries({ ...accounts, ...clinical, TWOBRANCH: clinical.DESK })) {
+    for (const [key, extra] of Object.entries({ ...accounts, ...clinical, ...journey, TWOBRANCH: clinical.DESK })) {
       const employeeId = `E2E-${key}-${run}`;
-      await createUser(db, { employeeId, name: `Test ${key}`, password, mustChangePassword: false, ...extra });
+      const id = await createUser(db, { employeeId, name: `Test ${key}`, password, mustChangePassword: false, ...extra });
       env[`E2E_${key}`] = employeeId;
+      // Names repeat from run to run, so a test that has to pick one person uses the ID.
+      env[`E2E_${key}_ID`] = id;
     }
     // The branch selector needs someone with more than one branch and no second sign-in step.
     const [two, role] = await Promise.all([

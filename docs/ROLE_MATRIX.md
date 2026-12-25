@@ -46,3 +46,15 @@ patients and work of one department.
 
 Narrowed further than the letters show: reception, billing and insurance see only tasks they raised
 or their department's; radiology sees its own encounters and the one that raised a request.
+
+## How step 2g uses these (awaiting approval, PHASE_2G_VERIFICATION.md)
+
+| Action | Permission | Roles |
+| --- | --- | --- |
+| Book, move, cancel, no-show | appointment create / update | Receptionist |
+| Check in, walk-in | visit create (and appointment update for a booking) | Receptionist; Doctor only for a patient already under their care |
+| See a queue | visit read | Roles with visit read |
+| Call, hold, cancel a queue place | visit update | Doctor, Nurse |
+| Set priority, cancel a planned encounter | encounter update | Doctor, Nurse |
+| Start and complete a consultation | encounter approve | Doctor |
+| Consultation times, leave, token rules | organisation update | Super Admin, Hospital Admin |

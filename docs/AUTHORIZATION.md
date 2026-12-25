@@ -73,6 +73,15 @@ Limits:
 - Only people holding a role in a hospital can join its teams
 - One-time passwords are shown once on screen and handed over in person; nothing is emailed
 
+## Appointments, queues, visits and encounters (step 2g)
+
+The role matrix is unchanged. Queues use the `visit` permission, priority and encounters use
+`encounter`, consultation times and token rules use `organisation` update. Clinical and department
+roles are limited to their own department's and their own appointments, queue places and
+encounters (`placeWhere`); patient names appear only where the patient permission already opens the
+patient. Check-in creates a planned encounter, which is what starts the care relationship. The
+mapping needs approval: decisions G1-G6 in PHASE_2G_VERIFICATION.md.
+
 ## Assumed, needing confirmation
 
 - D5: the role matrix

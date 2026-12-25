@@ -1,7 +1,8 @@
 # HIMS — Hospital Information Management System
 
 Phases 1 and 2a–2f are built. **Phase 2f (patient registration) is implemented and passes the automated
-tests, but its full manual verification is still pending.** Phase 2g has not started.
+tests, but its full manual verification is still pending.** Phase 2g (appointments, queues, visits,
+encounters) is implemented and [manually verified](docs/PHASE_2G_VERIFICATION.md).
 
 **This is not ready for real use**: the role matrix is unreviewed, many screens are placeholders, and
 every figure and patient is fictional. Do not enter real patient information.
@@ -96,6 +97,7 @@ deployed.
 
 - [Backend setup and deployment](docs/BACKEND_SETUP.md)
 - [Phase 2f manual checks](docs/PHASE_2F_VERIFICATION.md)
+- [Phase 2g features, decisions and manual checks](docs/PHASE_2G_VERIFICATION.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Roadmap](docs/DEVELOPMENT_ROADMAP.md)
 - [Authentication](docs/AUTHENTICATION.md)

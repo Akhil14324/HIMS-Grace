@@ -199,11 +199,15 @@ The UHID lives only on `patient`; `patient_identifier` holds other systems' numb
 
 | Table | Fields | Constraints and indexes |
 | --- | --- | --- |
-| appointment | number, patientId FK, branchId, departmentId, providerId?, serviceId?, scheduledStart, scheduledEnd, status (BOOKED, CHECKED_IN, COMPLETED, CANCELLED, NO_SHOW), cancelReason? | U(number); FK(departmentId, branchId); end after start; I(branchId, departmentId, scheduledStart); I(patientId, scheduledStart); no overlapping active slot per provider (exclusion constraint) |
-| visit | visitNumber, patientId FK, branchId FK, type (OUTPATIENT, INPATIENT, EMERGENCY), status (OPEN, CLOSED, CANCELLED), appointmentId? FK, startedAt, endedAt? | U(visitNumber); U(appointmentId); U(id, patientId, branchId); I(patientId, startedAt); I(branchId, status) |
+| appointment | number, patientId FK, branchId, departmentId, providerId?, serviceId?, scheduledStart, scheduledEnd, status (BOOKED shown as Scheduled, CONFIRMED, CHECKED_IN, IN_PROGRESS, COMPLETED, CANCELLED, NO_SHOW), cancelReason?, reason?, followUpOfId?, requestKey? | U(number); FK(departmentId, branchId); end after start; I(branchId, departmentId, scheduledStart); I(patientId, scheduledStart); no overlapping active slot per provider or patient (exclusion constraints); U(requestKey) |
+| visit | visitNumber, patientId FK, branchId FK, type (OUTPATIENT, INPATIENT, EMERGENCY), status (OPEN, CLOSED, CANCELLED), appointmentId? FK, departmentId?, providerId?, walkIn, startedAt, endedAt? | U(visitNumber); U(appointmentId); U(id, patientId, branchId); I(patientId, startedAt); I(branchId, status) |
 | encounter | encounterNumber, visitId, patientId, branchId, departmentId, providerId?, status (PLANNED, IN_PROGRESS, COMPLETED, CANCELLED), startedAt, endedAt? | U(encounterNumber); FK(visitId, patientId, branchId); FK(departmentId, branchId); U(id, visitId); I(visitId); I(departmentId, startedAt) |
 
-| queue_entry | visitId, patientId, branchId, departmentId, providerId?, appointmentId?, locationId?, queueDate, tokenNumber, status (WAITING, CALLED, IN_SERVICE, DONE, SKIPPED, LEFT), calledAt? | U(branchId, departmentId, queueDate, tokenNumber); FK(visitId, patientId, branchId); I(departmentId, queueDate, status) |
+| queue_entry | visitId, patientId, branchId, departmentId, providerId?, appointmentId?, locationId?, queueDate, tokenNumber, tokenPrefix, encounterId?, priority, prioritySetById?, status (WAITING, CALLED, IN_SERVICE, ON_HOLD, DONE, CANCELLED; SKIPPED and LEFT unused), calledAt?, completedAt? | U(branchId, departmentId, queueDate, tokenNumber); FK(visitId, patientId, branchId); I(departmentId, queueDate, status) |
+
+Added in step 2g: `doctor_schedule` (one session per weekday row, with break and slot length),
+`doctor_leave`, `queue_setting` (token prefix and first number per department), and the append-only
+`appointment_event` and `encounter_event`. A closed encounter cannot be changed (trigger).
 
 ### Work and routing
 

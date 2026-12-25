@@ -246,3 +246,19 @@ export async function approveRole(actor: Actor, userRoleId: string) {
     return { id: userRoleId };
   });
 }
+
+/** An account that may be booked: active, with an approved Doctor role in the department. */
+const practising = (departmentIds: string[]): Prisma.UserRoleWhereInput => ({
+  departmentId: { in: departmentIds }, pendingApproval: false, role: { code: "DOCTOR", isActive: true },
+  validFrom: { lte: new Date() }, ...current(),
+});
+
+/** Doctors by department, for booking and queues. Names only; it grants nothing. */
+export async function doctorsIn(departmentIds: string[]) {
+  const rows = await getDb().userRole.findMany({
+    where: { ...practising(departmentIds), user: { status: "ACTIVE" } },
+    select: { departmentId: true, user: { select: { id: true, name: true } } },
+    orderBy: { user: { name: "asc" } },
+  });
+  return rows.map((r) => ({ id: r.user.id, name: r.user.name, departmentId: r.departmentId! }));
+}
