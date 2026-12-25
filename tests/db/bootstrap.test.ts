@@ -6,6 +6,7 @@ import { createAdapter } from "../../src/server/db/adapter";
 import { runBootstrap } from "../../scripts/lib/bootstrap";
 import { createUser } from "../../scripts/lib/create-user";
 import { hasSuperAdmin } from "../../scripts/lib/first-admin";
+import { syncRoles } from "../../scripts/lib/sync-roles";
 
 const url = process.env.TEST_DATABASE_URL!;
 const db = new PrismaClient({ adapter: createAdapter(url) });
@@ -37,5 +38,27 @@ describe("production bootstrap", () => {
     await runBootstrap(db, input, url, () => {});
     expect(await counts()).toEqual(before);
     expect(input.asked).toHaveLength(1); // No account details were asked for.
+  });
+});
+
+describe("role synchronisation", () => {
+  const grants = async () => (await db.rolePermission.findMany({ include: { role: true, permission: true } }))
+    .map((g) => `${g.role.code} ${g.permission.resource}:${g.permission.action} ${g.scope}`).sort();
+
+  it("removes extra grants, restores missing and altered ones, and repeats without change", async () => {
+    await syncRoles(db);
+    const correct = await grants();
+    const nurse = await db.role.findUniqueOrThrow({ where: { code: "NURSE" } });
+    const [first, second] = await db.rolePermission.findMany({ where: { roleId: nurse.id }, orderBy: { id: "asc" } });
+    const extra = await db.permission.findUniqueOrThrow({ where: { resource_action: { resource: "user", action: "create" } } });
+    await db.rolePermission.create({ data: { roleId: nurse.id, permissionId: extra.id, scope: "INSTALLATION" } });
+    await db.rolePermission.delete({ where: { id: first.id } });
+    await db.rolePermission.update({ where: { id: second.id }, data: { scope: "INSTALLATION" } });
+    expect(await grants()).not.toEqual(correct);
+
+    await syncRoles(db);
+    expect(await grants()).toEqual(correct);
+    await syncRoles(db);
+    expect(await grants()).toEqual(correct);
   });
 });
