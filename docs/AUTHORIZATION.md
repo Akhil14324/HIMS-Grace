@@ -75,12 +75,14 @@ Limits:
 
 ## Appointments, queues, visits and encounters (step 2g)
 
-The role matrix is unchanged. Queues use the `visit` permission, priority and encounters use
-`encounter`, consultation times and token rules use `organisation` update. Clinical and department
-roles are limited to their own department's and their own appointments, queue places and
-encounters (`placeWhere`); patient names appear only where the patient permission already opens the
-patient. Check-in creates a planned encounter, which is what starts the care relationship. The
-mapping needs approval: decisions G1-G6 in PHASE_2G_VERIFICATION.md.
+Moving or cancelling a queue place uses the `queue` permission (Reception, Doctor, Nurse); priority
+and encounters use `encounter`; consultation times and token rules use `organisation` update.
+Clinical and department roles are limited to their own department's and their own appointments,
+queue places and encounters (`placeWhere`). Patient names appear where the patient permission opens
+the patient, and to the doctor booked with a patient who has not arrived (name and Patient ID only,
+no record). Check-in creates a planned encounter, which is what starts the care relationship. Only
+an encounter's doctor starts or completes it; a colleague takes it over first, with a reason.
+Approved by the project owner: decisions G1-G6 in PHASE_2G_VERIFICATION.md.
 
 ## Assumed, needing confirmation
 

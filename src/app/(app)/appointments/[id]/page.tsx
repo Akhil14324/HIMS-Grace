@@ -74,7 +74,8 @@ export default async function AppointmentPage({ params, searchParams }: PageProp
             {appointment.followUpOfId && <div><Link className="underline" href={`/appointments/${appointment.followUpOfId}`}>Follows up an earlier appointment</Link></div>}
           </dl>
           <div className="flex flex-wrap gap-4">
-            {appointment.patient && <Link className="underline" href={`/patients/${appointment.patient.id}?tab=appointments`}>Patient record</Link>}
+            {appointment.patient && !appointment.recordClosed && <Link className="underline" href={`/patients/${appointment.patient.id}?tab=appointments`}>Patient record</Link>}
+            {appointment.recordClosed && <span className="text-muted-foreground">The patient record opens when the patient arrives.</span>}
             {appointment.patient && permits(actor, "appointment", "create") && (
               <Link className="underline" href={`/appointments/new?patient=${appointment.patient.id}&followUp=${appointment.id}&departmentId=${appointment.departmentId}&providerId=${appointment.providerId ?? ""}`}>
                 Book a follow-up

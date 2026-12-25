@@ -5,14 +5,14 @@
 import "server-only";
 
 import type { Prisma, Priority } from "@/generated/prisma/client";
-import { Invalid } from "@/modules/access/errors";
+import { Invalid, text } from "@/modules/access/errors";
 import { placeWhere } from "@/modules/access/policy";
 import { auditDenied, authorize, requirePermission, type Actor } from "@/modules/access/service";
 import { departmentAt, requireDoctor } from "@/modules/appointments/availability";
 import { localParts, UPCOMING, zonedTime } from "@/modules/appointments/policy";
 import { moveAppointment, writableAppointment } from "@/modules/appointments/service";
 import { recordAudit } from "@/modules/audit/service";
-import { changeEncounter, endVisit, recordArrival, writableEncounter } from "@/modules/care/service";
+import { changeEncounter, endVisit, reassignEncounter, recordArrival, writableEncounter } from "@/modules/care/service";
 import { attendingPatient, patientLabels } from "@/modules/patients/service";
 import { getDb } from "@/server/db/client";
 
@@ -106,7 +106,11 @@ export async function checkIn(actor: Actor, appointmentId: string): Promise<Tick
     // Someone already queued as a walk-in keeps that token.
     let entry = await activeToday(tx, patient.id, appointment.departmentId, queueDate);
     const already = !!entry;
-    if (entry && !entry.appointmentId) {
+    // A patient holds one place per department, so an earlier booking has to leave the queue first.
+    if (entry?.appointmentId) {
+      throw new Invalid(`This patient is still in the queue with token ${token(entry)}. Check in this appointment after that one is completed or cancelled.`);
+    }
+    if (entry) {
       entry = await tx.queueEntry.update({
         where: { id: entry.id }, data: { appointmentId: current.id, updatedById: actor.userId }, select: entryRow,
       });
@@ -219,7 +223,7 @@ export async function countWaiting(actor: Actor, branchId: string, timeZone: str
 }
 
 /** A queue place in the caller's reach that they may change this way. */
-async function writableEntry(actor: Actor, id: string, resource: "visit" | "encounter") {
+async function writableEntry(actor: Actor, id: string, resource: "queue" | "encounter") {
   const access = await authorize(actor, resource, "update");
   const entry = uuid(id)
     ? await getDb().queueEntry.findFirst({ where: { AND: [{ id }, placeWhere(access) as Prisma.QueueEntryWhereInput] }, select: entryRow })
@@ -246,35 +250,35 @@ async function updateEntry(
   }, tx);
 }
 
-export async function queueAction(actor: Actor, id: string, action: string, version: number) {
+export async function queueAction(actor: Actor, id: string, action: string, version: number, reason = "") {
   const chosen = step(action);
   if (!chosen) throw new Invalid("Unknown queue step.");
-  const entry = await writableEntry(actor, id, "visit");
+  const entry = await writableEntry(actor, id, "queue");
   if (!chosen.from.includes(entry.status)) throw new Invalid("That step is not possible now.");
+  const why = chosen.to === "CANCELLED" ? text(reason, "Reason for cancelling", 300) : null;
 
   await getDb().$transaction(async (tx) => {
     await lock(tx, "attend:" + entry.patientId);
     await updateEntry(tx, actor, { ...entry, version }, {
       status: chosen.to,
       ...(chosen.to === "CALLED" ? { calledAt: new Date() } : {}),
-      ...(chosen.to === "CANCELLED" ? { completedAt: new Date() } : {}),
+      ...(why ? { completedAt: new Date(), cancelReason: why } : {}),
     }, `queue.${action}`);
-    if (chosen.to !== "CANCELLED") return;
+    if (!why) return;
     // Leaving before being seen closes what arrival opened.
     if (entry.encounterId) {
       const encounter = await tx.encounter.findUniqueOrThrow({
         where: { id: entry.encounterId },
         select: { id: true, status: true, version: true, patientId: true, branchId: true, providerId: true },
       });
-      if (encounter.status === "PLANNED") await changeEncounter(tx, actor, encounter, "CANCELLED");
+      if (encounter.status === "PLANNED") await changeEncounter(tx, actor, encounter, "CANCELLED", why);
     }
     if (entry.appointmentId) {
       const appointment = await tx.appointment.findUniqueOrThrow({
         where: { id: entry.appointmentId }, select: { id: true, status: true, version: true, scheduledStart: true },
       });
       if (appointment.status === "CHECKED_IN") {
-        const note = "Left before being seen";
-        await moveAppointment(tx, actor.userId, appointment, { status: "CANCELLED", note, data: { cancelReason: note } });
+        await moveAppointment(tx, actor.userId, appointment, { status: "CANCELLED", note: why, data: { cancelReason: why } });
       }
     }
     await endVisit(tx, actor, entry.visitId);
@@ -283,7 +287,7 @@ export async function queueAction(actor: Actor, id: string, action: string, vers
 
 /** Calls the next patient of a department: by priority, then by arrival. */
 export async function callNext(actor: Actor, departmentId: string, providerId = "") {
-  const access = await authorize(actor, "visit", "update");
+  const access = await authorize(actor, "queue", "update");
   const department = await departmentAt(departmentId);
   const { queueDate } = todayIn(department.branch.timezone);
   const waiting = await getDb().queueEntry.findMany({
@@ -328,8 +332,28 @@ const consultationParts = async (tx: Prisma.TransactionClient, encounterId: stri
   return { entry, appointment };
 };
 
+/** Another doctor's encounter is run only after taking it over, so that the record names who saw the patient. */
+function mustBeMine(actor: Actor, encounter: { providerId: string | null; provider: { name: string } | null }) {
+  if (encounter.providerId && encounter.providerId !== actor.userId) {
+    throw new Invalid(`This encounter is assigned to ${encounter.provider?.name}. Take it over first.`);
+  }
+}
+
+export async function takeOverEncounter(actor: Actor, encounterId: string, reason: string) {
+  const encounter = await writableEncounter(actor, encounterId, "approve");
+  if (!encounter.providerId || encounter.providerId === actor.userId) throw new Invalid("There is nothing to take over.");
+  const why = text(reason, "Reason for taking over", 300);
+  await getDb().$transaction(async (tx) => {
+    await lock(tx, "attend:" + encounter.patientId);
+    await reassignEncounter(tx, actor, encounter, `Taken over from ${encounter.provider?.name}: ${why}`);
+    const { entry } = await consultationParts(tx, encounter.id);
+    if (entry) await updateEntry(tx, actor, entry, { providerId: actor.userId }, "queue.doctor_changed");
+  });
+}
+
 export async function startConsultation(actor: Actor, encounterId: string) {
   const encounter = await writableEncounter(actor, encounterId, "approve");
+  mustBeMine(actor, encounter);
   await getDb().$transaction(async (tx) => {
     await lock(tx, "attend:" + encounter.patientId);
     await changeEncounter(tx, actor, encounter, "IN_PROGRESS");
@@ -343,6 +367,7 @@ export async function startConsultation(actor: Actor, encounterId: string) {
 
 export async function completeConsultation(actor: Actor, encounterId: string, finishVisit: boolean) {
   const encounter = await writableEncounter(actor, encounterId, "approve");
+  mustBeMine(actor, encounter);
   await getDb().$transaction(async (tx) => {
     await lock(tx, "attend:" + encounter.patientId);
     await changeEncounter(tx, actor, encounter, "COMPLETED");
@@ -354,15 +379,16 @@ export async function completeConsultation(actor: Actor, encounterId: string, fi
 }
 
 /** Cancels an encounter that never started, with its queue place. */
-export async function cancelEncounter(actor: Actor, encounterId: string) {
+export async function cancelEncounter(actor: Actor, encounterId: string, reason: string) {
   const encounter = await writableEncounter(actor, encounterId, "update");
+  const why = text(reason, "Reason for cancelling", 300);
   const entry = await getDb().queueEntry.findFirst({
     where: { encounterId: encounter.id, status: { in: ACTIVE } }, select: { id: true, version: true },
   });
-  if (entry) return queueAction(actor, entry.id, "cancel", entry.version);
+  if (entry) return queueAction(actor, entry.id, "cancel", entry.version, why);
   await getDb().$transaction(async (tx) => {
     await lock(tx, "attend:" + encounter.patientId);
-    await changeEncounter(tx, actor, encounter, "CANCELLED");
+    await changeEncounter(tx, actor, encounter, "CANCELLED", why);
     await endVisit(tx, actor, encounter.visitId);
   });
 }

@@ -1085,6 +1085,7 @@ model QueueEntry {
   priority      Priority     @default(ROUTINE)
   prioritySetById String?    @db.Uuid
   completedAt   DateTime?    @db.Timestamptz(3)
+  cancelReason   String?
   status        QueueStatus  @default(WAITING)
   calledAt      DateTime?    @db.Timestamptz(3)
   version       Int          @default(1)
@@ -1391,6 +1392,7 @@ model EncounterEvent {
   encounterId String           @db.Uuid
   fromStatus  EncounterStatus?
   toStatus    EncounterStatus
+  note        String?
   actorId     String           @db.Uuid
   occurredAt  DateTime         @default(now()) @db.Timestamptz(3)
   encounter   Encounter        @relation(fields: [encounterId], references: [id], onDelete: Restrict)

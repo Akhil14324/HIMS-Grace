@@ -94,17 +94,28 @@ test("availability, booking, check-in, queue and consultation, reached through t
   await sidebar(desk, "Appointments").click();
   await screens(desk).getByRole("link", { name: "Walk-in" }).click();
   await expect(desk).toHaveURL(/\/appointments\/walk-in$/);
+  // Someone not yet registered can be registered from here.
+  await desk.getByRole("link", { name: "Register the patient" }).click();
+  await expect(desk.getByRole("heading", { level: 1, name: /register/i })).toBeVisible();
+  await desk.goBack();
   await pick(desk, walker.uhid, "Walk-in for");
   await desk.getByLabel("Branch", { exact: true }).selectOption(account("CARD_BRANCH"));
   await desk.getByLabel("Department", { exact: true }).selectOption(account("OPD"));
+  await desk.getByLabel("Doctor", { exact: true }).selectOption(doctorId);
   await desk.getByRole("button", { name: "Check in and issue token" }).click();
   await expect(desk.getByText(/^Checked in\. Token \S+, visit V\d/)).toBeVisible();
   await desk.getByRole("button", { name: "Check in and issue token" }).click();
   await expect(desk.getByText(/^Already in the queue/)).toBeVisible();
-  // Reception sees the queue but has no buttons to move it.
+  // Reception may move a waiting place, but not set how urgent it is.
   await screens(desk).getByRole("link", { name: "Queue" }).click();
   await expect(desk.getByRole("row").filter({ hasText: walker.uhid })).toContainText("Waiting");
-  await expect(desk.getByRole("row").filter({ hasText: walker.uhid }).getByRole("button")).toHaveCount(0);
+  const waiting = desk.getByRole("row").filter({ hasText: walker.uhid });
+  await waiting.getByRole("button", { name: "Hold" }).click();
+  await expect(waiting).toContainText("On hold");
+  await waiting.getByRole("button", { name: "Back to waiting" }).click();
+  await expect(waiting).toContainText("Waiting");
+  await expect(waiting.getByRole("button", { name: "Set" })).toHaveCount(0);
+  await expect(waiting.getByRole("textbox", { name: /^Reason for cancelling/ })).toBeVisible();
 
   // A nurse calls the patient, on a phone-sized screen.
   const nurse = await open();
@@ -116,6 +127,14 @@ test("availability, booking, check-in, queue and consultation, reached through t
   await row.getByRole("button", { name: "Call" }).click();
   await expect(row).toContainText("Called");
   await fitsWidth(nurse);
+  // Status and buttons are reachable without scrolling sideways, at phone, pane and desktop widths.
+  for (const width of [375, 825, 1280]) {
+    await nurse.setViewportSize({ width, height: 812 });
+    await expect(row.getByRole("button", { name: "Recall" })).toBeInViewport({ ratio: 1 });
+    await expect.poll(() => nurse.locator('[data-slot="table-container"]').evaluate((e) => e.scrollWidth - e.clientWidth)).toBe(0);
+    if (process.env.SHOTS) await nurse.screenshot({ path: `${process.env.SHOTS}/queue-${width}.png` });
+  }
+  await nurse.setViewportSize({ width: 375, height: 812 });
   await nurse.goto(`/appointments/queue/display?departmentId=${account("OPD")}`);
   await expect(nurse.getByRole("list", { name: "Now called" })).toContainText(token);
   await expect(main(nurse)).not.toContainText(patient.given);
@@ -133,6 +152,17 @@ test("availability, booking, check-in, queue and consultation, reached through t
   await expect(main(doctor)).toContainText("Completed");
   await sidebar(doctor, "OPD").click();
   await expect(doctor.getByRole("table", { name: "Encounters" })).toContainText(patient.uhid);
+
+  // A colleague takes the walk-in over, with a reason, before seeing that patient (G6).
+  const colleague = await open();
+  await signInAndEnrol(colleague, account("OPDDOC2"));
+  await colleague.goto(`/appointments/queue?branch=${account("CARD_BRANCH")}`);
+  await colleague.getByRole("row").filter({ hasText: walker.uhid }).getByRole("link", { name: "Encounter" }).click();
+  await expect(colleague.getByRole("button", { name: "Start consultation" })).toHaveCount(0);
+  await colleague.getByLabel("Reason for taking over").fill("Covering a fictional colleague");
+  await colleague.getByRole("button", { name: "Take over encounter" }).click();
+  await expect(colleague.getByRole("list", { name: "Status history" })).toContainText("Taken over from Test OPDDOC: Covering a fictional colleague");
+  await expect(colleague.getByRole("button", { name: "Start consultation" })).toBeVisible();
 
   // Previous, Next and Today move the calendar by the period on screen.
   await desk.goto("/appointments");

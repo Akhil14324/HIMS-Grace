@@ -41,7 +41,7 @@ export default async function BookPage({ searchParams }: PageProps<"/appointment
         <Card>
           <CardContent className="flex flex-col gap-3 text-sm">
             <PatientPicker path="/appointments/new" action="Book for" />
-            <p>Not registered yet? <Link className="underline" href="/patients/register">Register the patient</Link> first.</p>
+            <p>Not registered yet? <Link className="underline" href="/patients/new">Register the patient</Link> first.</p>
           </CardContent>
         </Card>
       </>

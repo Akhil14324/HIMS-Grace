@@ -190,6 +190,7 @@ export async function changeEncounter(
   tx: Prisma.TransactionClient, actor: Actor,
   current: { id: string; status: EncounterStatus; version: number; patientId: string; branchId: string; providerId: string | null },
   to: EncounterStatus,
+  note?: string,
 ) {
   if (!ALLOWED[current.status].includes(to)) {
     throw new Invalid(current.status === "COMPLETED" || current.status === "CANCELLED"
@@ -206,9 +207,30 @@ export async function changeEncounter(
     },
   });
   if (!count) throw new Invalid("Someone else changed this encounter. Reload and try again.");
-  await tx.encounterEvent.create({ data: { encounterId: current.id, actorId: actor.userId, fromStatus: current.status, toStatus: to } });
+  await tx.encounterEvent.create({ data: { encounterId: current.id, actorId: actor.userId, fromStatus: current.status, toStatus: to, note } });
   await recordAudit({
     ...by(actor), action: `encounter.${to.toLowerCase()}`, outcome: "SUCCESS", entityType: "encounter",
+    entityId: current.id, patientId: current.patientId, branchId: current.branchId,
+  }, tx);
+}
+
+/** Makes the caller the encounter's doctor. The caller has checked that they may run it. */
+export async function reassignEncounter(
+  tx: Prisma.TransactionClient, actor: Actor,
+  current: { id: string; status: EncounterStatus; version: number; patientId: string; branchId: string },
+  note: string,
+) {
+  if (current.status === "COMPLETED" || current.status === "CANCELLED") throw new Invalid("This encounter is closed and cannot be changed.");
+  const { count } = await tx.encounter.updateMany({
+    where: { id: current.id, version: current.version },
+    data: { providerId: actor.userId, version: { increment: 1 }, updatedById: actor.userId },
+  });
+  if (!count) throw new Invalid("Someone else changed this encounter. Reload and try again.");
+  await tx.encounterEvent.create({ data: {
+    encounterId: current.id, actorId: actor.userId, fromStatus: current.status, toStatus: current.status, note,
+  } });
+  await recordAudit({
+    ...by(actor), action: "encounter.taken_over", outcome: "SUCCESS", entityType: "encounter",
     entityId: current.id, patientId: current.patientId, branchId: current.branchId,
   }, tx);
 }

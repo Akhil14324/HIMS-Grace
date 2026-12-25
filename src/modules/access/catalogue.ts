@@ -9,7 +9,7 @@ export type Scope = "INSTALLATION" | "HOSPITAL" | "BRANCH" | "DEPARTMENT" | "ASS
 export const RESOURCES = [
   "user", "organisation", "catalogue", "patient", "patient-merge", "audit-log",
   "clinical-history", "coverage", "emergency-access",
-  "appointment", "visit", "encounter", "order", "result", "dispensing", "billing", "insurance",
+  "appointment", "visit", "queue", "encounter", "order", "result", "dispensing", "billing", "insurance",
   "work-item",
 ] as const;
 export type Resource = (typeof RESOURCES)[number];
@@ -39,13 +39,13 @@ export const ROLES: RoleDefinition[] = [
     coverage: "R", "emergency-access": "RA", appointment: "R", visit: "R", billing: "R", insurance: "R", "work-item": "R" } },
   { code: "RECEPTIONIST", name: "Receptionist", scope: "BRANCH", permissions: {
     ...setup, patient: "RCU", "patient-merge": "C", "clinical-history": "C", coverage: "RCU",
-    appointment: "RCU", visit: "RC", billing: "R", insurance: "R", "work-item": "RC" } },
+    appointment: "RCU", visit: "RC", queue: "U", billing: "R", insurance: "R", "work-item": "RC" } },
   { code: "DOCTOR", name: "Doctor", scope: "ASSIGNED", permissions: {
     ...setup, patient: "R", "patient-merge": "C", "clinical-history": "RCUA", coverage: "R", "emergency-access": "C",
-    appointment: "R", visit: "RCU", encounter: "RCUA", order: "RCU", result: "R", dispensing: "R", "work-item": "RCU" } },
+    appointment: "R", visit: "RCU", queue: "U", encounter: "RCUA", order: "RCU", result: "R", dispensing: "R", "work-item": "RCU" } },
   { code: "NURSE", name: "Nurse", scope: "ASSIGNED", permissions: {
     ...setup, patient: "RU", "clinical-history": "RCUA", "emergency-access": "C",
-    appointment: "R", visit: "RU", encounter: "RCU", order: "R", result: "R", dispensing: "R", "work-item": "RCU" } },
+    appointment: "R", visit: "RU", queue: "U", encounter: "RCU", order: "R", result: "R", dispensing: "R", "work-item": "RCU" } },
   { code: "LAB_TECHNICIAN", name: "Laboratory Technician", scope: "DEPARTMENT", permissions: {
     ...setup, patient: "R", visit: "R", order: "R", result: "RCU", "work-item": "RU" } },
   { code: "RADIOLOGIST", name: "Radiologist", scope: "DEPARTMENT", permissions: {

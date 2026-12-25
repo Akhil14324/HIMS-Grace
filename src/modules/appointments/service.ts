@@ -6,12 +6,12 @@ import { Invalid, text } from "@/modules/access/errors";
 import { placeWhere } from "@/modules/access/policy";
 import { auditDenied, authorize, requirePermission, type Actor } from "@/modules/access/service";
 import { recordAudit } from "@/modules/audit/service";
-import { attendingPatient, patientLabels } from "@/modules/patients/service";
+import { attendingPatient, bookedPatientLabels, patientLabels } from "@/modules/patients/service";
 import { doctorsIn } from "@/modules/users/service";
 import { getDb } from "@/server/db/client";
 
 import { departmentAt, requireDoctor, slotsFor } from "./availability";
-import { addDays, BOOKING_DAYS_AHEAD, isDate, localParts, OCCUPYING, parseClock, UPCOMING } from "./policy";
+import { addDays, BOOKING_DAYS_AHEAD, isDate, localParts, OCCUPYING, parseClock, UPCOMING, zonedTime } from "./policy";
 
 const by = (actor: Actor) => ({ actorId: actor.userId, sessionId: actor.sessionId, requestId: actor.requestId });
 const uuid = (value: string) => /^[0-9a-f-]{36}$/i.test(value);
@@ -35,9 +35,22 @@ export interface AppointmentFilters {
   newestFirst?: boolean;
 }
 
-async function named<T extends { patientId: string }>(actor: Actor, rows: T[]) {
+/** Booked with this doctor, today or later, and not yet arrived. */
+function awaited(actor: Actor, r: AppointmentRow) {
+  const zone = r.department.branch.timezone;
+  return r.providerId === actor.userId && UPCOMING.includes(r.status)
+    && r.scheduledStart >= zonedTime(localParts(new Date(), zone).date, 0, zone);
+}
+
+/** `recordClosed` marks a name shown only because of the booking: there is no record to open yet. */
+async function named(actor: Actor, rows: AppointmentRow[]) {
   const labels = await patientLabels(actor, rows.map((r) => r.patientId));
-  return rows.map((r) => ({ ...r, patient: labels.get(r.patientId) ?? null }));
+  const booked = await bookedPatientLabels(actor, rows.filter((r) => !labels.has(r.patientId) && awaited(actor, r)).map((r) => r.patientId));
+  return rows.map((r) => {
+    const open = labels.get(r.patientId);
+    const closed = !open && awaited(actor, r) ? booked.get(r.patientId) : undefined;
+    return { ...r, patient: open ?? closed ?? null, recordClosed: !!closed };
+  });
 }
 
 export async function listAppointments(actor: Actor, filters: AppointmentFilters = {}) {

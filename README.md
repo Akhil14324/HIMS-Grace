@@ -2,7 +2,8 @@
 
 Phases 1 and 2a–2f are built. **Phase 2f (patient registration) is implemented and passes the automated
 tests, but its full manual verification is still pending.** Phase 2g (appointments, queues, visits,
-encounters) is implemented and [manually verified](docs/PHASE_2G_VERIFICATION.md).
+encounters) is implemented and manually verified, with
+[known defects](docs/PHASE_2G_VERIFICATION.md) still open.
 
 **This is not ready for real use**: the role matrix is unreviewed, many screens are placeholders, and
 every figure and patient is fictional. Do not enter real patient information.

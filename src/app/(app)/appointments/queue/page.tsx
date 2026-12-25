@@ -50,7 +50,7 @@ export default async function QueuePage({ searchParams }: PageProps<"/appointmen
           </form>
           {department && (
             <div className="flex flex-wrap items-center gap-4 text-sm">
-              {permits(actor, "visit", "update") && (
+              {permits(actor, "queue", "update") && (
                 <ActionForm action={actions.callNext} hidden={{ departmentId: department.id, providerId }} submit={`Call next: ${department.name}`} />
               )}
               <Link className="underline" href={`/appointments/queue/display?departmentId=${department.id}`}>Waiting-room display</Link>

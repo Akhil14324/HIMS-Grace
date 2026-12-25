@@ -48,6 +48,7 @@ async function main() {
       OPDDESK: { role: { code: "RECEPTIONIST", name: "Receptionist", branchId: card.branchId } },
       OPDADMIN: { role: { code: "HOSPITAL_ADMIN", name: "Hospital Admin", hospitalId: card.branch.hospitalId } },
       OPDDOC: { role: { code: "DOCTOR", name: "Doctor", branchId: card.branchId, departmentId: opd.id } },
+      OPDDOC2: { role: { code: "DOCTOR", name: "Doctor", branchId: card.branchId, departmentId: opd.id } },
       OPDNURSE: { role: { code: "NURSE", name: "Nurse", branchId: card.branchId, departmentId: opd.id } },
     };
     env.E2E_OPD = opd.id;

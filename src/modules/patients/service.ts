@@ -326,6 +326,18 @@ export interface PatientLabel {
  */
 export async function patientLabels(actor: Actor, ids: string[]): Promise<Map<string, PatientLabel>> {
   if (!ids.length || !permits(actor, "patient", "read")) return new Map();
-  const rows = await repository.labelsScoped(await authorize(actor, "patient", "read"), [...new Set(ids)]);
-  return new Map(rows.map((p) => [p.id, { id: p.id, uhid: p.uhid, name: [p.givenName, p.familyName].filter(Boolean).join(" ") }]));
+  return labelled(await repository.labelsScoped(await authorize(actor, "patient", "read"), [...new Set(ids)]));
+}
+
+const labelled = (rows: { id: string; uhid: string; givenName: string | null; familyName: string | null }[]) =>
+  new Map(rows.map((p) => [p.id, { id: p.id, uhid: p.uhid, name: [p.givenName, p.familyName].filter(Boolean).join(" ") }]));
+
+/**
+ * A doctor may know who is booked with them before arrival (decision G5). Gives the name and
+ * Patient ID only, and opens nothing: the record still needs a care relationship.
+ */
+export async function bookedPatientLabels(actor: Actor, ids: string[]): Promise<Map<string, PatientLabel>> {
+  const branches = actor.grants.filter((g) => g.role === "DOCTOR" && g.resource === "appointment" && g.action === "read" && g.branchId);
+  if (!ids.length || !branches.length) return new Map();
+  return labelled(await repository.labelsBookedWith(actor.userId, branches.map((g) => g.branchId!), [...new Set(ids)]));
 }

@@ -109,7 +109,7 @@ export async function authorize(actor: Actor, resource: Resource, action: Action
 
 /** Records that belong to a patient. Changing one needs a relationship with that patient. */
 const PATIENT_BOUND: Resource[] = [
-  "patient", "clinical-history", "coverage", "appointment", "visit", "encounter", "order", "result",
+  "patient", "clinical-history", "coverage", "appointment", "visit", "queue", "encounter", "order", "result",
   "dispensing", "work-item",
 ];
 

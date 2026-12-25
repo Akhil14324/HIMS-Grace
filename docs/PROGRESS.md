@@ -124,14 +124,20 @@ Next: finish the 2f manual check. Step 2g (appointments, queue, visits and encou
 
 ## Phase 2, step 2g — Appointments, queues, visits, encounters (2026-12-25)
 
-**Implemented; automated checks passed; manual verification passed (project owner, 2026-12-25).**
+**Implemented; automated checks passed; manually verified (project owner, 2026-12-25) with known
+defects.** Known defects are listed in
+PHASE_2G_VERIFICATION.md.
 
 - Appointments with availability, leave, conflict refusal, history; day, week and table views
 - Walk-in and check-in that cannot duplicate a visit or token; department queues and a
   tokens-only display; visit and encounter lifecycle; patient tabs, My Work, OPD, dashboard figures
-- Permission matrix unchanged; decisions G1-G6 in PHASE_2G_VERIFICATION.md need approval
-- Checks: 66 unit, 123 database, 33 browser tests; lint, type check, build, `npm audit` clean
-- Two migrations to apply to any hosted database before it runs this version
+- Decisions G1-G6 approved (owner, 2026-12-25). Built: `queue` permission so reception can move and
+  cancel waiting places with a reason (G2); booked doctor sees name and ID (G5); encounter take-over
+  with a reason (G6). Checked by hand by the owner the same day
+- Checks: 66 unit, 127 database, 33 browser tests; lint, type check, build, `npm audit` clean
+- Three migrations to apply to any hosted database before it runs this version
 - Not built: clinical notes, prescriptions, orders, billing, referrals, admissions
 - Appointments calendar: the shown period is now a clear heading marked "today"; Previous and Next
   move by the whole period (table view: 31 days). Covered by the browser journey test
+- Fixed after verification: second same-day check-in, the registration link, queue buttons off screen.
+  Still open: nothing closes earlier days' unfinished places, visits and appointments

@@ -130,20 +130,20 @@ R read, C create, U update, A approve, – none.
 
 ### Care and business resources
 
-| Role | Appointments | Visits | Encounters and notes | Orders | Results and reports | Dispensing | Billing | Insurance | Work items |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Super Admin | – | – | – | – | – | – | – | – | – |
-| Hospital Admin | R | R | – | – | – | – | R | R | R |
-| Receptionist | RCU | RC | – | – | – | – | R | R | RC |
-| Doctor | R | RCU | RCUA | RCU | R | R | – | – | RCU |
-| Nurse | R | RU | RCU | R | R | R | – | – | RCU |
-| Lab Technician | – | R | – | R | RCU | – | – | – | RU |
-| Radiologist | – | R | R | R | RCUA | – | – | – | RU |
-| Pharmacist | – | R | – | R | R | RCU | R | – | RU |
-| Billing Executive | R | R | – | R | – | R | RCU | R | RU |
-| Insurance Executive | – | R | – | – | – | – | R | RCU | RCU |
-| Department Manager | R | R | – | R | – | – | – | – | RCUA |
-| Patient | R (self) | R (self) | – | – | R (self, released) | – | R (self) | R (self) | – |
+| Role | Appointments | Visits | Queue | Encounters and notes | Orders | Results and reports | Dispensing | Billing | Insurance | Work items |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Super Admin | – | – | – | – | – | – | – | – | – | – |
+| Hospital Admin | R | R | – | – | – | – | – | R | R | R |
+| Receptionist | RCU | RC | U | – | – | – | – | R | R | RC |
+| Doctor | R | RCU | U | RCUA | RCU | R | R | – | – | RCU |
+| Nurse | R | RU | U | RCU | R | R | R | – | – | RCU |
+| Lab Technician | – | R | – | – | R | RCU | – | – | – | RU |
+| Radiologist | – | R | – | R | R | RCUA | – | – | – | RU |
+| Pharmacist | – | R | – | – | R | R | RCU | R | – | RU |
+| Billing Executive | R | R | – | – | R | – | R | RCU | R | RU |
+| Insurance Executive | – | R | – | – | – | – | – | R | RCU | RCU |
+| Department Manager | R | R | – | – | R | – | – | – | – | RCUA |
+| Patient | R (self) | R (self) | – | – | – | R (self, released) | – | R (self) | R (self) | – |
 
 A = sign clinical notes and reports, or approve reassignment and cancellation of tasks.
 Nobody may change their own roles, approve their own merge request, or edit the audit log.
@@ -241,7 +241,7 @@ Each step ends with `npm run check`, tests and updated docs, then waits for revi
 | 2d | Permission guard, scoped repositories, audit log, emergency access | Every role has allow and deny tests; branch isolation proven |
 | 2e | Hospital, branch, location, department, team, module, service and user screens | An administrator onboards a receptionist and a department |
 | 2f | Patient registration with allergies, history and insurance; search, duplicates, merge | Concurrent registrations get distinct IDs; merge reverses cleanly |
-| 2g | Appointments, walk-ins, queues and tokens, visits, encounters | A returning patient is booked, queued and seen with new visit and encounter IDs (built and manually verified) |
+| 2g | Appointments, walk-ins, queues and tokens, visits, encounters | A returning patient is booked, queued and seen with new visit and encounter IDs (built; manually verified, known defects open) |
 | 2h | Service requests, work items, routing engine | Routing tests pass, including several tasks, unrouted and dependency cases |
 | 2i | Security review; Railway readiness checklist | Findings fixed or recorded |
 

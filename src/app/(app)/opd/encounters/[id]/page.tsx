@@ -3,6 +3,7 @@ import Link from "next/link";
 
 import { AccessDenied } from "@/components/shared/access-denied";
 import { ActionForm } from "@/components/shared/action-form";
+import { TextField } from "@/components/shared/fields";
 import { PageHeader } from "@/components/shared/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -28,7 +29,10 @@ export default async function EncounterPage({ params }: PageProps<"/opd/encounte
 
   const zone = encounter.department.branch.timezone;
   const here = { branchId: encounter.branchId, departmentId: encounter.departmentId };
-  const mayRun = permits(actor, "encounter", "approve", here);
+  const mayDoctor = permits(actor, "encounter", "approve", here);
+  // A colleague's encounter has to be taken over before it can be run.
+  const theirs = !!encounter.providerId && encounter.providerId !== actor.userId;
+  const mayRun = mayDoctor && !theirs;
   const mayCancel = permits(actor, "encounter", "update", here);
   const closed = encounter.status === "COMPLETED" || encounter.status === "CANCELLED";
 
@@ -59,7 +63,16 @@ export default async function EncounterPage({ params }: PageProps<"/opd/encounte
           <p className="text-muted-foreground">Notes, diagnoses, prescriptions and orders are not built yet.</p>
           {closed && <p>This encounter is closed and cannot be changed.</p>}
           {encounter.status === "PLANNED" && mayRun && <ActionForm action={actions.startConsultation} hidden={{ id }} submit="Start consultation" />}
-          {encounter.status === "PLANNED" && mayCancel && <ActionForm action={actions.cancelEncounter} hidden={{ id }} submit="Cancel encounter" variant="outline" />}
+          {!closed && mayDoctor && theirs && (
+            <ActionForm action={actions.takeOver} hidden={{ id }} submit="Take over encounter" variant="outline">
+              <TextField label="Reason for taking over" name="reason" required maxLength={300} />
+            </ActionForm>
+          )}
+          {encounter.status === "PLANNED" && mayCancel && (
+            <ActionForm action={actions.cancelEncounter} hidden={{ id }} submit="Cancel encounter" variant="outline">
+              <TextField label="Reason for cancelling" name="reason" required maxLength={300} />
+            </ActionForm>
+          )}
           {encounter.status === "IN_PROGRESS" && mayRun && (
             <ActionForm action={actions.completeConsultation} hidden={{ id }} submit="Complete consultation">
               <label className="flex items-center gap-1"><input type="checkbox" name="finishVisit" defaultChecked /> Also end the visit if nothing else is waiting</label>
@@ -71,7 +84,7 @@ export default async function EncounterPage({ params }: PageProps<"/opd/encounte
         <CardHeader><CardTitle>Status history</CardTitle></CardHeader>
         <CardContent>
           <ul className="divide-y text-sm" aria-label="Status history">
-            {encounter.events.map((e) => <li key={e.id} className="py-1">{dateTimeIn(e.occurredAt, zone)} · {e.by} · {ENCOUNTER_LABEL[e.toStatus]}</li>)}
+            {encounter.events.map((e) => <li key={e.id} className="py-1">{dateTimeIn(e.occurredAt, zone)} · {e.by} · {e.note && e.fromStatus === e.toStatus ? e.note : [ENCOUNTER_LABEL[e.toStatus], e.note].filter(Boolean).join(": ")}</li>)}
           </ul>
         </CardContent>
       </Card>

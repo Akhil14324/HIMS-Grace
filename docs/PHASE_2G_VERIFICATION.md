@@ -1,8 +1,32 @@
 # Step 2g: appointments, queues, visits and encounters
 
-**Status: implemented; automated checks passed; manual verification reported as passed by the
-project owner on 2026-12-25.** The permission decisions below (G1-G6) are still awaiting approval.
+**Status: implemented; automated checks passed; manually verified by the project owner on
+2026-12-25, with known defects (below).** The permission decisions (G1-G6) were approved the same
+day; the G2, G5 and G6 changes came after that verification and were checked by hand the same day.
 Step 2f's manual verification is still pending. Fictional data only.
+
+## Manual verification record (2026-12-25, local database)
+
+Confirmed by database records: consultation time; booking, confirmation and check-in; walk-in token;
+priority, call, recall, hold and back to waiting by the nurse; consultation start and completion with
+the visit closed; a second booking; rescheduling and cancellation with history; a linked follow-up;
+doctor leave.
+
+On the owner's report only, because viewing a screen leaves no record: the booked time and the leave
+day are not offered; the overlapping session is refused; patient record tabs; access denied for the
+Super Admin; dashboard counts and phone width; the waiting-room display.
+
+## Known defects
+
+- Nothing closes unfinished queue places, visits or appointments from earlier days
+
+Fixed on 2026-12-25 after the manual verification; automated tests cover each, **not yet checked by
+hand**:
+
+- A second appointment in the same department on the same day took over the first one's token. Its
+  check-in is now refused until the earlier place is completed or cancelled
+- "Register the patient" on Book appointment and Walk-in led to a missing page
+- The queue's status and buttons were off screen in narrow windows. Each place is now stacked there
 
 ## What works
 
@@ -28,25 +52,46 @@ themselves: reload to see changes.
 | Appointment statuses | Scheduled, Confirmed, Checked in, In progress, Completed, Cancelled, No-show |
 | Queue statuses | Waiting, Called, In consultation, On hold, Completed, Cancelled |
 | Booking | Today to 180 days ahead, only into free times |
-| Check-in | Only on the day of the appointment |
+| Check-in | Only on the day of the appointment. One open place per patient and department |
 | Tokens | Per department per day. Default prefix is the department code; change it under Doctor availability |
 | Visit reuse | A second arrival the same day joins the open visit and adds an encounter |
 | Ending a visit | "Also end the visit" on completing a consultation, or "End visit" on the visit page |
 | Leave | Applies in every branch. Existing bookings are counted and left for the desk to move |
 
-## Permission decisions needing approval
+## Permission decisions (approved by the project owner, 2026-12-25)
 
-The approved role matrix is unchanged. It has no "queue" or "availability" entry, so these were
-mapped onto existing permissions, choosing the narrower option each time.
+Hospital management has not confirmed them (D5).
 
-| # | What was built | Question |
+| # | Decision | State |
 | --- | --- | --- |
-| G1 | Check-in creates a **planned encounter**, which opens the patient to that department's doctors and nurses. Reception cannot read or change it | Is arrival the right moment to grant this access? |
-| G2 | Calling, holding and cancelling queue places needs `visit` update: **Doctor and Nurse only** | Should Reception also call patients and cancel a check-in? |
-| G3 | Priority needs `encounter` update: Doctor and Nurse | Is Nurse triage correct? |
-| G4 | Consultation times and token rules need `organisation` update: Super Admin and Hospital Admin | Should doctors or department managers set their own? |
-| G5 | Clinicians see their department's future bookings **without patient name or ID** until the patient arrives | Should a booked doctor see who is coming? |
-| G6 | Starting and completing a consultation needs `encounter` approve: Doctor only. Extra encounters only in one's own department | Confirm; cross-department routing comes with referrals |
+| G1 | Check-in creates a **planned encounter**, which opens the patient to that department's doctors and nurses. Reception cannot read or change it | Kept as built |
+| G2 | New `queue` permission for Reception, Doctor and Nurse: call, recall, hold, back to waiting, cancel. Cancelling needs a reason. Reception gets no priority or consultation | Built |
+| G3 | Priority needs `encounter` update: Doctor and Nurse | Kept as built |
+| G4 | Consultation times and token rules need `organisation` update: Super Admin and Hospital Admin | Kept as built |
+| G5 | The booked doctor sees the name and Patient ID for their own bookings from today on. The record stays closed until arrival; other clinicians see no name | Built |
+| G6 | A colleague in the department takes an encounter over with a reason and becomes its doctor. Only the encounter's doctor can start or complete it | Built |
+
+- Cancelling a waiting place also cancels its planned encounter, so the access given by arrival ends.
+  Reception can do this as part of G2
+- The appointment reason is visible to the department's doctors and nurses, with or without the name
+
+### Manual checks for G2, G5 and G6 (passed 2026-12-25)
+
+Confirmed by database records: D1 (hold and resume by reception), D2 (cancellation with its reason,
+encounter and visit cancelled), D6 (take-over, start and completion). On the owner's report, with
+the records showing the underlying state: D1's missing priority control, D2's refusal without a
+reason, D3, D4 and D5's missing Start button.
+
+| # | Who | Steps | Expected |
+| --- | --- | --- | --- |
+| D1 | Reception | Appointments → Queue: Hold, then Back to waiting | Both work; no priority control |
+| D2 | Reception | Cancel a waiting place with no reason, then with one | Refused without a reason; then Cancelled |
+| D3 | Doctor | Appointments: open a booking made with you for a later day | Name and Patient ID; no record link |
+| D4 | Nurse | Open the same booking | "Patient not open to your role" |
+| D5 | Second doctor, same department | Queue → the first doctor's patient → Encounter | No Start button; Take over asks for a reason |
+| D6 | Second doctor | Take over, then Start and Complete | History shows who it was taken from and why |
+
+D5 and D6 need a second Doctor account in the same department, created and approved as below.
 
 ## Set up accounts (once)
 
@@ -75,7 +120,7 @@ still has free times later today.
 | 6 | Reception | Confirm, then Reschedule to another free time today | History lists each change |
 | 7 | Reception | Check in | Status Checked in |
 | 8 | Reception | Appointments → Walk-in → a second patient → same department → Check in and issue token; press it again | A token; then "Already in the queue" with the same token |
-| 9 | Reception | Appointments → Queue | Both patients; no action buttons |
+| 9 | Reception | Appointments → Queue | Both patients; reception has queue buttons but no priority |
 | 10 | Nurse | Queue: set the walk-in to Urgent, choose the department → Call next | The urgent token is Called |
 | 11 | Nurse | Recall, Hold, Back to waiting; open the Waiting-room display | Statuses change; the display shows tokens only |
 | 12 | Doctor | My Work → open the checked-in patient's encounter → Start, then Complete | Queue Completed, appointment Completed, visit Completed |
@@ -102,16 +147,18 @@ still has free times later today.
 
 ## Automated checks (2026-12-25)
 
-66 unit, 123 database and 33 browser tests; lint, type check, production build; `npm audit`: 0
+66 unit, 127 database and 33 browser tests; lint, type check, production build; `npm audit`: 0
 vulnerabilities. The journey test covers menus, booking, check-in, walk-in, queue, consultation and
 a 375-pixel width. A `pg` deprecation warning appears during tests; it is raised inside Prisma's
 transaction handling and does not affect results today.
 
 ## Database changes
 
-Two migrations: `20261225000000_phase2g_statuses` (new status values) and
-`20261225000100_phase2g_appointments`. Applied to the local database. A hosted database needs
-`npm run db:migrate` before this version runs on it.
+Three migrations: `20261225000000_phase2g_statuses` (new status values),
+`20261225000100_phase2g_appointments` and `20261225000200_phase2g_decisions` (cancel reason and
+take-over note). Applied to the local database. A hosted database needs
+`npm run db:migrate` before this version runs on it, then the role sync (`npm run db:bootstrap`)
+so that the `queue` permission exists.
 
 - New tables: `doctor_schedule`, `doctor_leave`, `queue_setting`, `appointment_event`,
   `encounter_event` (the last two append-only)

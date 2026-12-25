@@ -84,8 +84,8 @@ const booking = (patientId: string, over: Partial<appointments.Booking> = {}): a
 });
 
 /** An appointment for right now, which the booking screen would no longer offer. */
-async function arrivingNow(patientId: string, departmentId = mine.gen) {
-  const start = new Date();
+async function arrivingNow(patientId: string, departmentId = mine.gen, minutesLater = 0) {
+  const start = new Date(Date.now() + minutesLater * 60_000);
   return (await db().appointment.create({ data: {
     number: `T-${randomUUID()}`, patientId, branchId: mine.branchId, departmentId,
     scheduledStart: start, scheduledEnd: new Date(start.getTime() + 60_000),
@@ -174,9 +174,9 @@ describe("appointments", () => {
     await expect(queue.checkIn(theirs.desk, appointmentId)).rejects.toThrow(Invalid);
     await expect(walkIn(id, mine.gen, theirs.desk)).rejects.toThrow(AccessDenied);
     await expect(appointments.listAppointments(root)).rejects.toThrow(AccessDenied);
-    // Another department's clinician does not see it; the department's sees it without the name.
+    // Another department does not see it; the department does, without the name unless booked with them (G5).
     expect(await appointments.getAppointment(mine.cardiologist, appointmentId)).toBeNull();
-    expect((await appointments.getAppointment(mine.doctor, appointmentId))!.patient).toBeNull();
+    expect((await appointments.getAppointment(mine.nurse, appointmentId))!.patient).toBeNull();
   });
 });
 
@@ -196,6 +196,25 @@ describe("check-in and tokens", () => {
     // The planned encounter is what lets the department's clinicians open the patient.
     expect(await patients.getPatient(mine.nurse, id)).not.toBeNull();
     expect(await patients.getPatient(mine.cardiologist, id)).toBeNull();
+  });
+
+  it("gives a second booking the same day its own token, after the first is finished", async () => {
+    const id = await patient();
+    const [morning, afternoon] = [await arrivingNow(id), await arrivingNow(id, mine.gen, 2)];
+    const first = await queue.checkIn(mine.desk, morning);
+    const statusOf = async (appointmentId: string) => (await db().appointment.findUniqueOrThrow({ where: { id: appointmentId } })).status;
+
+    // While the first place is open, the second booking must not borrow it.
+    await expect(queue.checkIn(mine.desk, afternoon)).rejects.toThrow(`token ${first.token}`);
+    expect(await statusOf(afternoon)).toBe("BOOKED");
+
+    const { encounterId } = await entry(first.entryId);
+    await queue.startConsultation(mine.doctor, encounterId!);
+    await queue.completeConsultation(mine.doctor, encounterId!, false);
+    const second = await queue.checkIn(mine.desk, afternoon);
+    expect(second).toMatchObject({ already: false, visitNumber: first.visitNumber });
+    expect(second.token).not.toBe(first.token);
+    expect([await statusOf(morning), await statusOf(afternoon)]).toEqual(["COMPLETED", "CHECKED_IN"]);
   });
 
   it("refuses to check in on another day", async () => {
@@ -227,7 +246,7 @@ describe("check-in and tokens", () => {
 describe("queue", () => {
   it("is moved by clinical staff, urgent patients first", async () => {
     const [first, second] = [await walkIn(await patient()), await walkIn(await patient())];
-    await expect(queue.queueAction(mine.desk, first.entryId, "call", 1)).rejects.toThrow(AccessDenied);
+    await expect(queue.queueAction(theirs.desk, first.entryId, "call", 1)).rejects.toThrow(Invalid);
     await expect(queue.setPriority(mine.desk, second.entryId, "EMERGENCY", 1)).rejects.toThrow(AccessDenied);
     await expect(queue.queueAction(mine.cardiologist, first.entryId, "call", 1)).rejects.toThrow(Invalid);
     await expect(queue.queueAction(theirs.nurse, first.entryId, "call", 1)).rejects.toThrow(Invalid);
@@ -249,11 +268,74 @@ describe("queue", () => {
     const id = await patient();
     const appointmentId = await arrivingNow(id);
     const ticket = await queue.checkIn(mine.desk, appointmentId);
-    await queue.queueAction(mine.nurse, ticket.entryId, "cancel", 1);
+    await queue.queueAction(mine.nurse, ticket.entryId, "cancel", 1, "Left before being seen");
     expect((await entry(ticket.entryId)).status).toBe("CANCELLED");
     expect(await db().encounter.findFirstOrThrow({ where: { patientId: id } })).toMatchObject({ status: "CANCELLED" });
     expect(await db().visit.findFirstOrThrow({ where: { patientId: id } })).toMatchObject({ status: "CANCELLED" });
     expect((await db().appointment.findUniqueOrThrow({ where: { id: appointmentId } })).status).toBe("CANCELLED");
+  });
+});
+
+describe("approved decisions", () => {
+  it("G2: reception moves and cancels a waiting place, with a reason, and nothing clinical", async () => {
+    const id = await patient();
+    const appointmentId = await arrivingNow(id);
+    const { entryId } = await queue.checkIn(mine.desk, appointmentId);
+    const step = async (action: string, reason = "") => queue.queueAction(mine.desk, entryId, action, (await entry(entryId)).version, reason);
+    const { encounterId } = await entry(entryId);
+    for (const action of ["call", "recall", "hold", "resume"]) await step(action);
+
+    await expect(queue.setPriority(mine.desk, entryId, "URGENT", (await entry(entryId)).version)).rejects.toThrow(AccessDenied);
+    await expect(queue.startConsultation(mine.desk, encounterId!)).rejects.toThrow(AccessDenied);
+    await expect(step("cancel")).rejects.toThrow(/Reason/);
+    await step("cancel", "Wrong department");
+
+    expect(await entry(entryId)).toMatchObject({ status: "CANCELLED", cancelReason: "Wrong department" });
+    expect((await db().encounter.findUniqueOrThrow({ where: { id: encounterId! } })).status).toBe("CANCELLED");
+    expect((await db().appointment.findUniqueOrThrow({ where: { id: appointmentId } })).cancelReason).toBe("Wrong department");
+    // Cancelling takes back the access that arrival gave.
+    expect(await patients.getPatient(mine.nurse, id)).toBeNull();
+  });
+
+  it("G5: the booked doctor sees who is coming, and the record stays closed", async () => {
+    const id = await patient();
+    const { id: appointmentId } = await appointments.bookAppointment(mine.desk, booking(id, { date: later, time: "10:00" }));
+    const colleague = await actor("DOCTOR", { branchId: mine.branchId, departmentId: mine.gen });
+    const seenBy = async (who: Actor) => (await appointments.getAppointment(who, appointmentId))!;
+
+    expect(await seenBy(mine.doctor)).toMatchObject({ patient: { id }, recordClosed: true });
+    expect((await seenBy(colleague)).patient).toBeNull();
+    expect((await seenBy(mine.nurse)).patient).toBeNull();
+    expect(await patients.getPatient(mine.doctor, id)).toBeNull();
+    expect(await seenBy(mine.desk)).toMatchObject({ recordClosed: false });
+
+    await appointments.cancelAppointment(mine.desk, appointmentId, "Test");
+    expect((await seenBy(mine.doctor)).patient).toBeNull();
+  });
+
+  it("G6: a colleague takes an encounter over, with a reason, before running it", async () => {
+    const colleague = await actor("DOCTOR", { branchId: mine.branchId, departmentId: mine.gen });
+    const id = await patient();
+    const ticket = await queue.walkIn(mine.desk, { patientId: id, departmentId: mine.gen, providerId: mine.doctor.userId, type: "OUTPATIENT" });
+    const { encounterId } = await entry(ticket.entryId);
+
+    await expect(queue.startConsultation(colleague, encounterId!)).rejects.toThrow(/Take it over/);
+    await expect(queue.takeOverEncounter(mine.nurse, encounterId!, "Cover")).rejects.toThrow(AccessDenied);
+    await expect(queue.takeOverEncounter(mine.cardiologist, encounterId!, "Cover")).rejects.toThrow(Invalid);
+    await expect(queue.takeOverEncounter(colleague, encounterId!, " ")).rejects.toThrow(/Reason/);
+    await queue.startConsultation(mine.doctor, encounterId!);
+    await expect(queue.completeConsultation(colleague, encounterId!, true)).rejects.toThrow(/Take it over/);
+
+    await queue.takeOverEncounter(colleague, encounterId!, "Called to theatre");
+    expect((await entry(ticket.entryId)).providerId).toBe(colleague.userId);
+    await expect(queue.completeConsultation(mine.doctor, encounterId!, true)).rejects.toThrow(/Take it over/);
+    await queue.completeConsultation(colleague, encounterId!, true);
+
+    const seen = (await care.getEncounter(colleague, encounterId!))!;
+    expect(seen.providerId).toBe(colleague.userId);
+    expect(seen.events.find((e) => e.note)?.note).toMatch(/^Taken over from .+: Called to theatre$/);
+    await expect(queue.takeOverEncounter(mine.doctor, encounterId!, "Back")).rejects.toThrow();
+    expect(await db().auditLog.count({ where: { action: "encounter.taken_over", entityId: encounterId! } })).toBe(1);
   });
 });
 
@@ -280,7 +362,7 @@ describe("encounters", () => {
     // The added encounter is still waiting, so the visit stays open.
     expect((await care.getVisit(mine.doctor, visitId))!).toMatchObject({ status: "OPEN", endedAt: null });
     await expect(care.completeVisit(mine.doctor, visitId)).rejects.toThrow(/still waiting/);
-    await queue.cancelEncounter(mine.doctor, added.id);
+    await queue.cancelEncounter(mine.doctor, added.id, "Not needed");
     expect((await care.getVisit(mine.doctor, visitId))!.status).toBe("CLOSED");
 
     await expect(queue.completeConsultation(mine.doctor, encounterId!, false)).rejects.toThrow(/closed/);

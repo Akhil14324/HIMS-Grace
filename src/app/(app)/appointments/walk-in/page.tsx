@@ -41,7 +41,7 @@ export default async function WalkInPage({ searchParams }: PageProps<"/appointme
           {!patient || !choices ? (
             <>
               <PatientPicker path="/appointments/walk-in" action="Walk-in for" />
-              <p>Not registered yet? <Link className="underline" href="/patients/register">Register the patient</Link> first.</p>
+              <p>Not registered yet? <Link className="underline" href="/patients/new">Register the patient</Link> first.</p>
             </>
           ) : (
             <>

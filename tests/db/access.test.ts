@@ -78,7 +78,7 @@ function documentedMatrix() {
     "Users and roles": "user", "Organisation and departments": "organisation", "Modules, services, routing": "catalogue",
     "Patient demographics": "patient", "Patient merge": "patient-merge", "Audit log": "audit-log",
     "Allergies and history": "clinical-history", "Insurance details": "coverage", "Emergency access": "emergency-access",
-    Appointments: "appointment", Visits: "visit", "Encounters and notes": "encounter", Orders: "order",
+    Appointments: "appointment", Visits: "visit", Queue: "queue", "Encounters and notes": "encounter", Orders: "order",
     "Results and reports": "result", Dispensing: "dispensing", Billing: "billing", Insurance: "insurance", "Work items": "work-item",
   };
   const names: Record<string, string> = { "Lab Technician": "LAB_TECHNICIAN" };

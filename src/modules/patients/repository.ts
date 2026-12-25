@@ -76,6 +76,12 @@ export const labelsScoped = (access: Access, ids: string[]) => getDb().patient.f
   select: { id: true, uhid: true, givenName: true, familyName: true },
 });
 
+/** Name and Patient ID only, of patients this doctor has an appointment still to come with. */
+export const labelsBookedWith = (userId: string, branchIds: string[], ids: string[]) => getDb().patient.findMany({
+  where: { id: { in: ids }, appointments: { some: { providerId: userId, branchId: { in: branchIds }, status: { in: ["BOOKED", "CONFIRMED"] } } } },
+  select: { id: true, uhid: true, givenName: true, familyName: true },
+});
+
 /** The record and everything merged into it. */
 export async function groupIds(id: string): Promise<string[]> {
   const rows = await getDb().patient.findMany({ where: { mergedIntoId: id }, select: { id: true } });

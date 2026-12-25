@@ -30,7 +30,7 @@ export async function walkIn(_: ActionState, form: FormData) {
 }
 
 export async function queueStep(_: ActionState, form: FormData) {
-  return change(form, async (actor, f) => void (await queue.queueAction(actor, f("id"), f("step"), Number(f("version")))));
+  return change(form, async (actor, f) => void (await queue.queueAction(actor, f("id"), f("step"), Number(f("version")), f("reason"))));
 }
 
 export async function callNext(_: ActionState, form: FormData) {
@@ -49,8 +49,12 @@ export async function completeConsultation(_: ActionState, form: FormData) {
   return change(form, async (actor, f) => void (await queue.completeConsultation(actor, f("id"), f("finishVisit") === "on")));
 }
 
+export async function takeOver(_: ActionState, form: FormData) {
+  return change(form, async (actor, f) => void (await queue.takeOverEncounter(actor, f("id"), f("reason"))));
+}
+
 export async function cancelEncounter(_: ActionState, form: FormData) {
-  return change(form, async (actor, f) => void (await queue.cancelEncounter(actor, f("id"))));
+  return change(form, async (actor, f) => void (await queue.cancelEncounter(actor, f("id"), f("reason"))));
 }
 
 export async function newEncounter(_: ActionState, form: FormData) {
