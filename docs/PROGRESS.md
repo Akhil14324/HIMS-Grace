@@ -141,3 +141,13 @@ PHASE_2G_VERIFICATION.md.
   move by the whole period (table view: 31 days). Covered by the browser journey test
 - Fixed after verification: second same-day check-in, the registration link, queue buttons off screen.
   Still open: nothing closes earlier days' unfinished places, visits and appointments
+
+## Hosted setup (2026-12-25, in progress)
+
+- Supabase PostgreSQL 17.12: nine migrations applied from the owner's computer; 51 tables owned by
+  `hims_migrator`, no rights for the Supabase API roles (checked by the owner in the SQL editor)
+- Production bootstrap run by the owner: roles, permissions, modules and the first Super Admin
+- Fixed: the role synchronisation timed out against a distant database (one statement per row); it
+  now writes in batches in one transaction. 128 database tests
+- Added Supabase's public root certificate in `certs/`; settings in BACKEND_SETUP.md
+- Not done: Railway variables and region, redeploy, sign-in and MFA test on the hosted site

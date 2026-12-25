@@ -1,8 +1,8 @@
 # Backend setup and deployment
 
 For the team hosting the database and application. **HIMS is not ready for real use**: use fictional
-data only. Nothing has been deployed, and no Railway configuration is in this repository. The
-Railway section is what the code requires, not a tested recipe.
+data only. The hosted database (Supabase) has been migrated and bootstrapped; the application on
+Railway has not yet been confirmed working against it. No Railway configuration is in this repository.
 
 ## Read this first
 
@@ -170,27 +170,39 @@ The build needs no database. `npm start` runs `next start`, which listens on the
 
 ## Railway
 
-To be configured by the team. What the code needs:
+Settings for the application with a Supabase database:
 
 | Setting | Value |
 | --- | --- |
 | Install | `npm ci` (runs `prisma generate`). Development dependencies are needed: `prisma`, TypeScript and Tailwind are among them |
 | Build | `npm run build` |
-| Pre-deploy | `npm run db:migrate`, with `MIGRATION_DATABASE_URL` available |
+| Pre-deploy | None. Run migrations from a trusted computer, so Railway never holds the owner password |
 | Start | `npm start` |
 | Node version | As above |
 | First setup | `npm run db:bootstrap`, by a person, in a terminal. Never as a deploy step |
-| Database | PostgreSQL 18, with the two logins above created first. A managed database's default login is usually a superuser: do not give it to the application |
+| Database | PostgreSQL 17.12 or 18, with the two logins above created first. A managed database's default login is usually a superuser: do not give it to the application |
+| Region | The same as, or close to, the database. Some actions make many database calls inside one transaction |
+| `DATABASE_URL` | The `hims_app` login through the Supabase **session pooler** (port 5432), ending `?sslmode=verify-full&sslrootcert=certs/supabase-prod-ca-2021.crt` |
+| `BETTER_AUTH_SECRET` | New random value of at least 32 characters, not the local one |
+| `BETTER_AUTH_URL` | The public address, exactly |
 
 Points to check on the first deployment:
 
-- Development dependencies must still be present when the pre-deploy step runs.
 - `BETTER_AUTH_URL` must match the public address exactly.
 - There is no health-check endpoint; `/sign-in` can be used.
 - Failed sign-ins are limited per employee ID, not per network address. Consider rate limiting at
   the edge.
-- Set `MIGRATION_DATABASE_URL` for the pre-deploy step only if the platform allows it, so the
-  running application does not hold the owner password.
+- Do not set `MIGRATION_DATABASE_URL` on Railway.
+
+### Supabase
+
+- Turn the **Data API off**. HIMS does not use it, and its tables have no row level security.
+- The optional `ensure_rls` event trigger (automatic row level security) makes migrations fail
+  with `must be owner of table _prisma_migrations`. It is disabled on the hosted project.
+- `certs/supabase-prod-ca-2021.crt` is Supabase's public root certificate, not a secret. It
+  expires on 2031-04-26.
+- For the Prisma command line use `?sslmode=require&sslaccept=strict&sslcert=<full path>`; the
+  application and scripts use the `verify-full` form above.
 
 ## Before any real patient data
 
