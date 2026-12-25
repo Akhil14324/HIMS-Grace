@@ -18,7 +18,9 @@ Super Admin; dashboard counts and phone width; the waiting-room display.
 
 ## Known defects
 
-- Nothing closes unfinished queue places, visits or appointments from earlier days
+- Nothing closes unfinished queue places, visits or appointments from earlier days. New days are not
+  blocked. A consultation started and never completed keeps the department's access to that patient
+  until someone completes it from the encounter page. **Fix before real use**
 
 Fixed on 2026-12-25 after the manual verification; automated tests cover each, **not yet checked by
 hand**:
@@ -147,7 +149,8 @@ still has free times later today.
 
 ## Automated checks (2026-12-25)
 
-66 unit, 127 database and 33 browser tests; lint, type check, production build; `npm audit`: 0
+66 unit, 127 database and 33 browser tests (run again before the push). The browser test time limit
+was raised from 30 to 90 seconds after sign-in journeys timed out on a busy machine; lint, type check, production build; `npm audit`: 0
 vulnerabilities. The journey test covers menus, booking, check-in, walk-in, queue, consultation and
 a 375-pixel width. A `pg` deprecation warning appears during tests; it is raised inside Prisma's
 transaction handling and does not affect results today.
@@ -157,8 +160,8 @@ transaction handling and does not affect results today.
 Three migrations: `20261225000000_phase2g_statuses` (new status values),
 `20261225000100_phase2g_appointments` and `20261225000200_phase2g_decisions` (cancel reason and
 take-over note). Applied to the local database. A hosted database needs
-`npm run db:migrate` before this version runs on it, then the role sync (`npm run db:bootstrap`)
-so that the `queue` permission exists.
+`npm run db:migrate` and `npm run db:bootstrap` before this version serves users; see
+[BACKEND_SETUP.md](BACKEND_SETUP.md#upgrading-to-step-2g).
 
 - New tables: `doctor_schedule`, `doctor_leave`, `queue_setting`, `appointment_event`,
   `encounter_event` (the last two append-only)

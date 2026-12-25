@@ -129,6 +129,28 @@ hospitals, branches, departments, services, accounts and draft consent wording i
 The header's branch selector lists the signed-in user's branches from the database. Dashboard
 figures are not built and show as not available, and the notifications menu still shows demo items.
 
+## Upgrading to step 2g
+
+For a database already prepared with an earlier version. Take a backup first, then, **before the new
+version serves users**:
+
+1. Apply the three step 2g migrations (`20261225000000_phase2g_statuses`,
+   `20261225000100_phase2g_appointments`, `20261225000200_phase2g_decisions`):
+
+```powershell
+npm run db:migrate
+```
+
+2. Load the new `queue` permission, with the owner login set as described under
+   [Production bootstrap](#production-bootstrap):
+
+```powershell
+npm run db:bootstrap
+```
+
+A pre-deploy step runs only the first command. Until the second has been run, nobody can call, hold
+or cancel a queue place. This upgrade has been tested on local databases only.
+
 ## Build and start
 
 ```powershell

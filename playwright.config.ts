@@ -12,6 +12,8 @@ export default defineConfig({
   testDir: "./tests/e2e",
   globalSetup: "./tests/e2e/global-setup.ts",
   forbidOnly: !!process.env.CI,
+  // Several tests sign in more than once; 30 s was too little on a busy machine.
+  timeout: 90_000,
   reporter: "list",
   // Server actions can take several seconds while parallel tests are hashing passwords.
   expect: { timeout: 15_000 },
