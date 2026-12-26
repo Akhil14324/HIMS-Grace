@@ -11,7 +11,7 @@ const place = { select: { name: true, branch: { select: { name: true, timezone: 
 
 export const visitDetail = {
   id: true, visitNumber: true, patientId: true, branchId: true, type: true, status: true, walkIn: true,
-  startedAt: true, endedAt: true,
+  startedAt: true, endedAt: true, closeReason: true,
   branch: { select: { name: true, timezone: true } },
   department: { select: { name: true } },
   provider: { select: { name: true } },

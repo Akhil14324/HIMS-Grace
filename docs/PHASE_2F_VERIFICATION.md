@@ -1,7 +1,29 @@
 # Step 2f: patient registration
 
-**Status: implemented; automated checks passed. Full manual verification is pending.** Fictional data
-only.
+**Status: implemented; automated checks passed; checked by hand on 2026-12-26; the printed
+acknowledgement was checked by browser test, not by hand.** Fictional data only.
+
+## Manual verification record (2026-12-26, local database)
+
+Confirmed by database records: the four wordings approved (1); registration of the child with guardian
+and each consent answer including withdrawal (2, 4-7); ID card printed (8); insurance, identifier and
+mobile correction (9, 10); the second adult record (11); merge request, approval and reversal (12, 13);
+the temporary record with Treatment recorded as Unavailable (14); a search (15).
+
+On the owner's report only, because no record shows it: the refusal without a guardian (3); what the
+ID card shows (8); the change history and duplicate warning (10, 11); the Super Admin refusals (17).
+
+**Printed acknowledgement (8):** not opened by hand. A browser test with test-database data shows it
+carries only hospital, Patient ID, name, branch and date: no mobile, guardian, allergy or consent. The
+rendered page was also looked at.
+
+**Not confirmed one by one:** the list filters and Next/Previous (16) were browsed
+with no problem reported, but were not confirmed one by one. Steps 15 and 16 were done as the
+Hospital Admin, not as reception.
+
+Found during the check:
+
+- The same allergy can be recorded twice for one patient; nothing prevents a duplicate
 
 Decisions applied: **D7 B** and **D11 B** (PHASE_2F_DECISIONS.md), approved by the project owner.
 

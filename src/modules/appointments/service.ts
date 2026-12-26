@@ -269,12 +269,12 @@ export async function cancelAppointment(actor: Actor, id: string, reason: string
   });
 }
 
-export async function markNoShow(actor: Actor, id: string) {
+export async function markNoShow(actor: Actor, id: string, note?: string) {
   const current = await writableAppointment(actor, id);
   stillUpcoming(current);
   if (current.scheduledStart > new Date()) throw new Invalid("The appointment time has not passed yet.");
   await getDb().$transaction(async (tx) => {
-    await moveAppointment(tx, actor.userId, current, { status: "NO_SHOW" });
+    await moveAppointment(tx, actor.userId, current, { status: "NO_SHOW", note });
     await audit(actor, "appointment.no_show", current, tx);
   });
 }

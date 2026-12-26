@@ -365,12 +365,12 @@ export async function startConsultation(actor: Actor, encounterId: string) {
   });
 }
 
-export async function completeConsultation(actor: Actor, encounterId: string, finishVisit: boolean) {
+export async function completeConsultation(actor: Actor, encounterId: string, finishVisit: boolean, note?: string) {
   const encounter = await writableEncounter(actor, encounterId, "approve");
   mustBeMine(actor, encounter);
   await getDb().$transaction(async (tx) => {
     await lock(tx, "attend:" + encounter.patientId);
-    await changeEncounter(tx, actor, encounter, "COMPLETED");
+    await changeEncounter(tx, actor, encounter, "COMPLETED", note);
     const { entry, appointment } = await consultationParts(tx, encounter.id);
     if (entry) await updateEntry(tx, actor, entry, { status: "DONE", completedAt: new Date() }, "queue.completed");
     if (appointment?.status === "IN_PROGRESS") await moveAppointment(tx, actor.userId, appointment, { status: "COMPLETED" });

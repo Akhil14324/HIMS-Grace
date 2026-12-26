@@ -70,7 +70,13 @@ test("reception registers, is warned of duplicates, and asks for a merge an admi
   await expect(card).not.toContainText(mobile);
   await expect(page.getByRole("navigation")).toHaveCount(0);
   await page.goto(profile.replace("/patients/", "/print/patients/") + "/acknowledgement");
-  await expect(page.getByRole("region", { name: "Registration acknowledgement" })).not.toContainText("Fictionomycin");
+  const slip = page.getByRole("region", { name: "Registration acknowledgement" });
+  await expect(slip).toContainText(given);
+  await expect(slip).toContainText("HSP-");
+  await expect(slip).toContainText("it is not a consent, a bill or a medical record");
+  for (const private_ of ["Fictionomycin", mobile, "Meena", "Received", "Privacy notice"]) {
+    await expect(slip).not.toContainText(private_);
+  }
   await page.goto(profile);
 
   await page.getByRole("button", { name: "Search patients" }).click();

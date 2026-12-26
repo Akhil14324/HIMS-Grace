@@ -9,6 +9,8 @@ export function AppointmentsNav({ actor }: { actor: Actor }) {
     permits(actor, "appointment", "create") && ["/appointments/new", "Book appointment"],
     permits(actor, "visit", "create") && ["/appointments/walk-in", "Walk-in"],
     permits(actor, "visit", "read") && ["/appointments/queue", "Queue"],
+    (permits(actor, "appointment", "update") || permits(actor, "queue", "update") || permits(actor, "encounter", "update"))
+      && ["/appointments/earlier", "Earlier days"],
     permits(actor, "organisation", "update") && ["/appointments/availability", "Doctor availability"],
   ].filter((l): l is string[] => !!l);
   return (

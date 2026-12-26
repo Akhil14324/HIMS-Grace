@@ -281,7 +281,7 @@ export async function endVisit(tx: Prisma.TransactionClient, actor: Actor, visit
   return true;
 }
 
-export async function completeVisit(actor: Actor, id: string) {
+export async function completeVisit(actor: Actor, id: string, reason?: string) {
   const access = await authorize(actor, "visit", "update");
   const visit = uuid(id)
     ? await getDb().visit.findFirst({ where: { AND: [{ id }, visitWhere(access)] }, select: { id: true, patientId: true, branchId: true, status: true } })
@@ -292,5 +292,6 @@ export async function completeVisit(actor: Actor, id: string) {
   await getDb().$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"attend:" + visit.patientId}))`;
     if (!(await endVisit(tx, actor, visit.id))) throw new Invalid("An encounter in this visit is still waiting or under way.");
+    if (reason) await tx.visit.update({ where: { id: visit.id }, data: { closeReason: reason } });
   });
 }

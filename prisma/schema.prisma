@@ -1011,6 +1011,8 @@ model Visit {
   walkIn        Boolean      @default(false)
   startedAt     DateTime     @default(now()) @db.Timestamptz(3)
   endedAt       DateTime?    @db.Timestamptz(3)
+  /// Why staff ended a visit left open from an earlier day.
+  closeReason   String?
   version       Int          @default(1)
   createdAt     DateTime     @default(now()) @db.Timestamptz(3)
   updatedAt     DateTime     @updatedAt @db.Timestamptz(3)

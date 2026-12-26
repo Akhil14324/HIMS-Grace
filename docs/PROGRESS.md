@@ -79,7 +79,7 @@ access, allergies and insurance, ID format and appointment screens. Plan approve
 - The Clinical Reviewer role was added after the matrix approval and needs the owner's confirmation
 - Not checked by hand with a real account
 
-## Phase 2, step 2f — Patient registration (implemented 2026-12-24, full manual verification pending)
+## Phase 2, step 2f — Patient registration (implemented 2026-12-24, checked by hand 2026-12-26)
 
 - D7 option B and D11 option B approved by the project owner
 - Working: search, registration with duplicate warnings, temporary records, corrections with
@@ -95,7 +95,7 @@ access, allergies and insurance, ID format and appointment screens. Plan approve
 - Checked on the dev server by role with two temporary accounts, since deactivated; this left two
   fictional "Verify" patients in the development database
 - Placeholders: consent wording and hospital logos
-- Manual verification pending (PHASE_2F_VERIFICATION.md)
+- Checked by hand on 2026-12-26; printed acknowledgement by browser test (PHASE_2F_VERIFICATION.md)
 
 ## Pushed to GitHub (2026-12-24)
 
@@ -169,3 +169,15 @@ PHASE_2G_VERIFICATION.md.
 - Added `npm run db:demo` (BACKEND_SETUP.md, "Demo data"), at the owner's request. The local-only seed keeps its check
 - Tried locally: about 200 patients, 2,400 appointments, 1,570 visits; repeated safely; refuses other hospitals.
   Reception, doctor, administrator and reviewer screens opened with data. Not yet run on the hosted database
+
+## Earlier days (2026-12-26, local; checked by hand the same day)
+
+- Hosted deployment is on hold at the owner's request
+- Added a screen where staff close earlier days' unfinished appointments, queue places, encounters
+  and visits with a reason (owner's decision). No new permissions; details in PHASE_2G_VERIFICATION.md
+- One migration, `20261226000000_visit_close_reason`; the hosted database does not have it, and needs
+  `npm run db:migrate` before this version is deployed
+- Checks: 67 unit, 132 database, 33 browser tests; lint, type check and build pass
+- Checked by hand: Earlier days (no-show of an old appointment), the three 2g fixes, and Phase 2f.
+  The printed acknowledgement was checked by browser test only; the list filters were not confirmed one by one
+- Open finding: the same allergy can be recorded twice for a patient

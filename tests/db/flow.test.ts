@@ -12,6 +12,7 @@ import * as appointments from "@/modules/appointments/service";
 import * as care from "@/modules/care/service";
 import * as org from "@/modules/organization/service";
 import * as patients from "@/modules/patients/service";
+import { closeEarlier, listEarlier } from "@/modules/queue/earlier";
 import * as queue from "@/modules/queue/service";
 import { getDb } from "@/server/db/client";
 
@@ -375,5 +376,88 @@ describe("encounters", () => {
     for (const action of ["encounter.in_progress", "encounter.completed"]) {
       expect(await db().auditLog.count({ where: { action, entityId: encounterId! } })).toBe(1);
     }
+  });
+});
+
+describe("work left from an earlier day", () => {
+  const dayBefore = new Date(Date.now() - 2 * 86_400_000);
+  const branch = () => ({ id: mine.branchId, timezone: ZONE });
+
+  // Tokens are numbered per day, so each moved place needs a number of its own.
+  let number = 900;
+  /** A walk-in moved back two days, as if nobody had dealt with it. */
+  async function leftBehind() {
+    const patientId = await patient();
+    const t = await queue.walkIn(mine.desk, { patientId, departmentId: mine.gen, providerId: mine.doctor.userId, type: "OUTPATIENT" });
+    const entry = await db().queueEntry.update({
+      where: { id: t.entryId }, data: { queueDate: new Date(`${addDays(today, -2)}T00:00:00Z`), createdAt: dayBefore, tokenNumber: ++number },
+    });
+    await db().encounter.update({ where: { id: entry.encounterId! }, data: { createdAt: dayBefore } });
+    await db().visit.update({ where: { id: entry.visitId }, data: { startedAt: dayBefore } });
+    return { patientId, entryId: entry.id, encounterId: entry.encounterId!, visitId: entry.visitId };
+  }
+  const ids = (rows: { id: string }[]) => rows.map((r) => r.id);
+
+  it("lists a waiting place to reception and closes it only with a reason", async () => {
+    const left = await leftBehind();
+    const seen = await listEarlier(mine.desk, branch());
+    expect(ids(seen.places)).toContain(left.entryId);
+    expect(seen.encounters).toEqual([]);
+    expect(seen.visits).toEqual([]);
+    expect(ids((await listEarlier(theirs.desk, branch())).places)).toEqual([]);
+
+    await expect(closeEarlier(mine.desk, "place", left.entryId, "cancel", " ")).rejects.toThrow(Invalid);
+    await expect(closeEarlier(theirs.desk, "place", left.entryId, "cancel", "Not theirs")).rejects.toThrow();
+    await expect(closeEarlier(mine.desk, "encounter", left.encounterId, "cancel", "Not reception")).rejects.toThrow();
+    await closeEarlier(mine.desk, "place", left.entryId, "cancel", "Left without being seen");
+
+    expect((await db().queueEntry.findUniqueOrThrow({ where: { id: left.entryId } })).cancelReason).toBe("Left without being seen");
+    expect((await db().encounter.findUniqueOrThrow({ where: { id: left.encounterId } })).status).toBe("CANCELLED");
+    expect((await db().visit.findUniqueOrThrow({ where: { id: left.visitId } })).status).toBe("CANCELLED");
+  });
+
+  it("leaves a consultation to its doctor, who completes it with a reason", async () => {
+    const left = await leftBehind();
+    await queue.startConsultation(mine.doctor, left.encounterId);
+
+    const nurse = await listEarlier(mine.nurse, branch());
+    expect(ids(nurse.encounters)).toContain(left.encounterId);
+    expect(ids(nurse.places)).not.toContain(left.entryId);
+    await expect(closeEarlier(mine.nurse, "encounter", left.encounterId, "complete", "Not a doctor")).rejects.toThrow();
+    await expect(closeEarlier(mine.desk, "place", left.entryId, "cancel", "Already started")).rejects.toThrow(Invalid);
+
+    await closeEarlier(mine.doctor, "encounter", left.encounterId, "complete", "Seen, not closed at the time");
+    const history = (await care.getEncounter(mine.doctor, left.encounterId))!.events;
+    expect(history.at(-1)).toMatchObject({ toStatus: "COMPLETED", note: "Seen, not closed at the time" });
+    expect((await db().queueEntry.findUniqueOrThrow({ where: { id: left.entryId } })).status).toBe("DONE");
+    expect((await db().visit.findUniqueOrThrow({ where: { id: left.visitId } })).status).toBe("CLOSED");
+  });
+
+  it("ends a visit left open after its consultation, keeping the reason", async () => {
+    const left = await leftBehind();
+    await queue.startConsultation(mine.doctor, left.encounterId);
+    await queue.completeConsultation(mine.doctor, left.encounterId, false);
+
+    expect(ids((await listEarlier(mine.doctor, branch())).visits)).toContain(left.visitId);
+    await expect(closeEarlier(mine.desk, "visit", left.visitId, "end", "Reception cannot")).rejects.toThrow();
+    await closeEarlier(mine.doctor, "visit", left.visitId, "end", "Patient went home");
+    expect((await care.getVisit(mine.doctor, left.visitId))!).toMatchObject({ status: "CLOSED", closeReason: "Patient went home" });
+  });
+
+  it("marks a missed booking, and refuses anything from today", async () => {
+    const patientId = await patient();
+    const { id } = await appointments.bookAppointment(mine.desk, {
+      patientId, departmentId: mine.gen, providerId: mine.doctor.userId, date: later, time: "12:30",
+      reason: "Fictional review", followUpOfId: "", requestKey: randomUUID(),
+    });
+    await expect(closeEarlier(mine.desk, "appointment", id, "no-show", "Too early")).rejects.toThrow(/earlier day/);
+    await db().appointment.update({
+      where: { id }, data: { scheduledStart: dayBefore, scheduledEnd: new Date(dayBefore.getTime() + 30 * 60_000) },
+    });
+    expect(ids((await listEarlier(mine.desk, branch())).appointments)).toContain(id);
+    await closeEarlier(mine.desk, "appointment", id, "no-show", "Did not come");
+    const closed = (await appointments.getAppointment(mine.desk, id))!;
+    expect(closed.status).toBe("NO_SHOW");
+    expect(closed.events.at(-1)!.note).toBe("Did not come");
   });
 });
