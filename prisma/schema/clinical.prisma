@@ -1,0 +1,324 @@
+// Notes, vitals, diagnoses, prescriptions and referrals.
+
+enum RecordType {
+  OP_NOTE
+  MEDICAL_ASSESSMENT
+  NURSING_ASSESSMENT
+  CARE_PLAN
+  PROGRESS_NOTE
+  NURSING_NOTE
+  PRE_ANAESTHESIA
+  THEATRE_NOTE
+  DISCHARGE_SUMMARY
+  LAB_REPORT
+  RADIOLOGY_REPORT
+}
+
+enum VersionStatus {
+  DRAFT
+  SIGNED
+}
+
+enum DiagnosisKind {
+  PROVISIONAL
+  FINAL
+}
+
+enum PrescriptionStatus {
+  DRAFT
+  ISSUED
+  REPLACED
+  CANCELLED
+}
+
+enum FoodTiming {
+  BEFORE
+  AFTER
+  WITH
+  ANY
+}
+
+enum DoseStatus {
+  GIVEN
+  HELD
+  REFUSED
+}
+
+enum ReferralStatus {
+  SENT
+  ACCEPTED
+  DECLINED
+}
+
+enum ConditionKind {
+  PAST
+  SURGICAL
+  FAMILY
+  SOCIAL
+  MEDICINE
+}
+
+/// One clinical document. Its text is in numbered versions.
+model ClinicalRecord {
+  id               String          @id @default(uuid(7)) @db.Uuid
+  patientId        String          @db.Uuid
+  visitId          String          @db.Uuid
+  encounterId      String?         @db.Uuid
+  admissionId      String?         @db.Uuid
+  serviceRequestId String?         @db.Uuid
+  surgeryBookingId String?         @db.Uuid
+  departmentId     String?         @db.Uuid
+  branchId         String          @db.Uuid
+  type             RecordType
+  createdAt        DateTime        @default(now()) @db.Timestamptz(3)
+  createdById      String?         @db.Uuid
+  patient          Patient         @relation("ClinicalRecordPatient", fields: [patientId], references: [id], onDelete: Restrict)
+  visit            Visit           @relation("ClinicalRecordVisit", fields: [visitId], references: [id], onDelete: Restrict)
+  encounter        Encounter?      @relation("ClinicalRecordEncounter", fields: [encounterId], references: [id], onDelete: Restrict)
+  admission        Admission?      @relation("ClinicalRecordAdmission", fields: [admissionId], references: [id], onDelete: Restrict)
+  serviceRequest   ServiceRequest? @relation("ClinicalRecordServiceRequest", fields: [serviceRequestId], references: [id], onDelete: Restrict)
+  surgeryBooking   SurgeryBooking? @relation("ClinicalRecordSurgeryBooking", fields: [surgeryBookingId], references: [id], onDelete: Restrict)
+  department       Department?     @relation("ClinicalRecordDepartment", fields: [departmentId], references: [id], onDelete: Restrict)
+  branch           Branch          @relation("ClinicalRecordBranch", fields: [branchId], references: [id], onDelete: Restrict)
+
+  clinicalRecordVersionRecords ClinicalRecordVersion[] @relation("ClinicalRecordVersionRecord")
+
+  @@index([patientId, type, createdAt])
+  @@index([encounterId])
+  @@index([admissionId, type])
+  @@index([serviceRequestId])
+  @@map("clinical_record")
+}
+
+/// A signed version cannot be changed or removed by any login. A correction is the next number, with a reason.
+model ClinicalRecordVersion {
+  id          String         @id @default(uuid(7)) @db.Uuid
+  recordId    String         @db.Uuid
+  number      Int
+  status      VersionStatus  @default(DRAFT)
+  content     Json
+  reason      String?
+  authorId    String         @db.Uuid
+  signedById  String?        @db.Uuid
+  signedAt    DateTime?      @db.Timestamptz(3)
+  contentHash String?
+  version     Int            @default(1)
+  updatedAt   DateTime       @updatedAt @db.Timestamptz(3)
+  createdAt   DateTime       @default(now()) @db.Timestamptz(3)
+  createdById String?        @db.Uuid
+  record      ClinicalRecord @relation("ClinicalRecordVersionRecord", fields: [recordId], references: [id], onDelete: Restrict)
+  author      User           @relation("ClinicalRecordVersionAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+  signedBy    User?          @relation("ClinicalRecordVersionSignedBy", fields: [signedById], references: [id], onDelete: Restrict)
+
+  testResultRecordVersions TestResult[] @relation("TestResultRecordVersion")
+
+  @@unique([recordId, number])
+  @@index([authorId])
+  @@map("clinical_record_version")
+}
+
+model VitalReading {
+  id               String              @id @default(uuid(7)) @db.Uuid
+  patientId        String              @db.Uuid
+  visitId          String              @db.Uuid
+  encounterId      String?             @db.Uuid
+  admissionId      String?             @db.Uuid
+  surgeryBookingId String?             @db.Uuid
+  recordedAt       DateTime            @default(now()) @db.Timestamptz(3)
+  recordedById     String              @db.Uuid
+  systolic         Int?
+  diastolic        Int?
+  pulse            Int?
+  respiratoryRate  Int?
+  temperatureC     Decimal?            @db.Decimal(4, 1)
+  spo2             Int?
+  weightKg         Decimal?            @db.Decimal(5, 1)
+  heightCm         Decimal?            @db.Decimal(5, 1)
+  painScore        Int?
+  etco2            Int?
+  cardiacRhythm    String?
+  note             String?
+  status           ClinicalEntryStatus @default(ACTIVE)
+  errorReason      String?
+  patient          Patient             @relation("VitalReadingPatient", fields: [patientId], references: [id], onDelete: Restrict)
+  visit            Visit               @relation("VitalReadingVisit", fields: [visitId], references: [id], onDelete: Restrict)
+  encounter        Encounter?          @relation("VitalReadingEncounter", fields: [encounterId], references: [id], onDelete: Restrict)
+  admission        Admission?          @relation("VitalReadingAdmission", fields: [admissionId], references: [id], onDelete: Restrict)
+  surgeryBooking   SurgeryBooking?     @relation("VitalReadingSurgeryBooking", fields: [surgeryBookingId], references: [id], onDelete: Restrict)
+  recordedBy       User                @relation("VitalReadingRecordedBy", fields: [recordedById], references: [id], onDelete: Restrict)
+
+  @@index([visitId, recordedAt])
+  @@index([patientId, recordedAt])
+  @@index([surgeryBookingId])
+  @@map("vital_reading")
+}
+
+model Diagnosis {
+  id           String              @id @default(uuid(7)) @db.Uuid
+  patientId    String              @db.Uuid
+  visitId      String              @db.Uuid
+  encounterId  String?             @db.Uuid
+  admissionId  String?             @db.Uuid
+  kind         DiagnosisKind
+  description  String
+  icdCode      String?
+  rank         Int                 @default(1)
+  status       ClinicalEntryStatus @default(ACTIVE)
+  recordedById String              @db.Uuid
+  createdAt    DateTime            @default(now()) @db.Timestamptz(3)
+  createdById  String?             @db.Uuid
+  patient      Patient             @relation("DiagnosisPatient", fields: [patientId], references: [id], onDelete: Restrict)
+  visit        Visit               @relation("DiagnosisVisit", fields: [visitId], references: [id], onDelete: Restrict)
+  encounter    Encounter?          @relation("DiagnosisEncounter", fields: [encounterId], references: [id], onDelete: Restrict)
+  admission    Admission?          @relation("DiagnosisAdmission", fields: [admissionId], references: [id], onDelete: Restrict)
+  recordedBy   User                @relation("DiagnosisRecordedBy", fields: [recordedById], references: [id], onDelete: Restrict)
+
+  @@index([visitId])
+  @@index([patientId])
+  @@index([icdCode])
+  @@map("diagnosis")
+}
+
+/// Codes the screen suggests. Loaded by an administrator; a few common ones are seeded.
+model DiagnosisCode {
+  id          String  @id @default(uuid(7)) @db.Uuid
+  code        String  @unique
+  description String
+  isActive    Boolean @default(true)
+
+  @@map("diagnosis_code")
+}
+
+model Prescription {
+  id          String             @id @default(uuid(7)) @db.Uuid
+  number      String             @unique
+  patientId   String             @db.Uuid
+  visitId     String             @db.Uuid
+  encounterId String?            @db.Uuid
+  admissionId String?            @db.Uuid
+  branchId    String             @db.Uuid
+  status      PrescriptionStatus @default(DRAFT)
+  doctorId    String             @db.Uuid
+  issuedAt    DateTime?          @db.Timestamptz(3)
+  replacesId  String?            @db.Uuid
+  reason      String?
+  version     Int                @default(1)
+  updatedAt   DateTime           @updatedAt @db.Timestamptz(3)
+  updatedById String?            @db.Uuid
+  createdAt   DateTime           @default(now()) @db.Timestamptz(3)
+  createdById String?            @db.Uuid
+  patient     Patient            @relation("PrescriptionPatient", fields: [patientId], references: [id], onDelete: Restrict)
+  visit       Visit              @relation("PrescriptionVisit", fields: [visitId], references: [id], onDelete: Restrict)
+  encounter   Encounter?         @relation("PrescriptionEncounter", fields: [encounterId], references: [id], onDelete: Restrict)
+  admission   Admission?         @relation("PrescriptionAdmission", fields: [admissionId], references: [id], onDelete: Restrict)
+  branch      Branch             @relation("PrescriptionBranch", fields: [branchId], references: [id], onDelete: Restrict)
+  doctor      User               @relation("PrescriptionDoctor", fields: [doctorId], references: [id], onDelete: Restrict)
+  replaces    Prescription?      @relation("PrescriptionReplaces", fields: [replacesId], references: [id], onDelete: Restrict)
+
+  pharmacySalePrescriptions     PharmacySale[]     @relation("PharmacySalePrescription")
+  prescriptionReplacess         Prescription[]     @relation("PrescriptionReplaces")
+  prescriptionLinePrescriptions PrescriptionLine[] @relation("PrescriptionLinePrescription")
+
+  @@index([visitId])
+  @@index([patientId, issuedAt])
+  @@index([branchId, status, issuedAt])
+  @@map("prescription")
+}
+
+/// Once issued, only stopping a line may change it.
+model PrescriptionLine {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  prescriptionId String       @db.Uuid
+  rank           Int
+  itemId         String?      @db.Uuid
+  medicineName   String
+  genericName    String?
+  doseQuantity   Decimal      @db.Decimal(8, 3)
+  doseUnit       String
+  morning        Decimal?     @db.Decimal(6, 2)
+  afternoon      Decimal?     @db.Decimal(6, 2)
+  evening        Decimal?     @db.Decimal(6, 2)
+  night          Decimal?     @db.Decimal(6, 2)
+  everyHours     Int?
+  whenNeeded     Boolean      @default(false)
+  days           Int?
+  route          String
+  foodTiming     FoodTiming   @default(ANY)
+  instructions   String?
+  quantity       Decimal?     @db.Decimal(14, 3)
+  /// Why the doctor went on after a warning.
+  overrideReason String?
+  stoppedAt      DateTime?    @db.Timestamptz(3)
+  stoppedById    String?      @db.Uuid
+  stopReason     String?
+  prescription   Prescription @relation("PrescriptionLinePrescription", fields: [prescriptionId], references: [id], onDelete: Restrict)
+  item           Item?        @relation("PrescriptionLineItem", fields: [itemId], references: [id], onDelete: Restrict)
+
+  medicineRequestLinePrescriptionLines    MedicineRequestLine[]    @relation("MedicineRequestLinePrescriptionLine")
+  pharmacySaleLinePrescriptionLines       PharmacySaleLine[]       @relation("PharmacySaleLinePrescriptionLine")
+  medicineAdministrationPrescriptionLines MedicineAdministration[] @relation("MedicineAdministrationPrescriptionLine")
+
+  @@index([prescriptionId])
+  @@map("prescription_line")
+}
+
+/// Append-only.
+model MedicineAdministration {
+  id                 String           @id @default(uuid(7)) @db.Uuid
+  prescriptionLineId String           @db.Uuid
+  patientId          String           @db.Uuid
+  admissionId        String           @db.Uuid
+  dueAt              DateTime         @db.Timestamptz(3)
+  recordedAt         DateTime         @default(now()) @db.Timestamptz(3)
+  status             DoseStatus
+  dose               String
+  route              String
+  reason             String?
+  givenById          String           @db.Uuid
+  checkedById        String?          @db.Uuid
+  prescriptionLine   PrescriptionLine @relation("MedicineAdministrationPrescriptionLine", fields: [prescriptionLineId], references: [id], onDelete: Restrict)
+  patient            Patient          @relation("MedicineAdministrationPatient", fields: [patientId], references: [id], onDelete: Restrict)
+  admission          Admission        @relation("MedicineAdministrationAdmission", fields: [admissionId], references: [id], onDelete: Restrict)
+  givenBy            User             @relation("MedicineAdministrationGivenBy", fields: [givenById], references: [id], onDelete: Restrict)
+
+  @@unique([prescriptionLineId, dueAt])
+  @@index([admissionId, dueAt])
+  @@map("medicine_administration")
+}
+
+model Referral {
+  id                String         @id @default(uuid(7)) @db.Uuid
+  number            String         @unique
+  patientId         String         @db.Uuid
+  visitId           String         @db.Uuid
+  encounterId       String         @db.Uuid
+  fromDoctorId      String         @db.Uuid
+  toDepartmentId    String         @db.Uuid
+  toDoctorId        String?        @db.Uuid
+  reason            String
+  notes             String?
+  urgency           Priority       @default(ROUTINE)
+  sharedRecordIds   String[]
+  status            ReferralStatus @default(SENT)
+  answeredById      String?        @db.Uuid
+  answeredAt        DateTime?      @db.Timestamptz(3)
+  answerNote        String?
+  resultEncounterId String?        @db.Uuid
+  requestKey        String?        @unique
+  version           Int            @default(1)
+  updatedAt         DateTime       @updatedAt @db.Timestamptz(3)
+  updatedById       String?        @db.Uuid
+  createdAt         DateTime       @default(now()) @db.Timestamptz(3)
+  createdById       String?        @db.Uuid
+  patient           Patient        @relation("ReferralPatient", fields: [patientId], references: [id], onDelete: Restrict)
+  visit             Visit          @relation("ReferralVisit", fields: [visitId], references: [id], onDelete: Restrict)
+  encounter         Encounter      @relation("ReferralEncounter", fields: [encounterId], references: [id], onDelete: Restrict)
+  fromDoctor        User           @relation("ReferralFromDoctor", fields: [fromDoctorId], references: [id], onDelete: Restrict)
+  toDepartment      Department     @relation("ReferralToDepartment", fields: [toDepartmentId], references: [id], onDelete: Restrict)
+  toDoctor          User?          @relation("ReferralToDoctor", fields: [toDoctorId], references: [id], onDelete: Restrict)
+  resultEncounter   Encounter?     @relation("ReferralResultEncounter", fields: [resultEncounterId], references: [id], onDelete: Restrict)
+
+  @@index([toDepartmentId, status])
+  @@index([patientId])
+  @@map("referral")
+}

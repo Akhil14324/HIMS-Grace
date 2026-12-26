@@ -60,6 +60,19 @@ model Service {
   serviceRequests             ServiceRequest[]
   workItems                   WorkItem[]
 
+  billHeading            BillHeading      @default(SERVICE)
+  taxPercent             Decimal          @default(0) @db.Decimal(5, 2)
+  priceEditable          Boolean          @default(false)
+  quantityEditable       Boolean          @default(true)
+  priceServices          Price[]          @relation("PriceService")
+  packageItemServices    PackageItem[]    @relation("PackageItemService")
+  chargeServices         Charge[]         @relation("ChargeService")
+  labTestSetupService    LabTestSetup?    @relation("LabTestSetupService")
+  testParameterServices  TestParameter[]  @relation("TestParameterService")
+  reportTemplateServices ReportTemplate[] @relation("ReportTemplateService")
+  bedTypeChargeServices  BedTypeCharge[]  @relation("BedTypeChargeService")
+  surgeryService         Surgery?         @relation("SurgeryService")
+
   @@index([moduleId])
   @@map("service")
 }

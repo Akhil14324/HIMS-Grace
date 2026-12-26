@@ -108,6 +108,28 @@ model Visit {
   serviceRequests ServiceRequest[]
   workItems       WorkItem[]
 
+  caseType               String             @default("GENERAL")
+  reason                 String?
+  origin                 String?
+  referrerId             String?            @db.Uuid
+  /// Only the treating department sees a confidential visit.
+  isConfidential         Boolean            @default(false)
+  referrer               Referrer?          @relation("VisitReferrer", fields: [referrerId], references: [id], onDelete: Restrict)
+  patientAccountVisit    PatientAccount?    @relation("PatientAccountVisit")
+  estimateVisits         Estimate[]         @relation("EstimateVisit")
+  medicineRequestVisits  MedicineRequest[]  @relation("MedicineRequestVisit")
+  clinicalRecordVisits   ClinicalRecord[]   @relation("ClinicalRecordVisit")
+  vitalReadingVisits     VitalReading[]     @relation("VitalReadingVisit")
+  diagnosisVisits        Diagnosis[]        @relation("DiagnosisVisit")
+  prescriptionVisits     Prescription[]     @relation("PrescriptionVisit")
+  referralVisits         Referral[]         @relation("ReferralVisit")
+  sampleVisits           Sample[]           @relation("SampleVisit")
+  admissionRequestVisits AdmissionRequest[] @relation("AdmissionRequestVisit")
+  admissionVisit         Admission?         @relation("AdmissionVisit")
+  medicoLegalCaseVisit   MedicoLegalCase?   @relation("MedicoLegalCaseVisit")
+  surgeryBookingVisits   SurgeryBooking[]   @relation("SurgeryBookingVisit")
+  procedureConsentVisits ProcedureConsent[] @relation("ProcedureConsentVisit")
+
   @@unique([id, patientId, branchId])
   @@unique([appointmentId, patientId, branchId])
   @@index([patientId, startedAt])
@@ -143,6 +165,17 @@ model Encounter {
   serviceRequests ServiceRequest[]
   workItems       WorkItem[]
 
+  consultationKind           ConsultationKind?
+  followUpOn                 DateTime?          @db.Date
+  clinicalRecordEncounters   ClinicalRecord[]   @relation("ClinicalRecordEncounter")
+  vitalReadingEncounters     VitalReading[]     @relation("VitalReadingEncounter")
+  diagnosisEncounters        Diagnosis[]        @relation("DiagnosisEncounter")
+  prescriptionEncounters     Prescription[]     @relation("PrescriptionEncounter")
+  referralEncounters         Referral[]         @relation("ReferralEncounter")
+  referralResultEncounters   Referral[]         @relation("ReferralResultEncounter")
+  admissionRequestEncounters AdmissionRequest[] @relation("AdmissionRequestEncounter")
+  admissionEncounters        Admission[]        @relation("AdmissionEncounter")
+
   @@unique([id, visitId])
   @@index([visitId])
   @@index([departmentId, startedAt])
@@ -150,36 +183,36 @@ model Encounter {
 }
 
 model QueueEntry {
-  id            String       @id @default(uuid(7)) @db.Uuid
-  visitId       String       @db.Uuid
-  patientId     String       @db.Uuid
-  branchId      String       @db.Uuid
-  departmentId  String       @db.Uuid
-  providerId    String?      @db.Uuid
-  appointmentId String?      @db.Uuid
-  locationId    String?      @db.Uuid
-  queueDate     DateTime     @db.Date
-  tokenNumber   Int
-  tokenPrefix   String       @default("T")
-  encounterId   String?      @db.Uuid
+  id              String       @id @default(uuid(7)) @db.Uuid
+  visitId         String       @db.Uuid
+  patientId       String       @db.Uuid
+  branchId        String       @db.Uuid
+  departmentId    String       @db.Uuid
+  providerId      String?      @db.Uuid
+  appointmentId   String?      @db.Uuid
+  locationId      String?      @db.Uuid
+  queueDate       DateTime     @db.Date
+  tokenNumber     Int
+  tokenPrefix     String       @default("T")
+  encounterId     String?      @db.Uuid
   /// Set only by clinical staff; never worked out from a reason.
-  priority      Priority     @default(ROUTINE)
-  prioritySetById String?    @db.Uuid
-  completedAt   DateTime?    @db.Timestamptz(3)
-  cancelReason   String?
-  status        QueueStatus  @default(WAITING)
-  calledAt      DateTime?    @db.Timestamptz(3)
-  version       Int          @default(1)
-  createdAt     DateTime     @default(now()) @db.Timestamptz(3)
-  updatedAt     DateTime     @updatedAt @db.Timestamptz(3)
-  createdById   String?      @db.Uuid
-  updatedById   String?      @db.Uuid
-  visit         Visit        @relation(fields: [visitId, patientId, branchId], references: [id, patientId, branchId], onDelete: Restrict, onUpdate: Restrict)
-  department    Department   @relation(fields: [departmentId, branchId], references: [id, branchId], onDelete: Restrict, onUpdate: Restrict)
-  provider      User?        @relation(fields: [providerId], references: [id], onDelete: Restrict)
-  appointment   Appointment? @relation(fields: [appointmentId], references: [id], onDelete: Restrict)
-  encounter     Encounter?   @relation(fields: [encounterId, visitId], references: [id, visitId], onDelete: Restrict, onUpdate: Restrict)
-  location      Location?    @relation(fields: [locationId, branchId], references: [id, branchId], onDelete: Restrict, onUpdate: Restrict)
+  priority        Priority     @default(ROUTINE)
+  prioritySetById String?      @db.Uuid
+  completedAt     DateTime?    @db.Timestamptz(3)
+  cancelReason    String?
+  status          QueueStatus  @default(WAITING)
+  calledAt        DateTime?    @db.Timestamptz(3)
+  version         Int          @default(1)
+  createdAt       DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime     @updatedAt @db.Timestamptz(3)
+  createdById     String?      @db.Uuid
+  updatedById     String?      @db.Uuid
+  visit           Visit        @relation(fields: [visitId, patientId, branchId], references: [id, patientId, branchId], onDelete: Restrict, onUpdate: Restrict)
+  department      Department   @relation(fields: [departmentId, branchId], references: [id, branchId], onDelete: Restrict, onUpdate: Restrict)
+  provider        User?        @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  appointment     Appointment? @relation(fields: [appointmentId], references: [id], onDelete: Restrict)
+  encounter       Encounter?   @relation(fields: [encounterId, visitId], references: [id, visitId], onDelete: Restrict, onUpdate: Restrict)
+  location        Location?    @relation(fields: [locationId, branchId], references: [id, branchId], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique([branchId, departmentId, queueDate, tokenNumber])
   // Partial: repeated check-in cannot make a second place in a queue.

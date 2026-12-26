@@ -23,6 +23,17 @@ model Hospital {
   branches  Branch[]
   userRoles UserRole[]
 
+  settingHospitals        Setting[]        @relation("SettingHospital")
+  referrerHospitals       Referrer[]       @relation("ReferrerHospital")
+  payerHospitals          Payer[]          @relation("PayerHospital")
+  priceListHospitals      PriceList[]      @relation("PriceListHospital")
+  packageHospitals        Package[]        @relation("PackageHospital")
+  approvalLimitHospitals  ApprovalLimit[]  @relation("ApprovalLimitHospital")
+  printTemplateHospitals  PrintTemplate[]  @relation("PrintTemplateHospital")
+  vendorHospitals         Vendor[]         @relation("VendorHospital")
+  reportTemplateHospitals ReportTemplate[] @relation("ReportTemplateHospital")
+  bedTypeHospitals        BedType[]        @relation("BedTypeHospital")
+
   @@map("hospital")
 }
 
@@ -51,6 +62,32 @@ model Branch {
   visits             Visit[]
   serviceRequests    ServiceRequest[]
   emergencyAccesses  EmergencyAccess[]
+
+  phone                   String?
+  gstin                   String?
+  settingBranchs          Setting[]          @relation("SettingBranch")
+  priceBranchs            Price[]            @relation("PriceBranch")
+  doctorFeeBranchs        DoctorFee[]        @relation("DoctorFeeBranch")
+  numberSeriesBranchs     NumberSeries[]     @relation("NumberSeriesBranch")
+  patientAccountBranchs   PatientAccount[]   @relation("PatientAccountBranch")
+  billBranchs             Bill[]             @relation("BillBranch")
+  paymentBranchs          Payment[]          @relation("PaymentBranch")
+  approvalRequestBranchs  ApprovalRequest[]  @relation("ApprovalRequestBranch")
+  cashierSessionBranchs   CashierSession[]   @relation("CashierSessionBranch")
+  estimateBranchs         Estimate[]         @relation("EstimateBranch")
+  storeBranchs            Store[]            @relation("StoreBranch")
+  pharmacySaleBranchs     PharmacySale[]     @relation("PharmacySaleBranch")
+  clinicalRecordBranchs   ClinicalRecord[]   @relation("ClinicalRecordBranch")
+  prescriptionBranchs     Prescription[]     @relation("PrescriptionBranch")
+  sampleBranchs           Sample[]           @relation("SampleBranch")
+  imagingStudyBranchs     ImagingStudy[]     @relation("ImagingStudyBranch")
+  pcpndtFormBranchs       PcpndtForm[]       @relation("PcpndtFormBranch")
+  bedBranchs              Bed[]              @relation("BedBranch")
+  admissionRequestBranchs AdmissionRequest[] @relation("AdmissionRequestBranch")
+  admissionBranchs        Admission[]        @relation("AdmissionBranch")
+  incidentBranchs         Incident[]         @relation("IncidentBranch")
+  medicoLegalCaseBranchs  MedicoLegalCase[]  @relation("MedicoLegalCaseBranch")
+  surgeryBookingBranchs   SurgeryBooking[]   @relation("SurgeryBookingBranch")
 
   @@unique([hospitalId, code])
   @@map("branch")
@@ -90,6 +127,16 @@ model Department {
   workItemsAsSourceDepartment      WorkItem[]          @relation("WorkSource")
   workItemsAsDestinationDepartment WorkItem[]          @relation("WorkDestination")
 
+  chargeDepartments           Charge[]           @relation("ChargeDepartment")
+  storeDepartments            Store[]            @relation("StoreDepartment")
+  medicineRequestDepartments  MedicineRequest[]  @relation("MedicineRequestDepartment")
+  clinicalRecordDepartments   ClinicalRecord[]   @relation("ClinicalRecordDepartment")
+  referralToDepartments       Referral[]         @relation("ReferralToDepartment")
+  admissionRequestDepartments AdmissionRequest[] @relation("AdmissionRequestDepartment")
+  admissionDepartments        Admission[]        @relation("AdmissionDepartment")
+  incidentDepartments         Incident[]         @relation("IncidentDepartment")
+  surgeryBookingDepartments   SurgeryBooking[]   @relation("SurgeryBookingDepartment")
+
   @@unique([branchId, code])
   @@unique([id, branchId])
   @@index([parentId])
@@ -118,6 +165,10 @@ model Location {
   appointments      Appointment[]
   encounters        Encounter[]
   queueEntries      QueueEntry[]
+
+  imagingStudyRooms      ImagingStudy[]   @relation("ImagingStudyRoom")
+  bedLocations           Bed[]            @relation("BedLocation")
+  surgeryBookingTheatres SurgeryBooking[] @relation("SurgeryBookingTheatre")
 
   @@unique([branchId, code])
   @@unique([id, branchId])

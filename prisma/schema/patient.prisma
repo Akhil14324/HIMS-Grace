@@ -97,6 +97,38 @@ model Patient {
   workItems               WorkItem[]
   emergencyAccesses       EmergencyAccess[]
 
+  title                          String?
+  mandal                         String?
+  district                       String?
+  origin                         String?
+  preferredLanguage              String?
+  isVip                          Boolean                  @default(false)
+  deceasedAt                     DateTime?                @db.Timestamptz(3)
+  /// Sent by the registration form, so that pressing Register twice registers once.
+  requestKey                     String?                  @unique
+  patientAccountPatients         PatientAccount[]         @relation("PatientAccountPatient")
+  estimatePatients               Estimate[]               @relation("EstimatePatient")
+  printedDocumentPatients        PrintedDocument[]        @relation("PrintedDocumentPatient")
+  medicineRequestPatients        MedicineRequest[]        @relation("MedicineRequestPatient")
+  pharmacySalePatients           PharmacySale[]           @relation("PharmacySalePatient")
+  clinicalRecordPatients         ClinicalRecord[]         @relation("ClinicalRecordPatient")
+  vitalReadingPatients           VitalReading[]           @relation("VitalReadingPatient")
+  diagnosisPatients              Diagnosis[]              @relation("DiagnosisPatient")
+  prescriptionPatients           Prescription[]           @relation("PrescriptionPatient")
+  medicineAdministrationPatients MedicineAdministration[] @relation("MedicineAdministrationPatient")
+  referralPatients               Referral[]               @relation("ReferralPatient")
+  samplePatients                 Sample[]                 @relation("SamplePatient")
+  criticalNoticePatients         CriticalNotice[]         @relation("CriticalNoticePatient")
+  imagingStudyPatients           ImagingStudy[]           @relation("ImagingStudyPatient")
+  pcpndtFormPatients             PcpndtForm[]             @relation("PcpndtFormPatient")
+  bedReservedFors                Bed[]                    @relation("BedReservedFor")
+  admissionRequestPatients       AdmissionRequest[]       @relation("AdmissionRequestPatient")
+  admissionPatients              Admission[]              @relation("AdmissionPatient")
+  incidentPatients               Incident[]               @relation("IncidentPatient")
+  medicoLegalCasePatients        MedicoLegalCase[]        @relation("MedicoLegalCasePatient")
+  surgeryBookingPatients         SurgeryBooking[]         @relation("SurgeryBookingPatient")
+  procedureConsentPatients       ProcedureConsent[]       @relation("ProcedureConsentPatient")
+
   @@index([mobile])
   @@index([dateOfBirth])
   @@index([mergedIntoId])
@@ -129,7 +161,7 @@ model PatientContact {
   patientId    String           @db.Uuid
   relationship String
   name         String
-  phone        String
+  phone        String?
   isGuardian   Boolean          @default(false)
   isEmergency  Boolean          @default(false)
   version      Int              @default(1)
@@ -139,6 +171,9 @@ model PatientContact {
   updatedById  String?          @db.Uuid
   patient      Patient          @relation(fields: [patientId], references: [id], onDelete: Restrict)
   consents     PatientConsent[]
+
+  isActive                 Boolean            @default(true)
+  procedureConsentContacts ProcedureConsent[] @relation("ProcedureConsentContact")
 
   @@index([patientId])
   @@map("patient_contact")
@@ -244,6 +279,9 @@ model PatientAllergy {
   verifiedBy   User?               @relation("AllergyVerifiedBy", fields: [verifiedById], references: [id], onDelete: Restrict)
   recordedBy   User                @relation("AllergyRecordedBy", fields: [recordedById], references: [id], onDelete: Restrict)
 
+  /// Generic medicine name in lower case, when the allergy is to a medicine. Lets prescribing warn.
+  genericName String?
+
   @@index([patientId, status])
   @@map("patient_allergy")
 }
@@ -262,6 +300,8 @@ model PatientCondition {
   patient      Patient             @relation(fields: [patientId], references: [id], onDelete: Restrict)
   verifiedBy   User?               @relation("ConditionVerifiedBy", fields: [verifiedById], references: [id], onDelete: Restrict)
   recordedBy   User                @relation("ConditionRecordedBy", fields: [recordedById], references: [id], onDelete: Restrict)
+
+  kind ConditionKind @default(PAST)
 
   @@index([patientId, status])
   @@map("patient_condition")
@@ -284,6 +324,14 @@ model PatientCoverage {
   createdById          String?   @db.Uuid
   updatedById          String?   @db.Uuid
   patient              Patient   @relation(fields: [patientId], references: [id], onDelete: Restrict)
+
+  payerId               String?        @db.Uuid
+  letterNumber          String?
+  letterDate            DateTime?      @db.Date
+  employeeName          String?
+  employeeNumber        String?
+  payer                 Payer?         @relation("PatientCoveragePayer", fields: [payerId], references: [id], onDelete: Restrict)
+  accountPayerCoverages AccountPayer[] @relation("AccountPayerCoverage")
 
   @@index([patientId, isActive])
   @@map("patient_coverage")
