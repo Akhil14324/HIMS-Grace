@@ -98,6 +98,52 @@ test("the first administrator must change the password and set up two-step verif
   await expect(page).toHaveURL(/\/dashboard$/);
 });
 
+test("a passkey replaces the authenticator app, and a password alone is not enough", async ({ page, context }) => {
+  // A software security key inside the browser, which "verifies its owner" without asking.
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("WebAuthn.enable");
+  const { authenticatorId } = await cdp.send("WebAuthn.addVirtualAuthenticator", {
+    options: {
+      protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true,
+      isUserVerified: true, automaticPresenceSimulation: true,
+    },
+  });
+  const signOut = async () => {
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await expect(page).toHaveURL(/\/sign-in$/);
+  };
+
+  await submitSignIn(page, account("KEYADMIN"));
+  await expect(page).toHaveURL(/\/set-up-mfa$/);
+  await page.getByLabel("Password to add a passkey").fill(password());
+  await page.getByRole("button", { name: "Add a passkey" }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+
+  await page.getByRole("button", { name: "User profile" }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/sign-in$/);
+
+  await submitSignIn(page, account("KEYADMIN"));
+  await expect(page).toHaveURL(/\/verify-passkey$/);
+  // Nothing opens, and the account cannot be changed, until the passkey is given.
+  for (const path of ["/dashboard", "/patients", "/change-password", "/set-up-mfa"]) {
+    await page.goto(path);
+    await expect(page, path).toHaveURL(/\/verify-passkey$/);
+  }
+
+  // A device that cannot verify its owner is refused.
+  await cdp.send("WebAuthn.setUserVerified", { authenticatorId, isUserVerified: false });
+  await page.getByRole("button", { name: "Use your passkey" }).click();
+  await expect(alert(page)).toBeVisible();
+  await expect(page).toHaveURL(/\/verify-passkey$/);
+  await signOut();
+
+  await cdp.send("WebAuthn.setUserVerified", { authenticatorId, isUserVerified: true });
+  await submitSignIn(page, account("KEYADMIN"));
+  await page.getByRole("button", { name: "Use your passkey" }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+});
+
 test("signing out ends the session on the server", async ({ page, context }) => {
   await signIn(page, "LEAVER");
   const cookies = await context.cookies();

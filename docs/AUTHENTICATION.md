@@ -11,13 +11,27 @@
 | Accounts | Employee ID and password. No sign-up. Passwords 12–128 characters, stored hashed |
 | Sessions | In PostgreSQL; HttpOnly, SameSite=Lax cookie (Secure when the site is HTTPS) |
 | Limits | Ends after 15 minutes idle, and 12 hours after sign-in |
-| Two-step verification | Authenticator app (TOTP) with one-time backup codes. Required for administrators and clinical roles (including Clinical Reviewer), optional for others |
+| Two-step verification | A passkey, or any authenticator app (TOTP) with one-time backup codes. Required for administrators and clinical roles (including Clinical Reviewer), optional for others. Skipped only by `npm run dev` on this computer |
 | Wrong passwords | 5 in 15 minutes locks the account for that period. Codes: the library's limits (10 failures, 15 minutes) |
 | Deactivated accounts | Cannot sign in; open sessions end at the next request |
 | Audit | Attempts, successes, failures, sign-out, password and two-step changes. Typed IDs are not stored |
 
 Every page calls `requireUser()` itself (a unit test checks this), and so must every future
 server action and service that reads protected data.
+
+## Two-step verification (2026-12-26)
+
+**Passkeys** are Windows Hello, a phone's screen lock or a security key. The device keeps the private
+key and must verify its owner (PIN or biometric); the database holds only the public key. Until the
+passkey is given, a password-only session opens nothing and cannot change the password or add another
+second step. A passkey belongs to one address: one added on the Railway address does not work on a
+different address, so choose the final address before people enrol.
+
+Adding one needs the password again. To have a spare, use **Add another passkey** in the profile menu.
+For a lost device, another administrator uses **Remove passkeys** on the account page.
+
+**When it is skipped:** only when the server is the development server (`npm run dev`) and
+`BETTER_AUTH_URL` is `localhost`. Production builds always require it, and no setting turns it off.
 
 ## First administrator
 
@@ -27,16 +41,19 @@ In your own terminal, in the project folder. It asks for the password with typin
 npm run auth:create-admin
 ```
 
-Then sign in at <http://localhost:3000>. You will be asked to set up two-step verification; keep
-the backup codes. `npm run auth:env` adds `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL` to
+Then sign in at <http://localhost:3000>. A hosted copy asks for two-step verification; the local
+development server does not. `npm run auth:env` adds `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL` to
 `.env` on a new computer.
 
 ## Not built yet
 
-- Recovery for an administrator who loses both the phone and the backup codes
+- Recovery for the only administrator who loses their second step (another administrator can remove
+  passkeys; nobody can remove an authenticator app)
+- Switching an account from an authenticator app to a passkey
+- Emailed or texted codes (they need a mail or SMS provider)
 - Limiting attempts by network address; only the account is limited
 - Anyone can lock a known employee ID out for 15 minutes by guessing wrongly
-- Changing `BETTER_AUTH_SECRET` signs everyone out and breaks enrolled authenticators
+- Changing `BETTER_AUTH_SECRET` signs everyone out and breaks enrolled authenticator apps
 - The demo patient names are part of the browser code, so they are readable without signing in.
   Real records must only ever be fetched on the server
 

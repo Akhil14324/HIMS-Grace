@@ -23,16 +23,37 @@ export function isSessionExpired(session: { createdAt: Date; updatedAt: Date }, 
   );
 }
 
+/**
+ * Two-step verification is skipped only by the development server (`npm run dev`) on this
+ * computer. Every production build and every other address requires it, and no setting turns it off.
+ */
+export function mfaEnforced(baseUrl: string, nodeEnv: string | undefined): boolean {
+  const local = ["localhost", "127.0.0.1", "[::1]"].includes(new URL(baseUrl).hostname);
+  return !(nodeEnv === "development" && local);
+}
+
 export interface AccountState {
   mustChangePassword: boolean;
+  /** An authenticator app is set up; its code was asked for before the session began. */
   twoFactorEnabled: boolean;
+  hasPasskey?: boolean;
+  passkeyVerified?: boolean;
   roleCodes: string[];
 }
 
+/** A passkey-only account whose session has had the password but not the passkey. */
+export const passkeyPending = (account: AccountState, enforced: boolean): boolean =>
+  enforced && !!account.hasPasskey && !account.twoFactorEnabled && !account.passkeyVerified;
+
 /** What a signed-in user must finish before using the application, if anything. */
-export function requiredStep(account: AccountState): "/change-password" | "/set-up-mfa" | null {
+export function requiredStep(
+  account: AccountState, enforced = true,
+): "/verify-passkey" | "/change-password" | "/set-up-mfa" | null {
+  // First, so a password alone cannot change the password or add another second factor.
+  if (passkeyPending(account, enforced)) return "/verify-passkey";
   if (account.mustChangePassword) return "/change-password";
-  if (!account.twoFactorEnabled && account.roleCodes.some((c) => MFA_REQUIRED_ROLES.includes(c))) {
+  if (enforced && !account.twoFactorEnabled && !account.hasPasskey
+    && account.roleCodes.some((c) => MFA_REQUIRED_ROLES.includes(c))) {
     return "/set-up-mfa";
   }
   return null;

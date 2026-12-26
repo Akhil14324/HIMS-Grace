@@ -11,8 +11,8 @@ import { getDb } from "@/server/db/client";
 import { getAuthEnv } from "@/server/env";
 
 import {
-  isSessionExpired, LOCKOUT_MS, MAX_PASSWORD_ATTEMPTS, newPasswordProblem, requiredStep,
-  SESSION_TOUCH_MS,
+  isSessionExpired, LOCKOUT_MS, MAX_PASSWORD_ATTEMPTS, mfaEnforced, newPasswordProblem,
+  passkeyPending, requiredStep, SESSION_TOUCH_MS,
 } from "./policy";
 
 export interface CurrentUser {
@@ -22,12 +22,16 @@ export interface CurrentUser {
   employeeId: string;
   twoFactorEnabled: boolean;
   mustChangePassword: boolean;
+  hasPasskey: boolean;
+  passkeyVerified: boolean;
   roleCodes: string[];
 }
 
 export type Result = { ok: true } | { ok: false; error: string };
 const fail = (error: string): Result => ({ ok: false, error });
 const LOCKED = "Too many attempts. Wait 15 minutes, or ask an administrator.";
+
+export const secondFactorRequired = () => mfaEnforced(getAuthEnv().BETTER_AUTH_URL, process.env.NODE_ENV);
 
 /**
  * The signed-in user, or null. Also applies the idle limit. Cached for one request.
@@ -44,7 +48,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   const now = new Date();
   const session = await db.session.findUnique({
     where: { id: found.session.id },
-    include: { user: true },
+    include: { user: { include: { _count: { select: { passkeys: true } } } } },
   });
   if (!session) return null;
   if (isSessionExpired(session, now) || session.user.status !== "ACTIVE") {
@@ -74,6 +78,8 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     employeeId: session.user.employeeId,
     twoFactorEnabled: session.user.twoFactorEnabled,
     mustChangePassword: session.user.mustChangePassword,
+    hasPasskey: session.user._count.passkeys > 0,
+    passkeyVerified: session.passkeyVerifiedAt !== null,
     roleCodes: roles.map((r) => r.role.code),
   };
 });
@@ -85,7 +91,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
 export async function requireUser(): Promise<CurrentUser> {
   const user = await getCurrentUser();
   if (!user) redirect("/sign-in");
-  const step = requiredStep(user);
+  const step = requiredStep(user, secondFactorRequired());
   if (step) redirect(step);
   return user;
 }
@@ -94,7 +100,7 @@ export async function requireUser(): Promise<CurrentUser> {
  * Records a password attempt and says whether it may proceed. The attempt is written before the
  * password is checked, so parallel guesses cannot slip past the limit.
  */
-async function allowPasswordAttempt(subject: string): Promise<boolean> {
+export async function allowPasswordAttempt(subject: string): Promise<boolean> {
   const windowStart = new Date(Date.now() - LOCKOUT_MS);
   const success = await lastAuditAt("auth.password_accepted", subject);
   const since = success && success > windowStart ? success : windowStart;
@@ -104,18 +110,18 @@ async function allowPasswordAttempt(subject: string): Promise<boolean> {
 }
 
 /** A stable key for a typed employee ID, so what was typed is never stored. */
-const subjectFor = (employeeId: string) =>
+export const subjectFor = (employeeId: string) =>
   createHmac("sha256", getAuthEnv().BETTER_AUTH_SECRET).update(employeeId.toLowerCase()).digest("hex");
 
-const passwordAccepted = (subject: string, actorId?: string) =>
+export const passwordAccepted = (subject: string, actorId?: string) =>
   recordAudit({ action: "auth.password_accepted", outcome: "SUCCESS", entityType: "account", entityId: subject, actorId });
 
-async function completeSignIn(userId: string) {
+export async function completeSignIn(userId: string) {
   await getDb().user.update({ where: { id: userId }, data: { lastLoginAt: new Date() } });
   await recordAudit({ action: "auth.sign_in", outcome: "SUCCESS", entityType: "user", entityId: userId, actorId: userId });
 }
 
-export async function signIn(employeeId: string, password: string): Promise<Result & { needsCode?: boolean }> {
+export async function signIn(employeeId: string, password: string): Promise<Result & { needsCode?: boolean; needsPasskey?: boolean }> {
   const wrong = fail("Employee ID or password is incorrect.");
   if (!employeeId || !password) return wrong;
   const subject = subjectFor(employeeId);
@@ -133,6 +139,14 @@ export async function signIn(employeeId: string, password: string): Promise<Resu
       return { ok: true, needsCode: true };
     }
     await passwordAccepted(subject, response.user.id);
+    const account = await getDb().user.findUniqueOrThrow({
+      where: { id: response.user.id },
+      select: { twoFactorEnabled: true, _count: { select: { passkeys: true } } },
+    });
+    // The sign-in is complete, and recorded, only once the passkey has been checked.
+    if (secondFactorRequired() && !account.twoFactorEnabled && account._count.passkeys > 0) {
+      return { ok: true, needsPasskey: true };
+    }
     await completeSignIn(response.user.id);
     return { ok: true };
   } catch (error) {
@@ -160,8 +174,7 @@ export async function verifySignInCode(code: string): Promise<Result> {
 }
 
 export async function changePassword(current: string, next: string, confirmation: string): Promise<Result> {
-  const user = await getCurrentUser();
-  if (!user) redirect("/sign-in");
+  const user = await verifiedUser();
   const problem = newPasswordProblem(current, next, confirmation);
   if (problem) return fail(problem);
   const subject = subjectFor(user.employeeId);
@@ -181,10 +194,23 @@ export async function changePassword(current: string, next: string, confirmation
   return { ok: true };
 }
 
-/** Creates the authenticator secret. It takes effect only once a code from it is confirmed. */
-export async function startMfaSetup(password: string): Promise<Result & { uri?: string; backupCodes?: string[] }> {
+/** The signed-in user, who may not yet have passed the passkey check. */
+export async function sessionUser(): Promise<CurrentUser> {
   const user = await getCurrentUser();
   if (!user) redirect("/sign-in");
+  return user;
+}
+
+/** For changes to the account itself: the second factor, where one is due, has been given. */
+export async function verifiedUser(): Promise<CurrentUser> {
+  const user = await sessionUser();
+  if (passkeyPending(user, secondFactorRequired())) redirect("/verify-passkey");
+  return user;
+}
+
+/** Creates the authenticator secret. It takes effect only once a code from it is confirmed. */
+export async function startMfaSetup(password: string): Promise<Result & { uri?: string; backupCodes?: string[] }> {
+  const user = await verifiedUser();
   if (user.mustChangePassword) redirect("/change-password");
   const subject = subjectFor(user.employeeId);
   if (!(await allowPasswordAttempt(subject))) return fail(LOCKED);
@@ -200,8 +226,7 @@ export async function startMfaSetup(password: string): Promise<Result & { uri?: 
 }
 
 export async function confirmMfaSetup(code: string): Promise<Result> {
-  const user = await getCurrentUser();
-  if (!user) redirect("/sign-in");
+  const user = await verifiedUser();
   if (user.mustChangePassword) redirect("/change-password");
   try {
     await getAuth().api.verifyTOTP({ body: { code: code.trim() }, headers: await headers() });

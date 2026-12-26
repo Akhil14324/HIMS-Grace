@@ -4,7 +4,7 @@ import { prismaAdapter } from "better-auth/adapters/prisma";
 import { nextCookies } from "better-auth/next-js";
 import { twoFactor, username } from "better-auth/plugins";
 
-import { PASSWORD_MAX, PASSWORD_MIN, SESSION_ABSOLUTE_MS } from "@/modules/identity/policy";
+import { mfaEnforced, PASSWORD_MAX, PASSWORD_MIN, SESSION_ABSOLUTE_MS } from "@/modules/identity/policy";
 import { getDb } from "@/server/db/client";
 import { getAuthEnv } from "@/server/env";
 
@@ -16,6 +16,7 @@ import { getAuthEnv } from "@/server/env";
 function createAuth() {
   const env = getAuthEnv();
   const db = getDb();
+  const codes = twoFactor({ issuer: "HIMS" });
   return betterAuth({
     appName: "HIMS",
     baseURL: env.BETTER_AUTH_URL,
@@ -52,7 +53,8 @@ function createAuth() {
     },
     plugins: [
       username({ maxUsernameLength: 40, usernameValidator: (value) => /^[A-Za-z0-9._-]+$/.test(value) }),
-      twoFactor({ issuer: "HIMS" }),
+      // The hooks are what ask for a code after the password.
+      mfaEnforced(env.BETTER_AUTH_URL, process.env.NODE_ENV) ? codes : { ...codes, hooks: { after: [] } },
       nextCookies(), // Must stay last.
     ],
   });

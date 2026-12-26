@@ -52,6 +52,7 @@ async function visible(actor: Actor): Promise<{ where: Prisma.UserWhereInput; re
 
 const summary = {
   id: true, employeeId: true, name: true, status: true, twoFactorEnabled: true, mustChangePassword: true, lastLoginAt: true,
+  _count: { select: { passkeys: true } },
 } satisfies Prisma.UserSelect;
 
 export async function listUsers(actor: Actor, query = "", status = "") {
@@ -154,6 +155,16 @@ export async function resetPassword(actor: Actor, userId: string) {
     return tx.user.update({ where: { id: userId }, data: { mustChangePassword: true } });
   });
   return password;
+}
+
+/** For a lost device. The account must set up a second step again at its next sign-in. */
+export async function removePasskeys(actor: Actor, userId: string) {
+  await manageable(actor, userId);
+  await auditedChange(actor, { action: "user.passkeys_removed", entityType: "user" }, async (tx) => {
+    await tx.passkey.deleteMany({ where: { userId } });
+    await tx.session.deleteMany({ where: { userId } });
+    return tx.user.findUniqueOrThrow({ where: { id: userId } });
+  });
 }
 
 export async function setUserActive(actor: Actor, userId: string, active: boolean) {

@@ -34,7 +34,7 @@ export default async function UserPage({ params }: PageProps<"/administration/us
 
   return (
     <>
-      <PageHeader title={user.name} description={`Employee ID ${user.employeeId} · ${user.status.toLowerCase()} · two-step verification ${user.twoFactorEnabled ? "on" : "off"}`}>
+      <PageHeader title={user.name} description={`Employee ID ${user.employeeId} · ${user.status.toLowerCase()} · two-step verification ${user.twoFactorEnabled ? "authenticator app" : user._count.passkeys ? "passkey" : "off"}`}>
         <Link className="text-sm underline" href="/administration/users">All users</Link>
       </PageHeader>
       {!user.manageable && <p className="text-sm text-muted-foreground">You cannot change this account. Nobody can change their own.</p>}
@@ -92,6 +92,7 @@ export default async function UserPage({ params }: PageProps<"/administration/us
                 <TextField label="Full name" name="name" required maxLength={120} defaultValue={user.name} />
               </ActionForm>
               <ActionForm action={actions.resetPassword} hidden={{ id }} submit="Reset password" variant="outline" />
+              {user._count.passkeys > 0 && <ActionForm action={actions.removePasskeys} hidden={{ id }} submit="Remove passkeys" variant="outline" />}
               <ActionForm action={actions.setUserActive} hidden={{ id, active: String(user.status !== "ACTIVE") }} submit={user.status === "ACTIVE" ? "Deactivate account" : "Reactivate account"} variant="outline" />
             </CardContent>
           </Card>

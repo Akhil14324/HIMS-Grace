@@ -2,10 +2,14 @@ import "dotenv/config";
 import { defineConfig, devices } from "@playwright/test";
 
 const port = 3100; // Not 3000, so a running dev server is left alone.
-const baseURL = `http://127.0.0.1:${port}`;
+// A passkey needs a host name; WebAuthn refuses an IP address.
+const baseURL = `http://localhost:${port}`;
 // Uses the Edge already installed on Windows, so no browser download is needed.
 // Set E2E_BROWSER_CHANNEL=chrome (or another channel) to override.
-const browser = { ...devices["Desktop Chrome"], channel: process.env.E2E_BROWSER_CHANNEL ?? "msedge" };
+const browser = { ...devices["Desktop Chrome"], channel: process.env.E2E_BROWSER_CHANNEL ?? "msedge",
+  // The server listens on IPv4 only; trying ::1 first made pages time out.
+  launchOptions: { args: ["--host-resolver-rules=MAP localhost 127.0.0.1"] },
+};
 
 /** Needs the local PostgreSQL: the application under test runs against hims_test. */
 export default defineConfig({

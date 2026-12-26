@@ -13,7 +13,8 @@ import {
 export interface MenuUser {
   name: string;
   employeeId: string;
-  twoFactorEnabled: boolean;
+  /** The label of the two-step verification link, or nothing to hide it. */
+  twoStep?: string;
   emergencyAccess: boolean;
 }
 
@@ -39,8 +40,8 @@ export function UserMenu({ user, signOut }: { user: MenuUser; signOut: () => Pro
           <DropdownMenuItem asChild><Link href="/emergency-access">Emergency access</Link></DropdownMenuItem>
         )}
         <DropdownMenuItem asChild><Link href="/change-password">Change password</Link></DropdownMenuItem>
-        {!user.twoFactorEnabled && (
-          <DropdownMenuItem asChild><Link href="/set-up-mfa">Set up two-step verification</Link></DropdownMenuItem>
+        {user.twoStep && (
+          <DropdownMenuItem asChild><Link href="/set-up-mfa">{user.twoStep}</Link></DropdownMenuItem>
         )}
         <DropdownMenuItem asChild><Link href="/settings">Settings (planned)</Link></DropdownMenuItem>
         <DropdownMenuSeparator />

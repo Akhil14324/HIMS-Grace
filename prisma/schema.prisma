@@ -528,6 +528,7 @@ model User {
   sessions                      Session[]
   accounts                      Account[]
   twoFactor                     TwoFactor?
+  passkeys                      Passkey[]
   userRoles                     UserRole[]
   userDepartments               UserDepartment[]
   patientHistories              PatientHistory[]
@@ -569,11 +570,32 @@ model Session {
   userAgent         String?
   createdAt         DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt         DateTime  @updatedAt @db.Timestamptz(3)
+  /// Set when this session has passed the passkey check.
+  passkeyVerifiedAt DateTime? @db.Timestamptz(3)
+  /// The one outstanding passkey challenge; cleared when used.
+  webauthnChallenge String?
+  webauthnIssuedAt  DateTime? @db.Timestamptz(3)
   user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
   @@index([expiresAt])
   @@map("session")
+}
+
+/// A WebAuthn credential used as a second factor. Only the public key is held.
+model Passkey {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  userId       String    @db.Uuid
+  credentialId String    @unique
+  publicKey    Bytes
+  counter      BigInt    @default(0)
+  transports   String[]
+  createdAt    DateTime  @default(now()) @db.Timestamptz(3)
+  lastUsedAt   DateTime? @db.Timestamptz(3)
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("passkey")
 }
 
 model Account {

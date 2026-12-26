@@ -181,3 +181,14 @@ PHASE_2G_VERIFICATION.md.
 - Checked by hand: Earlier days (no-show of an old appointment), the three 2g fixes, and Phase 2f.
   The printed acknowledgement was checked by browser test only; the list filters were not confirmed one by one
 - Open finding: the same allergy can be recorded twice for a patient
+
+## Passkeys and local sign-in (2026-12-26, local; not yet checked by hand)
+
+- The development server on this computer signs in with Employee ID and password only; production
+  builds still require a second step
+- Added passkeys as an alternative to an authenticator app; an administrator can remove a lost one
+- New dependency: `@simplewebauthn/server` and `@simplewebauthn/browser`
+- One migration, `20261227000000_passkeys`. **A hosted database needs `npm run db:migrate` (this and
+  the Earlier days migration) before this code is deployed, or sign-in fails**
+- Checks: 70 unit, 132 database, 34 browser tests; lint, type check and build pass. Not tried with a
+  real Windows Hello, phone or security key (the browser test uses a software one)
