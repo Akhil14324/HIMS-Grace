@@ -35,7 +35,8 @@ checking. Keep the code able to run in either place.
 
 ## What to do next
 
-1. **Write the module data document.** The owner asked for it on 2026-12-27 and it is not started. For every
+1. **Write the module data document.** Started in [MODULE_DATA_SPEC.md](MODULE_DATA_SPEC.md):
+   registration and the doctor's screen are written and wait for the owner's check; the rest are not written. For every
    screen: each field, who enters it, whether it is required, where it is saved, where it appears next without
    retyping, what each click opens or changes, and a loading target. Start with registration and the doctor's
    screen.
