@@ -36,8 +36,8 @@ checking. Keep the code able to run in either place.
 ## What to do next
 
 1. **Check the module data document.** [MODULE_DATA_SPEC.md](MODULE_DATA_SPEC.md) covers every module and waits for the
-   owner. Part A holds starting values for the open questions; Part B lists every administrator setting. It has not
-   been checked against NABH's hospital software tests or 6th edition standard.
+   owner. Part A holds starting values for the open questions; Part B lists every administrator setting. The values
+   come from NABH documents and other products; no hospital has confirmed them.
 2. **Get the Wave 1 tables checked.** The end of the module data document lists the changes they need.
    Apply those, then ask the owner.
 3. **Build Wave 1**, only after the owner agrees to the tables.

@@ -46,16 +46,17 @@ fixed rule. None has been confirmed by a hospital. Where no source was found, it
 
 | Tag | Source | How far to trust it |
 | --- | --- | --- |
-| **N** + code | NABH test cases for **clinic** software, 1st edition, September 2025 ([PDF](https://nabh-portal-live.s3.ap-south-1.amazonaws.com/wp-content/uploads/2025/11/03105333/Test-Case-for-NABH-Digital-Health-Standards-for-CMS1st-Edition.pdf)) | Read directly. Written for clinics and day care, so weak on wards |
-| **H** | NABH hospital standards: only short extracts shown by web search ([6th edition PDF](https://portal.nabh.co/images/Standards/NABH%20Hospital%20Accreditation%20Standard%206th%20Edition%20January%202025.pdf), and older editions) | **Not read.** The site is blocked from this session. Check before relying on it |
+| **N** + code | NABH test cases for **hospital** software, 1st edition ([PDF](https://portal.nabh.co/images/Standards/Test%20Cases%20for%20NABH%20Digital%20Health%20Standard%20for%20HIS%20and%20EMR%20Systems.pdf)) | Read directly, for the parts used here |
+| **NC** + code | NABH test cases for **clinic** software, September 2025 ([PDF](https://nabh-portal-live.s3.ap-south-1.amazonaws.com/wp-content/uploads/2025/11/03105333/Test-Case-for-NABH-Digital-Health-Standards-for-CMS1st-Edition.pdf)) | Read directly. Used only where the hospital tests say nothing |
+| **H** + code | NABH hospital accreditation standards, 6th edition, January 2025 ([PDF](https://portal.nabh.co/images/Standards/NABH%20Hospital%20Accreditation%20Standard%206th%20Edition%20January%202025.pdf)) | Its numbered requirements read directly for the chapters used. The book says what a hospital must do; it leaves most limits to the hospital |
 | **F** | Frappe Health, open-source hospital software, source code of 24 December 2026 ([repository](https://github.com/frappe/health)) | Read directly. Shows what another product does, not what is right |
 | **W** | Other web pages, linked where used | Search extracts, not read in full |
 | **O** | The older system, from [HANDOFF.md](HANDOFF.md) | From video only |
 
-NABH also publishes test cases for **hospital** software (171 requirements for a hospital system, per its
-[brochure](https://nabh-portal-live.s3.ap-south-1.amazonaws.com/wp-content/uploads/2025/07/25081027/General-Information-Brochure_HIS-EMR-Standards.pdf)).
-They are on the blocked site. This document must be checked against them. Certification also needs the national health
-ID (ABDM) approval and three hospitals already using the product, so it is not a goal for the demonstration.
+The hospital tests hold 171 requirements for a hospital system. Certification also needs the national health ID (ABDM)
+approval and three hospitals already using the product, per NABH's
+[brochure](https://nabh-portal-live.s3.ap-south-1.amazonaws.com/wp-content/uploads/2025/07/25081027/General-Information-Brochure_HIS-EMR-Standards.pdf),
+so it is not a goal for the demonstration. A.6 lists what this plan leaves out.
 
 ## A.2 Registration
 
@@ -69,26 +70,26 @@ ID (ABDM) approval and three hospitals already using the product, so it is not a
 | Q-R6 | A doctor caring for the patient marks a death, with date and time. A Hospital Admin can undo it, or mark a record inactive. A reason is always needed | Judgement |
 | Q-R7 | VIP is a mark on the patient and hides nothing. Confidential is set on one visit: only the treating department and billing totals can see it; anyone else needs emergency access | Judgement |
 | Q-R8 | Yes: three short optional sections that never block the save | N AAC.1.a |
-| New | How the patient came: walk-in, referral, camp, website, app, call centre | N AAC.1.c |
+| New | How the patient came: walk-in, referral, camp, website, app, call centre | NC AAC.1.c |
 | New | Mobile checked by a one-time code. Off until an SMS service exists | N AAC.1.b |
-| New | Patient ID format set by an administrator. Today `HSP-` is fixed in the code | N AAC.1.e |
+| New | Patient ID format set by an administrator. Today `HSP-` is fixed in the code | N AAC.1.d |
 
 ## A.3 Doctor's screen
 
 | # | Starting value | Source |
 | --- | --- | --- |
-| Q-D1 | Kinds that set the fee: first visit, follow-up, emergency. Case type: general, or medico-legal, which opens a police-case checklist. Walk-ins get an optional reason for coming | F; N COP.3.a |
+| Q-D1 | Kinds that set the fee: first visit, follow-up, emergency. Case type: general, or medico-legal, which opens a police-case checklist. Walk-ins get an optional reason for coming | F; N COP.4.b |
 | Q-D2 | Doctors see prices, not the balance | Judgement |
 | Q-D3 | Temperature, pulse, breathing rate, blood pressure, SpO2, height, weight; BMI worked out. None required. Nurse or doctor only | F list, plus SpO2 from O; N COP.1.a asks for vital signs but names none |
-| Q-D4 | A complaint and at least one diagnosis, provisional or final | N COP.1.i lists both in the visit summary |
-| Q-D5 | The screen suggests a diagnosis code; choosing one is optional | N IMS.1.d accepts ICD-10, ICD-11 or SNOMED CT |
+| Q-D4 | A complaint and at least one diagnosis, provisional or final | NC COP.1.i lists both in the visit summary; H IMS.4.a |
+| Q-D5 | The screen suggests a diagnosis code; choosing one is optional | N IMS.1.e accepts ICD-10, ICD-11 or SNOMED CT |
 | Q-D6 | Reason required for scans, optional for tests | Judgement |
 | Q-D7 | Yes, typed medicines are allowed and marked "not stocked". The generic name is always printed | W: doctors are told to prescribe [generic names](https://medicaldialogues.in/health-news/nmc/how-to-write-a-prescription-check-out-nmcs-prescription-guidelines-for-doctors-115831) |
-| Q-D8 | Dose, unit, route and timing are required, with defaults from the medicine. Timings: morning/afternoon/evening/night, every so many hours, once a day, once a week, when needed | W: [OpenMRS](https://openmrs.atlassian.net/wiki/spaces/projects/pages/26935575) requires the same four |
-| Q-D9 | A medicine that must not be given: blocked. An allergy match or serious interaction: warning, and a reason is needed to go on. Lesser ones: shown only. **Off in a real hospital until a senior doctor has checked the rules** | F has the same levels, and is also off until reviewed |
+| Q-D8 | Dose, unit, route and timing are required, with defaults from the medicine. Timings: morning/afternoon/evening/night, every so many hours, once a day, once a week, when needed | H MOM.5.d: name, route, strength, and frequency or time |
+| Q-D9 | A medicine that must not be given: blocked. An allergy match or serious interaction: warning, and a reason is needed to go on. Lesser ones: shown only. **Off in a real hospital until a senior doctor has checked the rules** | N MOM.2.g: warn, offer another medicine, or go on with a reason. F blocks the worst level and is off until reviewed |
 | Q-D10 | From the last signed note in the same department: diagnosis, medicines and advice. Never vitals or tests | Judgement |
-| Q-D11 | The author may correct their own signed note at any time, as a new version with a reason. If the medicine was already given, the first prescription stays and a new one is written | Judgement; N AAC.3.j locks signed reports |
-| Q-D12 | Referral moves up to wave 2A: to whom, reason, urgency, notes, chosen records, accepted by | N AAC.1.j |
+| Q-D11 | The author may correct their own signed note at any time, as a new version with a reason. If the medicine was already given, the first prescription stays and a new one is written | Judgement; N AAC.4.i: a changed report is marked amended |
+| Q-D12 | Referral moves up to wave 2A: to whom, reason, urgency, notes, chosen records, accepted by | N AAC.1.k |
 | Q-D13 | A nurse may enter a test only with the ordering doctor's name. It shows on that doctor's list to confirm | Judgement |
 | Q-D14 | Radiology sees the diagnosis and the reason. Reception may reprint, marked Duplicate | Judgement |
 | Q-D15 | Solved by "confidential" on the visit (Q-R7) | Judgement |
@@ -103,7 +104,7 @@ ID (ABDM) approval and three hospitals already using the product, so it is not a
 | Wave 1, 3: bill numbers | Restart on 1 April, one series for each branch, a separate one for pharmacy. **An accountant must confirm** | Wave 1 file |
 | Wave 1, 4: dues | Always need approval for a self-paying patient | Wave 1 file |
 | Wave 1, 5: refunds | A cashier pays out only an approved refund | Wave 1 file; W: some hospitals [need a manager's approval](https://www.centreforsight.net/bill-cancellation-and-refund) |
-| Wave 1, 6: new roles | Yes, plus two more: Pathologist and Radiology Technician (parts 4 and 5) | N AAC.3.j |
+| Wave 1, 6: new roles | Yes, plus two more: Pathologist and Radiology Technician (parts 4 and 5) | N AAC.3.g |
 | Concession limits | Cashier 0%, Billing Head 10%, Hospital Admin above | Blueprint |
 | Free follow-up | One within 7 days, same doctor. Number of visits, days, and "same doctor or same department" are settings | W: hospitals vary: [7 days](https://rxdx.in/follow-up-policy/), 3 days, or 30 days at a lower fee; F has the same settings |
 | Bed day | Each 24 hours from admission; a part day counts in full. Can be changed to a fixed time of day, midnight, or half days | W: [one regulator](https://medicaldialogues.in/state-news/west-bengal/private-hospitals-cant-charge-patients-for-beds-twice-like-hotels-wbcerc-70510) (West Bengal) requires 24 hours; hospitals vary |
@@ -118,6 +119,14 @@ ID (ABDM) approval and three hospitals already using the product, so it is not a
 These cannot be found on the web: the hospital's real price list, doctors' fees and shares, what each package covers,
 its letterhead, its tax registrations, and its medicine list. For the demonstration they are made up and labelled. An
 administrator can type them in or import them later.
+
+## A.6 In NABH's hospital tests, but not in this plan
+
+Left out on purpose, so that nobody thinks they were forgotten. Each would be its own decision: registration without a
+connection (N AAC.1.g; blueprint B3 rules out offline use), registration by kiosk or website, patient portal and online
+booking (B5), blood bank (N COP.3), intensive care scores, ambulance link, diet kitchen, infection control, home care,
+tele-consultation, insurance claims sent electronically (N FPM.4), vendor payments (N FPM.2), staff rosters, attendance,
+payroll and training (N HRM), and links to ABDM and imaging servers (N IMS.1).
 
 ---
 
@@ -136,7 +145,8 @@ administrator can type them in or import them later.
 | Finished records | Issued bill, payment, signed note, signed report, stock movement | Not overwritten. An administrator cancels, refunds, reverses or adds a corrected version, with a reason. The result is right and the history is kept |
 
 The last row is a limit on "change anything at any time", and it is deliberate. The approved blueprint requires it,
-NABH tests that signed reports cannot be edited (N AAC.3.j) and that the audit log cannot be altered (N DAC.2.c), and
+NABH tests that a signed report cannot be edited (N AAC.3.g), that a later change is marked as an amendment (N AAC.4.i),
+and that the audit log cannot be altered (NC DAC.2.c), and
 without it nobody could trust the cash total or a medical record.
 
 ## B.2 Every setting
@@ -174,7 +184,7 @@ SA Super Admin, HA Hospital Admin (own hospital), BH Billing Head.
 | **Theatre** | Surgeries, packages and what they cover, safety questions | HA | `surgery`, `package`, `package_item`, `setting` | New |
 | **Printing** | Bill, receipt, prescription, card, report, certificate layouts | HA | `print_template` | Wave 1 |
 | **Security** | Minutes before the screen locks, password length and renewal, failed-try limit | SA | `setting` | New. Fixed in the code today |
-| **Audit log** | View, filter, export. Never edit | SA, HA | `audit_log` | Table built, **no screen** (N DAC.2.c) |
+| **Audit log** | View, filter, export. Never edit | SA, HA | `audit_log` | Table built, **no screen** (NC DAC.2.c) |
 | **Import** | Load prices, medicines, services, doctors from Excel; check first, then save | HA | the tables above | New |
 
 `setting` (new): name, hospital or branch, value, from when, who changed it. A change adds a row, so the old value and
@@ -506,8 +516,8 @@ Timing, route and food are saved as choices, never only as text, so that they ca
 **Allergy warning.** Allergies are typed text, so the system cannot reliably match them to a medicine. Until allergies
 are chosen from a list, the screen must show them beside the medicines and say that nothing is checked automatically.
 The fix is a new link from `patient_allergy` to a medicine or ingredient, chosen from a list. Also needed: a warning for a
-repeated order (NABH COP.1.g), high-risk medicines marked (MOM.2.b), and some medicines limited to named doctors
-(COP.1.f).
+repeated order (N COP.1.k), high-risk medicines marked (N MOM.2.c), and some medicines limited to named doctors
+(NC COP.1.f).
 
 ## 2.8 What each click does
 
@@ -661,9 +671,9 @@ click: earlier bills, payer details, concession, line details.
 | Sample type, container, amount, fasting note | choice, text | Sample type | `lab_test_setup` | N |
 | Lines on the report: name, unit, number or text or choice, order | – | One or more | `test_parameter` | N |
 | Normal range by sex and age; critical low and high | numbers | For number lines | `reference_range` | N; F has the same split |
-| Second unit and conversion | number | No | `test_parameter` | N; N AAC.3.d |
+| Second unit and conversion | number | No | `test_parameter` | N; NC AAC.3.d |
 | Time allowed | minutes | No | `service."defaultTurnaroundMinutes"` | B, no screen |
-| Sent to an outside laboratory | choice | No | `lab_test_setup."outsideLabId"` | N; N AAC.3.f |
+| Sent to an outside laboratory | choice | No | `lab_test_setup."outsideLabId"` | N; N AAC.3.m |
 | Packages: one name, many tests | list | – | `package` (kind: tests) | N |
 
 ## 4.2 Work
@@ -673,12 +683,12 @@ click: earlier bills, payer details, concession, line details.
 | Ordered | reads test, priority, doctor, note, paid or not | – | – | – | `service_request`, `work_item` | B | – |
 | Collected | Sample number and barcode | automatic | Yes | Technician, Nurse | `sample.number` | N | Label, all later steps |
 | | Collected by, when | automatic | Yes | same | `sample` | N | Report |
-| Received | Accept, or reject with a reason | choice | Yes | Technician | `sample.status`, `.reason` | N | Rejected: asks for a **new** sample and keeps the old one (N AAC.3.b) |
+| Received | Accept, or reject with a reason | choice | Yes | Technician | `sample.status`, `.reason` | N | Rejected: asks for a **new** sample and keeps the old one (N AAC.3.h) |
 | Result | Value for each line | as set up | Yes | Technician | `test_result.value` | N | Report, doctor's screen |
-| | High, low, critical | worked out | – | – | `test_result.flag` | N | Colour, word and icon (N AAC.3.c) |
+| | High, low, critical | worked out | – | – | `test_result.flag` | N | Colour, word and icon (N AAC.3.i) |
 | | Method, comment | text | No | Technician | `test_result` | N | Report |
-| Critical | Told whom, when, read back | person, time | For critical values | Technician | `critical_notice` | N | Doctor's list; delay report (H) |
-| Signed | Sign | button | Yes | **Pathologist** | `clinical_record_version` | N | Print, doctor, patient's Results tab. Locked (N AAC.3.j) |
+| Critical | Told whom, when, read back | person, time | For critical values | Technician | `critical_notice` | N | Doctor's list; delay report (H AAC.6.g; N COP.1.m) |
+| Signed | Sign | button | Yes | **Pathologist** | `clinical_record_version` | N | Print, doctor, patient's Results tab. Locked (N AAC.3.g) |
 | Corrected | New value, reason | – | Yes | Pathologist | new version | N | "Corrected report"; doctor is told |
 
 ## 4.3 Clicks
@@ -720,7 +730,7 @@ click: result entry, earlier results, history.
 | Write with AI | Turns rough findings into a draft marked "AI draft, not checked". Sends no name, ID or date of birth. **Off** until the owner approves a service |
 | Sign | The named radiologist takes responsibility. A draft can never be printed |
 
-Status words: booked, under way, done, reported (N AAC.3.i). Images are not stored, as in the older system; a link to an
+Status words: booked, under way, done, reported (N AAC.4.e). Images are not stored, as in the older system; a link to an
 image server comes later.
 
 Roles: **Radiology Technician (new)** books and marks done; Radiologist reports and signs; doctor and nurse caring for the
@@ -741,7 +751,8 @@ patient see signed reports. Speed: as the laboratory. First: today's list. On cl
 | Batch | choice: soonest expiry first; shows stock, expiry, MRP | Yes | same | `pharmacy_sale_line."batchId"` | N | `stock_movement` |
 | Quantity | number, not above stock | Yes | same | `pharmacy_sale_line.quantity` | N | Same |
 | Different medicine given, reason | choice, text | If changed | same | `pharmacy_sale_line` | N | Doctor's screen. The prescription is not changed |
-| Second person checked | user | For high-risk medicines | second pharmacist | `pharmacy_sale_line."checkedById"` | N | Audit. H: high-risk orders are verified first |
+| Second person checked | user | For high-risk medicines | second pharmacist | `pharmacy_sale_line."checkedById"` | N | Audit. H MOM.6.e; N MOM.2.c |
+| Label: patient, medicine, dose, timing | printed | Yes | – | `printed_document` | W1 | Patient (H MOM.6.d) |
 | Price, tax, discount | reads; discount within limits | – | – | `charge` | W1 | Bill, scroll |
 | Payment | as 3.1 | OP yes; IP goes to the account | same | `payment` | W1 | Scroll |
 
@@ -753,6 +764,7 @@ patient see signed reports. Speed: as the laboratory. First: today's list. On cl
 | Return | Bill, line, quantity, condition | `sale_return`, `stock_movement`, `credit_note` | N, W1 | Refund, or less on the running bill |
 | Consumables used | Patient, item, batch, quantity | `stock_movement`, `charge` | W1 | Running bill |
 | Dues, reprint | As part 3 | – | W1 | – |
+| Recall a batch | Batch, reason | `item_batch` marked recalled | N | Sale is blocked; lists who received it (H MOM.6.b; N MOM.2.j) |
 | Schedule H1 register | Reads prescriber, patient, medicine, quantity | from sales | N | Print. Kept 3 years. W: [Drugs Rules](https://lawbhoomi.com/regulation-of-prescription-medicines/) |
 
 ## 6.3 Clicks, roles, speed
@@ -773,8 +785,8 @@ Speed: find a medicine 0.3 s; save 0.5 s. First: waiting prescriptions and ward 
 | --- | --- | --- | --- | --- | --- | --- |
 | Vendor | Name, tax number, drug licence, phone, payment days | Name | Store Keeper, HA | `vendor` | N | Orders, goods received |
 | Medicine or item | Name, generic, **strength, form**, category, unit, pack size, HSN, tax, minimum, maker | Name, unit | Store Keeper | `item` | W1 + N columns | Doctor's list, sales |
-| | Schedule (H, H1, X), keep cold, look-alike, high-risk, restricted | No | same | `item` | Partly W1 | Warnings, registers (N MOM.2.a, COP.1.f) |
-| Purchase order | Vendor, items, quantity, price, delivery date | Yes | Store Keeper; HA approves | `purchase_order` | N | Goods received, filled in (N FPM.1.b) |
+| | Schedule (H, H1, X), keep cold, look-alike, high-risk, restricted | No | same | `item` | Partly W1 | Warnings, registers (N MOM.1.a, NC COP.1.f) |
+| Purchase order | Vendor, items, quantity, price, delivery date | Yes | Store Keeper; HA approves | `purchase_order` | N | Goods received, filled in (N FPM.1.d) |
 | Goods received | Vendor, invoice number and date | Yes | Store Keeper | `goods_receipt` | N | Vendor dues |
 | | Batch, expiry, received, free, price, discount, tax, MRP | Yes; expiry if it has one | same | `goods_receipt_line`, `item_batch` | N, W1 | Sellable stock |
 | Correct a receipt | Lines, reason | Yes | Store Keeper; HA approves | reversing `stock_movement` | W1 | Stock |
@@ -789,7 +801,7 @@ Speed: find a medicine 0.3 s; save 0.5 s. First: waiting prescriptions and ward 
 | Issue | Moves stock from one store to the other. Never below zero |
 | Read invoice photo | Later: AI fills the form, a person corrects it |
 
-Automatic lists: below minimum (N MOM.1.c), and near expiry, starting at 90 days, a setting (N MOM.1.d uses 30 as an
+Automatic lists: below minimum (N MOM.1.c), and near expiry, starting at 90 days, a setting (N MOM.2.i uses 30 as an
 example). Roles: Store Keeper; Pharmacist for the pharmacy store; HA approves. Speed: stock list 0.5 s; save 0.5 s.
 First: items needing action. On click: batches, movement history.
 
@@ -807,10 +819,11 @@ First: items needing action. On click: batches, movement history.
 | Bed | vacant beds only, by ward and type | Yes | same | `bed_stay."bedId"` | W1 | Bed board, daily charge |
 | Bed type the payer allows | reads `payer`; warns if higher | – | – | `payer` | N | Patient's extra share |
 | Attendant | name, relation, phone | Yes | same | `patient_contact` | B | Ward, form |
-| Estimate given | amount | Setting, on | Billing | `estimate` | N | Printed and signed; compared with the bill |
+| Expected discharge | date | No | Doctor | `admission` | N | Bed board, expected vacancies (N AAC.5.c) |
+| Estimate given | amount, from the package or typical stay | Setting, on | Billing | `estimate` | N | Printed and signed; compared with the bill. Given again when the plan changes (H PRE.6.c, d; N FPM.3.c) |
 | Advance | amount, mode | No | Cashier | `payment` (advance) | W1 | Running bill |
 | Credit limit | amount | No | Billing Head | `patient_account."creditLimit"` | W1 | Warning when passed |
-| Medico-legal details | police station, number, injuries | If medico-legal | Doctor | `medico_legal_case` | N | Register, summary (N COP.3.a) |
+| Medico-legal details | police station, number, injuries | If medico-legal | Doctor | `medico_legal_case` | N | Register, summary (N COP.4.b) |
 
 **Bed board:** vacant, occupied, reserved, being cleaned, discharge planned, out of use, each with a word and icon.
 
@@ -834,23 +847,25 @@ Opened from the bed board: one patient page with these tabs.
 
 | Tab | Field | Req | Who | Saved in | State | Appears next |
 | --- | --- | --- | --- | --- | --- | --- |
-| First assessment | Vitals, allergies, pain, fall risk, skin, diet, belongings | Within the time set (starts at 24 hours, H) | Nurse; Doctor for the medical part | `clinical_record` | N | Care plan, summary |
+| First assessment | Vitals, allergies, pain, fall risk, skin, diet, belongings | Nurse: at admission (H AAC.4.d). Doctor: within a time the hospital sets | Nurse; Doctor for the medical part | `clinical_record` | N | Care plan, summary |
 | Vitals chart | as 2.4 | As ordered | Nurse | `vital_reading` | N | Doctor, trend |
-| Nursing notes | What happened, response to care | Each shift | Nurse | `clinical_record` | N | Next shift (N COP.2.b) |
+| Nursing notes | What happened, response to care | Each shift | Nurse | `clinical_record` | N | Next shift (N COP.2.a) |
+| Care plan | Goals, treatment, needs after discharge; doctor in charge signs | Doctor signs within 24 hours (H AAC.4.f) | Nurse, Doctor | `clinical_record` | N | Orders, summary |
 | Doctor's orders | Medicines, tests, diet, instructions | – | Doctor | `prescription`, `service_request`, `care_order` | N, B | Medicine chart, pharmacy, laboratory |
-| Medicine chart | Given, held or refused; dose, route, time; reason if not given | Yes | Nurse | `medicine_administration` | N | Doctor; summary (N COP.2.c) |
+| Medicine chart | Given, held or refused; dose, route, time; reason if not given | Yes | Nurse | `medicine_administration` | N | Doctor; summary (N MOM.3.b) |
 | | Second nurse checked | For high-risk medicines | second nurse | same | N | Audit |
 | Ask the pharmacy | Reads the orders; quantity | Yes | Nurse | `medicine_request` | N | Pharmacy's ward requests |
 | Received; return | Quantity | Yes | Nurse | same | N | Stock, bill |
 | Fluids in and out | Kind, amount, time | If ordered | Nurse | `fluid_entry` | N | Doctor; daily total |
 | Services | Oxygen, nebuliser and others; start and stop, or number | Yes | Nurse | `service_request`, `charge` | B, W1 | Running bill |
 | Doctor's visit, visiting specialist | Doctor, kind | Yes | Nurse | `charge` | W1 | Doctor's share, bill |
-| Handover | Situation, background, assessment, advice; taken by | Each shift | Nurse | `handover` | N | Next nurse. F has the same four |
+| Handover | Situation, background, assessment, advice; taken by | Each shift | Nurse, Doctor | `handover` | N | Next shift (N COP.2.b) |
+| Incident | Fall, medicine error, near miss, reaction, pressure sore; what happened, action | As it happens | Any clinical role | `incident` | N | Quality report (H MOM.8.c; N MOM.4.b) |
 | Ready for discharge | Doctor's decision | – | Doctor | `admission` | N | Starts part 11 |
 
 | Click | What happens |
 | --- | --- |
-| Give | Shows patient, medicine, dose, route and time to confirm. A dose already given cannot be given again |
+| Give | First identify the patient by wristband scan or Patient ID (H MOM.7.c; N MOM.3.a). Then shows medicine, dose, route and time to confirm. A dose already given cannot be given again |
 | Cancel a service | Reason needed; reverses the charge |
 
 Roles: nurses of the ward; the patient's doctors; the pharmacist sees requests only. Speed: ward list 0.5 s; save a dose
@@ -866,19 +881,21 @@ Roles: nurses of the ward; the patient's doctors; the pharmacist sees requests o
 | Package setup | Price, days, counted from admission, surgery or the day before; what is covered, up to how much | Yes | HA | `package`, `package_item` | N | Bill |
 | Booking | Theatre, date, start, end | Yes | Doctor, theatre nurse | `surgery_booking` | N | Theatre calendar. Overlaps are refused |
 | | Surgeries, surgeons, anaesthetist, team | Yes | same | `surgery_booking_member` | N | Fees, note |
-| | Diagnosis before surgery | Yes | Doctor | `encounter_diagnosis` | N | Note (H) |
+| | Diagnosis before surgery | Yes | Doctor | `encounter_diagnosis` | N | Note (H COP.14.b) |
+| | Moved or cancelled: reason | Yes | same | `surgery_booking` | N | Quality report |
 | Before surgery | Anaesthesia check: fit, fit with conditions, not fit | Yes | Anaesthetist | `clinical_record`; routing exists | N, B | Opens the booking |
-| | Consent: surgery, anaesthesia, blood | Yes | Doctor | `procedure_consent` | N | Checklist (H; N COP.3.c) |
+| | Consent: surgery, by the surgeon; anaesthesia, by the anaesthetist; blood. Procedure, risks, benefits, alternatives, who does it, language | Yes | the person doing it | `procedure_consent` | N | Checklist (H PRE.4.c, e; COP.13.d) |
 | Safety checklist | Right patient, right site, consent signed, allergies, blood thinners; before anaesthesia, before the cut, before leaving | Yes | theatre nurse, surgeon, anaesthetist | `safety_checklist` | N | Surgery cannot start until the first part is done. Questions are settings. F asks similar ones |
-| Theatre note | Start, finish, procedure, findings, implants with batch number, specimen, blood loss, diagnosis after | Procedure, findings | Surgeon | `clinical_record` | N | Summary; specimen to laboratory (N COP.2.a) |
-| | Plan after surgery | Yes | Surgeon, anaesthetist | same | N | Ward orders (H) |
+| Anaesthesia record | Check just before; type; medicines, dose, time; temperature, heart rate and rhythm, breathing, blood pressure, SpO2, CO2 at intervals; events; state after; fit to leave recovery | Yes | Anaesthetist | `anaesthesia_record`, `vital_reading` | N | Ward, summary (H COP.13; N COP.6.f) |
+| Theatre note | Start, finish, procedure, findings, implants with batch number, specimen, blood loss, diagnosis after | Procedure, findings | Surgeon | `clinical_record` | N | Summary; specimen to laboratory (N COP.6.g) |
+| | Plan after surgery | Yes | Surgeon, anaesthetist | same | N | Ward orders (H COP.14.f) |
 | Items used | Item, batch, quantity | Yes | theatre nurse | `stock_movement`, `charge` | W1 | Bill or package |
 | Charges | Reads theatre rent, fees; can be changed with approval | – | Billing | `charge` | W1 | Bill |
 
 | Click | What happens |
 | --- | --- |
 | Book | Creates the anaesthesia check first, as routing does today |
-| Finish | Records the end, adds charges once, sends the patient to recovery. The note must be written before the patient leaves the theatre area (H) |
+| Finish | Records the end, adds charges once, sends the patient to recovery. The note must be written before the patient leaves recovery (H COP.14.e) |
 
 A charge covered by a package shows at ₹0 with its real value kept, so the package's profit can be seen. Roles: doctors and
 nurses of the theatre department; Billing sees charges. Speed: calendar 0.5 s; save 0.5 s. First: today's list.
@@ -887,7 +904,9 @@ nurses of the theatre department; Billing sees charges. Speed: calendar 0.5 s; s
 
 # Part 11. Discharge
 
-Medical discharge and settling the bill are separate steps with a visible timer from the first to the last.
+Medical discharge and settling the bill are separate steps. A visible timer runs as NABH defines it: from the consultant
+approving discharge to the patient leaving the ward (H, indicator 24). Each step below can hold a reason for delay
+(N AAC.6.c).
 
 ## 11.1 Discharge summary
 
@@ -895,18 +914,22 @@ Written by the doctor, saved as `clinical_record` (N), printed on the letterhead
 
 | Field | How it is filled | Req |
 | --- | --- | --- |
-| Name, ID, age, sex, doctor, department, admitted, discharged | Reads | Yes (H) |
-| Reason for admission, complaints, history, examination | Reads the first assessment; editable | Reason (H) |
-| Important findings and results | Reads signed reports; doctor picks | Yes (H) |
-| Diagnosis, code | Reads final diagnoses | Yes (H) |
+| Name, ID, age, sex, doctor, department, admitted, discharged | Reads | Yes |
+| Reason for admission, complaints, history, examination | Reads the first assessment; editable | Reason |
+| Important findings and results | Reads signed reports; doctor picks | Yes |
+| Diagnosis, code | Reads final diagnoses | Yes |
 | Surgery or procedure | Reads theatre notes | If any |
 | Course in hospital, treatment given | Text; medicines read from the chart | Yes |
-| Condition at discharge | Text | Yes (H) |
+| Condition at discharge | Text | Yes |
 | How the patient left | cured, improved, referred, against advice, absconded, died | Yes |
-| Medicines to take home | Reads current medicines; editable | Yes, or "none" (H) |
-| Advice, diet, review date | Text, date | Yes (H) |
-| When and how to get urgent help | Text, from a template | Yes (O) |
+| Medicines to take home | Reads current medicines, beside those taken before admission: keep, stop or change each | Yes, or "none" (H MOM.4.e; N MOM.2.h) |
+| Advice, diet, review date | Text, date | Yes (H AAC.13.c) |
+| When and how to get urgent help | Text, from a template | Yes (H AAC.13.d) |
+| Cause of death | Text and code | If the patient died (H AAC.13.e) |
 | Delivery details | Mother, baby, time, weight | For births |
+
+The 6th edition asks for "standardised content" and names only the marked rows. The other rows come from the older system,
+and any row can be made required or optional. A patient leaving against advice also gets a summary (H AAC.12.d).
 
 ## 11.2 Clearing and the final bill
 
@@ -923,7 +946,7 @@ Written by the doctor, saved as `clinical_record` (N), printed on the letterhead
 
 | Click | What happens |
 | --- | --- |
-| Print provisional | Marked "Provisional", for summary or bill |
+| Print provisional | Marked "Provisional" or "Interim", for summary or bill (N AAC.6.e) |
 | Issue final bill | Refused while tests, returns or unbilled services are open, unless the Billing Head overrides with a reason. F has the same switches |
 | Discharge | Ends the stay and frees the bed for cleaning. Needs a signed summary, and a settled bill or an approved due |
 | Undo discharge | Same day only (O), Hospital Admin, with a reason. If the bed is taken, a new bed is chosen |
@@ -948,7 +971,7 @@ All read the saved records. Nothing is typed and no total is stored twice, so tw
 | Stores | Stock now, opening and closing, received, issued, near expiry, below minimum, past purchases | `stock_balance`, `stock_movement`, `goods_receipt` | Store Keeper, HA |
 | Theatre | List, hours used, cancelled, package profit | `surgery_booking`, `charge` | HA |
 | Medical records | Records by diagnosis code; births, deaths; medico-legal; copy requests and the 72-hour limit | `encounter_diagnosis`, `admission` | HA, new Records role |
-| Quality | Figures NABH asks for (N IMS.2.a). The list is on the blocked site | – | HA |
+| Quality | From the 32 indicators in H: time to first assessment; waiting time for a doctor and for tests; discharge time; reporting errors; medicine errors and reactions; surgeries moved, unplanned returns to theatre, checklist followed; returns to intensive care and emergency; falls; pressure sores; incomplete consent; emergency medicines out of stock | `encounter`, `queue_entry`, `admission`, `surgery_booking`, `incident`, `stock_balance` | HA |
 | Tax | Taxable value and tax by rate | `charge`, `credit_note` | Billing Head, HA |
 
 | Control | What it does |

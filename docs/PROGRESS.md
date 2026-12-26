@@ -22,8 +22,8 @@ Checked on a Mac on 2026-12-27, on this code combined with step 2i: lint, types,
 A new agent starts with [AGENT_HANDOFF.md](AGENT_HANDOFF.md).
 
 [MODULE_DATA_SPEC.md](MODULE_DATA_SPEC.md) (2026-12-26, documentation only): every module
-is written and waits for the owner's check. Open questions have starting values from NABH's clinic software tests, other
-products and web extracts, all changeable by an administrator; NABH's hospital documents have not been read. Its
+is written and waits for the owner's check. Open questions have starting values from NABH's hospital software tests and 6th
+edition standard, other products and web extracts, all changeable by an administrator. No hospital has confirmed them. Its
 measurements show that patient search reads the whole patient table; not fixed.
 
 ## Phase 2, step 2i — Hardening and release readiness (2026-12-26; deployed to Railway)
