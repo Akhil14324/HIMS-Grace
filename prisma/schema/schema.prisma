@@ -1,0 +1,15 @@
+// The schema is split by area, one file each; a module adds its own file here. Tables and owners:
+// docs/PHASE_2_DATA_MODEL.md.
+// CHECK constraints, triggers, sequences, grants and a few indexes are hand-written SQL in
+// prisma/migrations; Prisma does not model them.
+// createdById / updatedById are plain IDs, deliberately without foreign keys.
+
+generator client {
+  provider        = "prisma-client"
+  output          = "../../src/generated/prisma"
+  previewFeatures = ["partialIndexes"]
+}
+
+datasource db {
+  provider = "postgresql"
+}

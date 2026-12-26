@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 
 const file = ".env";
-if (!existsSync(file)) throw new Error(".env is missing. Run scripts/setup-local-db.ps1 first.");
+if (!existsSync(file)) throw new Error(".env is missing. Run scripts/setup-local-db.sh (Mac, Linux) or .ps1 (Windows) first.");
 const current = readFileSync(file, "utf8");
 
 const wanted = {

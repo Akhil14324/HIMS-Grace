@@ -1,0 +1,164 @@
+// Organisation.
+
+enum LocationType {
+  BUILDING
+  FLOOR
+  WARD
+  ROOM
+  COUNTER
+  OTHER
+}
+
+model Hospital {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  code        String   @unique
+  name        String
+  isActive    Boolean  @default(true)
+  version     Int      @default(1)
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+  createdById String?  @db.Uuid
+  updatedById String?  @db.Uuid
+
+  branches  Branch[]
+  userRoles UserRole[]
+
+  @@map("hospital")
+}
+
+model Branch {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  hospitalId  String   @db.Uuid
+  code        String
+  name        String
+  address     String?
+  timezone    String   @default("Asia/Kolkata")
+  isActive    Boolean  @default(true)
+  version     Int      @default(1)
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+  createdById String?  @db.Uuid
+  updatedById String?  @db.Uuid
+  hospital    Hospital @relation(fields: [hospitalId], references: [id], onDelete: Restrict)
+
+  departments        Department[]
+  locations          Location[]
+  serviceDepartments ServiceDepartment[]
+  routingRules       RoutingRule[]
+  userRoles          UserRole[]
+  patients           Patient[]
+  patientConsents    PatientConsent[]
+  visits             Visit[]
+  serviceRequests    ServiceRequest[]
+  emergencyAccesses  EmergencyAccess[]
+
+  @@unique([hospitalId, code])
+  @@map("branch")
+}
+
+/// Departments are rows, not code, so any number can be configured per branch.
+model Department {
+  id          String      @id @default(uuid(7)) @db.Uuid
+  branchId    String      @db.Uuid
+  parentId    String?     @db.Uuid
+  code        String
+  name        String
+  type        String
+  isActive    Boolean     @default(true)
+  version     Int         @default(1)
+  createdAt   DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime    @updatedAt @db.Timestamptz(3)
+  createdById String?     @db.Uuid
+  updatedById String?     @db.Uuid
+  branch      Branch      @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  parent      Department? @relation("DepartmentTree", fields: [parentId, branchId], references: [id, branchId], onDelete: Restrict, onUpdate: Restrict)
+
+  departmentsAsParent              Department[]        @relation("DepartmentTree")
+  locations                        Location[]
+  teams                            Team[]
+  departmentModules                DepartmentModule[]
+  serviceDepartments               ServiceDepartment[]
+  userRoles                        UserRole[]
+  userDepartments                  UserDepartment[]
+  appointments                     Appointment[]
+  encounters                       Encounter[]
+  visits                           Visit[]
+  doctorSchedules                  DoctorSchedule[]
+  queueSetting                     QueueSetting?
+  queueEntries                     QueueEntry[]
+  serviceRequests                  ServiceRequest[]
+  workItemsAsSourceDepartment      WorkItem[]          @relation("WorkSource")
+  workItemsAsDestinationDepartment WorkItem[]          @relation("WorkDestination")
+
+  @@unique([branchId, code])
+  @@unique([id, branchId])
+  @@index([parentId])
+  @@map("department")
+}
+
+model Location {
+  id           String       @id @default(uuid(7)) @db.Uuid
+  branchId     String       @db.Uuid
+  parentId     String?      @db.Uuid
+  departmentId String?      @db.Uuid
+  type         LocationType
+  code         String
+  name         String
+  isActive     Boolean      @default(true)
+  version      Int          @default(1)
+  createdAt    DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime     @updatedAt @db.Timestamptz(3)
+  createdById  String?      @db.Uuid
+  updatedById  String?      @db.Uuid
+  branch       Branch       @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  parent       Location?    @relation("LocationTree", fields: [parentId, branchId], references: [id, branchId], onDelete: Restrict, onUpdate: Restrict)
+  department   Department?  @relation(fields: [departmentId, branchId], references: [id, branchId], onDelete: Restrict, onUpdate: Restrict)
+
+  locationsAsParent Location[]    @relation("LocationTree")
+  appointments      Appointment[]
+  encounters        Encounter[]
+  queueEntries      QueueEntry[]
+
+  @@unique([branchId, code])
+  @@unique([id, branchId])
+  @@map("location")
+}
+
+model Team {
+  id           String     @id @default(uuid(7)) @db.Uuid
+  departmentId String     @db.Uuid
+  code         String
+  name         String
+  isActive     Boolean    @default(true)
+  version      Int        @default(1)
+  createdAt    DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime   @updatedAt @db.Timestamptz(3)
+  createdById  String?    @db.Uuid
+  updatedById  String?    @db.Uuid
+  department   Department @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+
+  teamMembers      TeamMember[]
+  routingRuleSteps RoutingRuleStep[]
+  workItems        WorkItem[]
+
+  @@unique([departmentId, code])
+  @@unique([id, departmentId])
+  @@map("team")
+}
+
+model TeamMember {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  teamId      String    @db.Uuid
+  userId      String    @db.Uuid
+  validFrom   DateTime  @default(now()) @db.Timestamptz(3)
+  validTo     DateTime? @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
+  createdById String?   @db.Uuid
+  updatedById String?   @db.Uuid
+  team        Team      @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  user        User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([teamId, userId, validFrom])
+  @@map("team_member")
+}

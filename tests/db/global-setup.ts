@@ -11,9 +11,9 @@ export default function setup() {
   const env = { ...process.env, MIGRATION_DATABASE_URL: url };
   const run = (...args: string[]) => execFileSync(process.execPath, args, { env, stdio: "pipe" });
   // Replays every migration on the empty shadow database, and fails if the result differs
-  // from schema.prisma. `prisma migrate dev` needs this to work.
+  // from prisma/schema. `prisma migrate dev` needs this to work.
   run("node_modules/prisma/build/index.js", "migrate", "diff", "--from-migrations", "prisma/migrations",
-    "--to-schema", "prisma/schema.prisma", "--exit-code");
+    "--to-schema", "prisma/schema", "--exit-code");
   run("node_modules/prisma/build/index.js", "migrate", "deploy");
   // Twice: the seed must be safe to repeat.
   run("node_modules/tsx/dist/cli.mjs", "prisma/seed.ts");

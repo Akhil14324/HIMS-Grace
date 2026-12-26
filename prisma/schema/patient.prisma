@@ -1,0 +1,290 @@
+// Patient.
+
+enum Sex {
+  FEMALE
+  MALE
+  OTHER
+  UNKNOWN
+}
+
+enum PatientStatus {
+  ACTIVE
+  TEMPORARY
+  INACTIVE
+  MERGED
+  DECEASED
+}
+
+enum AllergyStatus {
+  NOT_ASKED
+  NONE_KNOWN
+  RECORDED
+}
+
+enum IdentifierType {
+  ABHA
+  EXTERNAL_MRN
+  OTHER
+}
+
+enum MergeStatus {
+  REQUESTED
+  APPROVED
+  REJECTED
+  REVERSED
+}
+
+enum ConsentStatus {
+  GIVEN
+  WITHDRAWN
+  DECLINED
+  UNAVAILABLE
+}
+
+enum ConsentGiver {
+  PATIENT
+  GUARDIAN
+}
+
+enum ClinicalEntryStatus {
+  ACTIVE
+  RESOLVED
+  ENTERED_IN_ERROR
+}
+
+/// `uhid` is the Permanent Patient ID: assigned once, never reused or edited.
+model Patient {
+  id                 String        @id @default(uuid(7)) @db.Uuid
+  uhid               String        @unique
+  givenName          String
+  familyName         String?
+  sex                Sex           @default(UNKNOWN)
+  dateOfBirth        DateTime?     @db.Date
+  dobEstimated       Boolean       @default(false)
+  mobile             String?
+  noMobileReason     String?
+  email              String?
+  addressLine        String?
+  city               String?
+  state              String?
+  postalCode         String?
+  status             PatientStatus @default(ACTIVE)
+  allergyStatus      AllergyStatus @default(NOT_ASKED)
+  mergedIntoId       String?       @db.Uuid
+  registeredBranchId String        @db.Uuid
+  version            Int           @default(1)
+  createdAt          DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime      @updatedAt @db.Timestamptz(3)
+  createdById        String?       @db.Uuid
+  updatedById        String?       @db.Uuid
+  mergedInto         Patient?      @relation("MergedInto", fields: [mergedIntoId], references: [id], onDelete: Restrict)
+  registeredBranch   Branch        @relation(fields: [registeredBranchId], references: [id], onDelete: Restrict)
+
+  user                    User?
+  patientsAsMergedInto    Patient[]           @relation("MergedInto")
+  patientIdentifiers      PatientIdentifier[]
+  patientContacts         PatientContact[]
+  patientHistories        PatientHistory[]
+  patientMergesAsSource   PatientMerge[]      @relation("MergeSource")
+  patientMergesAsSurvivor PatientMerge[]      @relation("MergeSurvivor")
+  patientConsents         PatientConsent[]
+  patientAllergies        PatientAllergy[]
+  patientConditions       PatientCondition[]
+  patientCoverages        PatientCoverage[]
+  appointments            Appointment[]
+  visits                  Visit[]
+  serviceRequests         ServiceRequest[]
+  workItems               WorkItem[]
+  emergencyAccesses       EmergencyAccess[]
+
+  @@index([mobile])
+  @@index([dateOfBirth])
+  @@index([mergedIntoId])
+  @@index([familyName, givenName])
+  @@map("patient")
+}
+
+/// Other systems' numbers. The UHID lives only on Patient.
+model PatientIdentifier {
+  id          String         @id @default(uuid(7)) @db.Uuid
+  patientId   String         @db.Uuid
+  type        IdentifierType
+  value       String
+  issuer      String         @default("")
+  isActive    Boolean        @default(true)
+  version     Int            @default(1)
+  createdAt   DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime       @updatedAt @db.Timestamptz(3)
+  createdById String?        @db.Uuid
+  updatedById String?        @db.Uuid
+  patient     Patient        @relation(fields: [patientId], references: [id], onDelete: Restrict)
+
+  @@unique([type, issuer, value], map: "patient_identifier_active_key", where: raw("\"isActive\""))
+  @@index([patientId])
+  @@map("patient_identifier")
+}
+
+model PatientContact {
+  id           String           @id @default(uuid(7)) @db.Uuid
+  patientId    String           @db.Uuid
+  relationship String
+  name         String
+  phone        String
+  isGuardian   Boolean          @default(false)
+  isEmergency  Boolean          @default(false)
+  version      Int              @default(1)
+  createdAt    DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime         @updatedAt @db.Timestamptz(3)
+  createdById  String?          @db.Uuid
+  updatedById  String?          @db.Uuid
+  patient      Patient          @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  consents     PatientConsent[]
+
+  @@index([patientId])
+  @@map("patient_contact")
+}
+
+/// Append-only.
+model PatientHistory {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  patientId      String   @db.Uuid
+  changedAt      DateTime @default(now()) @db.Timestamptz(3)
+  changedById    String   @db.Uuid
+  changedFields  String[]
+  previousValues Json
+  reason         String?
+  patient        Patient  @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  changedBy      User     @relation(fields: [changedById], references: [id], onDelete: Restrict)
+
+  @@index([patientId, changedAt])
+  @@map("patient_history")
+}
+
+model PatientMerge {
+  id            String      @id @default(uuid(7)) @db.Uuid
+  sourceId      String      @db.Uuid
+  survivorId    String      @db.Uuid
+  status        MergeStatus @default(REQUESTED)
+  reason        String
+  requestedById String      @db.Uuid
+  approvedById  String?     @db.Uuid
+  approvedAt    DateTime?   @db.Timestamptz(3)
+  reversedById  String?     @db.Uuid
+  reversedAt    DateTime?   @db.Timestamptz(3)
+  createdAt     DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime    @updatedAt @db.Timestamptz(3)
+  source        Patient     @relation("MergeSource", fields: [sourceId], references: [id], onDelete: Restrict)
+  survivor      Patient     @relation("MergeSurvivor", fields: [survivorId], references: [id], onDelete: Restrict)
+  requestedBy   User        @relation("MergeRequestedBy", fields: [requestedById], references: [id], onDelete: Restrict)
+  approvedBy    User?       @relation("MergeApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
+  reversedBy    User?       @relation("MergeReversedBy", fields: [reversedById], references: [id], onDelete: Restrict)
+
+  @@unique([sourceId], map: "patient_merge_approved_key", where: raw("\"status\" = 'APPROVED'"))
+  @@map("patient_merge")
+}
+
+/// Append-only: a withdrawal is a new row.
+/// The wording patients are asked about. A version is used only once management approves it.
+model ConsentPolicy {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  purpose      String
+  version      String
+  title        String
+  statement    String
+  /// A privacy notice is received or not; it cannot be withdrawn.
+  isNotice     Boolean   @default(false)
+  isActive     Boolean   @default(true)
+  createdAt    DateTime  @default(now()) @db.Timestamptz(3)
+  createdById  String?   @db.Uuid
+  approvedById String?   @db.Uuid
+  approvedAt   DateTime? @db.Timestamptz(3)
+  createdBy    User?     @relation("PolicyDraftedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  approvedBy   User?     @relation("PolicyApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
+
+  @@unique([purpose, version])
+  @@map("consent_policy")
+}
+
+model PatientConsent {
+  id            String          @id @default(uuid(7)) @db.Uuid
+  patientId     String          @db.Uuid
+  purpose       String
+  noticeVersion String
+  status        ConsentStatus
+  recordedById  String          @db.Uuid
+  recordedAt    DateTime        @default(now()) @db.Timestamptz(3)
+  branchId      String          @db.Uuid
+  /// Null when consent could not be obtained.
+  givenBy       ConsentGiver?
+  contactId     String?         @db.Uuid
+  note          String?
+  patient       Patient         @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  recordedBy    User            @relation(fields: [recordedById], references: [id], onDelete: Restrict)
+  branch        Branch          @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  contact       PatientContact? @relation(fields: [contactId], references: [id], onDelete: Restrict)
+
+  @@index([patientId, purpose, recordedAt])
+  @@map("patient_consent")
+}
+
+model PatientAllergy {
+  id           String              @id @default(uuid(7)) @db.Uuid
+  patientId    String              @db.Uuid
+  substance    String
+  reaction     String?
+  severity     String?
+  status       ClinicalEntryStatus @default(ACTIVE)
+  verifiedById String?             @db.Uuid
+  verifiedAt   DateTime?           @db.Timestamptz(3)
+  recordedById String              @db.Uuid
+  version      Int                 @default(1)
+  createdAt    DateTime            @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime            @updatedAt @db.Timestamptz(3)
+  patient      Patient             @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  verifiedBy   User?               @relation("AllergyVerifiedBy", fields: [verifiedById], references: [id], onDelete: Restrict)
+  recordedBy   User                @relation("AllergyRecordedBy", fields: [recordedById], references: [id], onDelete: Restrict)
+
+  @@index([patientId, status])
+  @@map("patient_allergy")
+}
+
+model PatientCondition {
+  id           String              @id @default(uuid(7)) @db.Uuid
+  patientId    String              @db.Uuid
+  description  String
+  status       ClinicalEntryStatus @default(ACTIVE)
+  sinceDate    DateTime?           @db.Date
+  verifiedById String?             @db.Uuid
+  recordedById String              @db.Uuid
+  version      Int                 @default(1)
+  createdAt    DateTime            @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime            @updatedAt @db.Timestamptz(3)
+  patient      Patient             @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  verifiedBy   User?               @relation("ConditionVerifiedBy", fields: [verifiedById], references: [id], onDelete: Restrict)
+  recordedBy   User                @relation("ConditionRecordedBy", fields: [recordedById], references: [id], onDelete: Restrict)
+
+  @@index([patientId, status])
+  @@map("patient_condition")
+}
+
+model PatientCoverage {
+  id                   String    @id @default(uuid(7)) @db.Uuid
+  patientId            String    @db.Uuid
+  payerName            String
+  tpaName              String?
+  policyNumber         String
+  memberId             String?
+  relationshipToHolder String
+  validFrom            DateTime? @db.Date
+  validTo              DateTime? @db.Date
+  isActive             Boolean   @default(true)
+  version              Int       @default(1)
+  createdAt            DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt            DateTime  @updatedAt @db.Timestamptz(3)
+  createdById          String?   @db.Uuid
+  updatedById          String?   @db.Uuid
+  patient              Patient   @relation(fields: [patientId], references: [id], onDelete: Restrict)
+
+  @@index([patientId, isActive])
+  @@map("patient_coverage")
+}

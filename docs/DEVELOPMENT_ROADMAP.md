@@ -1,6 +1,8 @@
 # Development roadmap
 
-Proposed order. Confirm scope with the product owner before starting each phase.
+**Order replaced on 2026-12-27.** The approved [build blueprint](BUILD_BLUEPRINT.md) sets the order:
+shared core with prices and billing first, then departments in parallel. The table below still gives
+each module's phase number, which `src/modules/registry.ts` stores; it no longer gives the order.
 
 | Phase | Scope | Depends on |
 | --- | --- | --- |

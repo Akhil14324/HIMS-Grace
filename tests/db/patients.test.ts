@@ -147,6 +147,20 @@ describe("finding and reading", () => {
     // Not yet under this nurse's care, so refused.
     await expect(patients.reviewClinicalEntry(mine.nurse, id, "allergy", entry.id, "verify")).rejects.toThrow();
   });
+
+  it("records an allergy once, however it is typed and however many people add it", async () => {
+    const { id } = await register(mine.desk);
+    const add = (substance: string) => patients.addAllergy(mine.desk, id, { substance, reaction: "", severity: "" });
+    const results = await Promise.allSettled([add("Fictionomycin"), add("fictionomycin ")]);
+    expect(results.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
+    await expect(add("  FICTIONOMYCIN")).rejects.toThrow(/already recorded/);
+    await add("Fictionomycin forte");
+    expect(await db().patientAllergy.count({ where: { patientId: id } })).toBe(2);
+
+    // Once withdrawn as a mistake, it can be recorded again.
+    await db().patientAllergy.updateMany({ where: { patientId: id }, data: { status: "ENTERED_IN_ERROR" } });
+    await add("Fictionomycin");
+  });
 });
 
 describe("merging (D11)", () => {
@@ -179,6 +193,8 @@ describe("merging (D11)", () => {
     expect(survivor).toMatchObject({ allergyStatus: "RECORDED", mergedUhids: [retire.uhid] });
     expect((await patients.searchPatients(mine.desk, retire.uhid)).map((p) => p.id)).toEqual([keep.id]);
     expect(await patients.resolvePatientId(retire.uhid)).toBe(keep.id);
+    // The merged record's allergy counts as the survivor's.
+    await expect(patients.addAllergy(mine.desk, keep.id, { substance: "fictionomycin", reaction: "", severity: "" })).rejects.toThrow(/already recorded/);
     await expect(patients.addContact(mine.desk, retire.id, { name: "A", relationship: "B", phone: phone(), isGuardian: false })).rejects.toThrow(/merged/);
 
     await merges.reverseMerge(mine.admin, request.id);

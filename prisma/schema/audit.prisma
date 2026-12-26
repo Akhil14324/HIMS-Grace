@@ -1,0 +1,57 @@
+// Audit and emergency access.
+
+enum AuditOutcome {
+  SUCCESS
+  DENIED
+  FAILED
+}
+
+enum ReviewOutcome {
+  JUSTIFIED
+  NOT_JUSTIFIED
+}
+
+/// The security record. Append-only. Holds IDs and field names, never patient values.
+model AuditLog {
+  id         String       @id @default(uuid(7)) @db.Uuid
+  occurredAt DateTime     @default(now()) @db.Timestamptz(3)
+  actorId    String?      @db.Uuid
+  sessionId  String?      @db.Uuid
+  action     String
+  outcome    AuditOutcome
+  entityType String
+  entityId   String?
+  patientId  String?      @db.Uuid
+  branchId   String?      @db.Uuid
+  ipAddress  String?
+  requestId  String
+  metadata   Json?
+
+  @@index([entityType, entityId, occurredAt])
+  @@index([patientId, occurredAt])
+  @@index([actorId, occurredAt])
+  @@map("audit_log")
+}
+
+model EmergencyAccess {
+  id            String         @id @default(uuid(7)) @db.Uuid
+  userId        String         @db.Uuid
+  patientId     String         @db.Uuid
+  branchId      String         @db.Uuid
+  reason        String
+  startedAt     DateTime       @default(now()) @db.Timestamptz(3)
+  expiresAt     DateTime       @db.Timestamptz(3)
+  endedAt       DateTime?      @db.Timestamptz(3)
+  reviewedById  String?        @db.Uuid
+  reviewedAt    DateTime?      @db.Timestamptz(3)
+  reviewOutcome ReviewOutcome?
+  reviewNote    String?
+  user          User           @relation("EmergencyUser", fields: [userId], references: [id], onDelete: Restrict)
+  reviewedBy    User?          @relation("EmergencyReviewer", fields: [reviewedById], references: [id], onDelete: Restrict)
+  patient       Patient        @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  branch        Branch         @relation(fields: [branchId], references: [id], onDelete: Restrict)
+
+  @@index([patientId])
+  @@index([reviewedAt, startedAt])
+  @@map("emergency_access")
+}

@@ -1,0 +1,89 @@
+// Availability, queue rules and history.
+
+/// One consulting session on one weekday. Several rows make a week.
+model DoctorSchedule {
+  id               String     @id @default(uuid(7)) @db.Uuid
+  userId           String     @db.Uuid
+  branchId         String     @db.Uuid
+  departmentId     String     @db.Uuid
+  /// 0 is Sunday. Times are minutes after midnight in the branch's time zone.
+  weekday          Int
+  startMinute      Int
+  endMinute        Int
+  breakStartMinute Int?
+  breakEndMinute   Int?
+  slotMinutes      Int        @default(15)
+  isActive         Boolean    @default(true)
+  createdAt        DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime   @updatedAt @db.Timestamptz(3)
+  createdById      String?    @db.Uuid
+  updatedById      String?    @db.Uuid
+  user             User       @relation(fields: [userId], references: [id], onDelete: Restrict)
+  department       Department @relation(fields: [departmentId, branchId], references: [id, branchId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([userId, weekday])
+  @@index([departmentId])
+  @@map("doctor_schedule")
+}
+
+/// Leave or any other time a doctor cannot be booked. It applies in every branch.
+model DoctorLeave {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  userId      String    @db.Uuid
+  startsAt    DateTime  @db.Timestamptz(3)
+  endsAt      DateTime  @db.Timestamptz(3)
+  cancelledAt DateTime? @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
+  createdById String?   @db.Uuid
+  updatedById String?   @db.Uuid
+  user        User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId, startsAt])
+  @@map("doctor_leave")
+}
+
+/// How one department numbers its tokens. Numbering restarts every day.
+model QueueSetting {
+  departmentId String     @id @db.Uuid
+  tokenPrefix  String
+  startNumber  Int        @default(1)
+  createdAt    DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime   @updatedAt @db.Timestamptz(3)
+  updatedById  String?    @db.Uuid
+  department   Department @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+
+  @@map("queue_setting")
+}
+
+/// Append-only.
+model AppointmentEvent {
+  id            String             @id @default(uuid(7)) @db.Uuid
+  appointmentId String             @db.Uuid
+  fromStatus    AppointmentStatus?
+  toStatus      AppointmentStatus
+  fromStart     DateTime?          @db.Timestamptz(3)
+  toStart       DateTime           @db.Timestamptz(3)
+  note          String?
+  actorId       String             @db.Uuid
+  occurredAt    DateTime           @default(now()) @db.Timestamptz(3)
+  appointment   Appointment        @relation(fields: [appointmentId], references: [id], onDelete: Restrict)
+
+  @@index([appointmentId, occurredAt])
+  @@map("appointment_event")
+}
+
+/// Append-only.
+model EncounterEvent {
+  id          String           @id @default(uuid(7)) @db.Uuid
+  encounterId String           @db.Uuid
+  fromStatus  EncounterStatus?
+  toStatus    EncounterStatus
+  note        String?
+  actorId     String           @db.Uuid
+  occurredAt  DateTime         @default(now()) @db.Timestamptz(3)
+  encounter   Encounter        @relation(fields: [encounterId], references: [id], onDelete: Restrict)
+
+  @@index([encounterId, occurredAt])
+  @@map("encounter_event")
+}

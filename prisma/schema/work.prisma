@@ -1,0 +1,187 @@
+// Work and routing.
+
+enum ServiceRequestStatus {
+  ROUTED
+  UNROUTED
+  COMPLETED
+  CANCELLED
+}
+
+enum WorkItemStatus {
+  BLOCKED
+  PENDING
+  ACCEPTED
+  IN_PROGRESS
+  ON_HOLD
+  COMPLETED
+  REJECTED
+  CANCELLED
+}
+
+enum PendingOn {
+  DEPARTMENT
+  ROLE
+  USER
+  DEPENDENCY
+  PATIENT
+  EXTERNAL
+  NONE
+}
+
+enum DependencyType {
+  MUST_COMPLETE
+}
+
+model ServiceRequest {
+  id                 String               @id @default(uuid(7)) @db.Uuid
+  number             String               @unique
+  patientId          String               @db.Uuid
+  branchId           String               @db.Uuid
+  visitId            String?              @db.Uuid
+  encounterId        String?              @db.Uuid
+  serviceId          String               @db.Uuid
+  sourceDepartmentId String               @db.Uuid
+  requestedById      String               @db.Uuid
+  priority           Priority             @default(ROUTINE)
+  status             ServiceRequestStatus
+  routingRuleId      String?              @db.Uuid
+  idempotencyKey     String               @unique
+  version            Int                  @default(1)
+  createdAt          DateTime             @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime             @updatedAt @db.Timestamptz(3)
+  patient            Patient              @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  branch             Branch               @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  visit              Visit?               @relation(fields: [visitId, patientId, branchId], references: [id, patientId, branchId], onDelete: Restrict, onUpdate: Restrict)
+  encounter          Encounter?           @relation(fields: [encounterId, visitId], references: [id, visitId], onDelete: Restrict, onUpdate: Restrict)
+  service            Service              @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  sourceDepartment   Department           @relation(fields: [sourceDepartmentId, branchId], references: [id, branchId], onDelete: Restrict, onUpdate: Restrict)
+  requestedBy        User                 @relation(fields: [requestedById], references: [id], onDelete: Restrict)
+  routingRule        RoutingRule?         @relation(fields: [routingRuleId], references: [id], onDelete: Restrict)
+
+  workItems WorkItem[]
+
+  @@unique([id, patientId, branchId])
+  @@index([status])
+  @@index([patientId, createdAt])
+  @@map("service_request")
+}
+
+model WorkItem {
+  id                      String             @id @default(uuid(7)) @db.Uuid
+  number                  String             @unique
+  requestId               String?            @db.Uuid
+  stepKey                 String?
+  patientId               String             @db.Uuid
+  branchId                String             @db.Uuid
+  visitId                 String?            @db.Uuid
+  encounterId             String?            @db.Uuid
+  serviceId               String             @db.Uuid
+  sourceDepartmentId      String             @db.Uuid
+  destinationDepartmentId String             @db.Uuid
+  serviceDepartmentId     String?            @db.Uuid
+  requestedById           String             @db.Uuid
+  pendingOn               PendingOn          @default(DEPARTMENT)
+  pendingRoleId           String?            @db.Uuid
+  assignedUserId          String?            @db.Uuid
+  assignedTeamId          String?            @db.Uuid
+  priority                Priority           @default(ROUTINE)
+  status                  WorkItemStatus     @default(PENDING)
+  dueAt                   DateTime?          @db.Timestamptz(3)
+  acceptedAt              DateTime?          @db.Timestamptz(3)
+  completedAt             DateTime?          @db.Timestamptz(3)
+  completedById           String?            @db.Uuid
+  outcome                 String?
+  completionNote          String?
+  rejectionReason         String?
+  cancelReason            String?
+  version                 Int                @default(1)
+  createdAt               DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt               DateTime           @updatedAt @db.Timestamptz(3)
+  request                 ServiceRequest?    @relation(fields: [requestId, patientId, branchId], references: [id, patientId, branchId], onDelete: Restrict, onUpdate: Restrict)
+  patient                 Patient            @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  visit                   Visit?             @relation(fields: [visitId, patientId, branchId], references: [id, patientId, branchId], onDelete: Restrict, onUpdate: Restrict)
+  encounter               Encounter?         @relation(fields: [encounterId, visitId], references: [id, visitId], onDelete: Restrict, onUpdate: Restrict)
+  service                 Service            @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  sourceDepartment        Department         @relation("WorkSource", fields: [sourceDepartmentId, branchId], references: [id, branchId], onDelete: Restrict, onUpdate: Restrict)
+  destinationDepartment   Department         @relation("WorkDestination", fields: [destinationDepartmentId, branchId], references: [id, branchId], onDelete: Restrict, onUpdate: Restrict)
+  serviceDepartment       ServiceDepartment? @relation(fields: [serviceDepartmentId], references: [id], onDelete: Restrict)
+  requestedBy             User               @relation("WorkRequestedBy", fields: [requestedById], references: [id], onDelete: Restrict)
+  pendingRole             Role?              @relation(fields: [pendingRoleId], references: [id], onDelete: Restrict)
+  assignedUser            User?              @relation("WorkAssignedTo", fields: [assignedUserId], references: [id], onDelete: Restrict)
+  assignedTeam            Team?              @relation(fields: [assignedTeamId, destinationDepartmentId], references: [id, departmentId], onDelete: Restrict, onUpdate: Restrict)
+  completedBy             User?              @relation("WorkCompletedBy", fields: [completedById], references: [id], onDelete: Restrict)
+
+  workItemDocuments               WorkItemDocument[]
+  workItemDependenciesAsWorkItem  WorkItemDependency[] @relation("DependencyOwner")
+  workItemDependenciesAsDependsOn WorkItemDependency[] @relation("DependencyTarget")
+  workItemEvents                  WorkItemEvent[]
+
+  @@unique([requestId, stepKey])
+  @@index([destinationDepartmentId, status, priority, dueAt])
+  @@index([assignedUserId, status])
+  @@index([patientId, createdAt])
+  @@index([encounterId])
+  @@map("work_item")
+}
+
+/// Checklist only; no file storage in Phase 2.
+model WorkItemDocument {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  workItemId    String    @db.Uuid
+  documentType  String
+  isMandatory   Boolean   @default(true)
+  satisfiedById String?   @db.Uuid
+  satisfiedAt   DateTime? @db.Timestamptz(3)
+  note          String?
+  createdAt     DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime  @updatedAt @db.Timestamptz(3)
+  workItem      WorkItem  @relation(fields: [workItemId], references: [id], onDelete: Restrict)
+  satisfiedBy   User?     @relation(fields: [satisfiedById], references: [id], onDelete: Restrict)
+
+  @@unique([workItemId, documentType])
+  @@map("work_item_document")
+}
+
+model WorkItemDependency {
+  id          String         @id @default(uuid(7)) @db.Uuid
+  workItemId  String         @db.Uuid
+  dependsOnId String         @db.Uuid
+  type        DependencyType @default(MUST_COMPLETE)
+  createdAt   DateTime       @default(now()) @db.Timestamptz(3)
+  workItem    WorkItem       @relation("DependencyOwner", fields: [workItemId], references: [id], onDelete: Restrict)
+  dependsOn   WorkItem       @relation("DependencyTarget", fields: [dependsOnId], references: [id], onDelete: Restrict)
+
+  @@unique([workItemId, dependsOnId])
+  @@map("work_item_dependency")
+}
+
+/// Business history of a task. Append-only.
+model WorkItemEvent {
+  id         String          @id @default(uuid(7)) @db.Uuid
+  workItemId String          @db.Uuid
+  occurredAt DateTime        @default(now()) @db.Timestamptz(3)
+  actorId    String          @db.Uuid
+  type       String
+  fromStatus WorkItemStatus?
+  toStatus   WorkItemStatus?
+  details    Json?
+  workItem   WorkItem        @relation(fields: [workItemId], references: [id], onDelete: Restrict)
+  actor      User            @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([workItemId, occurredAt])
+  @@map("work_item_event")
+}
+
+/// No foreign keys by design. Payloads hold IDs only.
+model OutboxEvent {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  name        String
+  payload     Json
+  occurredAt  DateTime  @default(now()) @db.Timestamptz(3)
+  processedAt DateTime? @db.Timestamptz(3)
+  attempts    Int       @default(0)
+  lastError   String?
+
+  @@index([occurredAt], map: "outbox_event_unprocessed_idx", where: raw("\"processedAt\" IS NULL"))
+  @@map("outbox_event")
+}

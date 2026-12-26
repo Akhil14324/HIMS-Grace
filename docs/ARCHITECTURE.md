@@ -21,7 +21,7 @@ src/
   platform/            Cross-cutting contracts (types only)
   server/              Server-only infrastructure: env, database client
   lib/  hooks/         Small shared utilities
-prisma/schema.prisma   Draft core data model
+prisma/schema/         Data model, one file per area
 ```
 
 ## Layering

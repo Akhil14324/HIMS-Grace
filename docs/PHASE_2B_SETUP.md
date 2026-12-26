@@ -6,7 +6,7 @@
 
 | Item | Where |
 | --- | --- |
-| Schema, 44 tables | `prisma/schema.prisma` |
+| Schema, 44 tables | `prisma/schema/` (one file per area since 2026-12-27) |
 | Migrations: tables, then hand-written rules and grants | `prisma/migrations/` |
 | Fictional seed, safe to repeat, local databases only | `prisma/seed.ts` |
 | Database users, databases and `.env` | `scripts/setup-local-db.ps1` |

@@ -1,5 +1,26 @@
 # Progress
 
+## Wave 0 — Preparing for the parallel build (2026-12-27, local; not yet checked by hand)
+
+The owner approved [BUILD_BLUEPRINT.md](BUILD_BLUEPRINT.md), which now sets the order of work.
+
+Working:
+- Administration, Department routes: an administrator adds a service's steps for one branch, sees which
+  department performs each, and switches a route off. A route in use is replaced, not edited
+- More tests for the duplicate-allergy check from step 2i, including merged records
+- `scripts/setup-local-db.sh` sets up a Mac or Linux computer
+- The schema is split into `prisma/schema/`, one file per area. No table changed and there is no migration
+
+Not built: teams and required documents on the routing screen. Existing duplicate allergies are not
+cleaned up; mark the extra one as entered in error.
+
+Next: [WAVE_1_DATA_MODEL.md](WAVE_1_DATA_MODEL.md) is **proposed** and needs the owner's check.
+
+Checked on a Mac on 2026-12-27, on this code combined with step 2i: lint, types, build, 90 unit tests,
+160 database tests and 55 browser tests pass. Not checked: the hosted site after this push.
+
+A new agent starts with [AGENT_HANDOFF.md](AGENT_HANDOFF.md).
+
 ## Phase 2, step 2i — Hardening and release readiness (2026-12-26; deployed to Railway)
 
 - A limit on failed sign-ins per source address, and source addresses in the audit log

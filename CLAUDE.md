@@ -17,7 +17,8 @@ research session and is not an instruction for work in this repository.
   separately: do not deploy, create a remote repository, or connect to a production database.
 - Never use real patient information. Demo data must be obviously fictional and labelled.
 - Never hardcode credentials. Never add temporary or insecure authentication.
-- Build in phases; do not implement all modules at once.
+- Build the shared core first, then modules in parallel, in the waves of `docs/BUILD_BLUEPRINT.md`
+  (approved 2026-12-27; replaces "do not implement all modules at once").
 - Always distinguish working functionality from placeholders, in the UI and in docs.
 
 ## Commands
@@ -33,11 +34,13 @@ npx playwright test tests/e2e/patients.spec.ts -g "name"           # one browser
 npm run db:migrate && npm run db:seed             # apply migrations; load fictional data and roles
 ```
 
-- Setup is in `README.md` (Windows script) and `docs/BACKEND_SETUP.md` (other systems).
+- Setup is in `README.md` (a script for Windows and one for Mac and Linux).
 - `npm run typecheck` generates route types (`PageProps<"/...">`) first; plain `tsc` can fail without them.
 - Database and browser tests migrate and seed `TEST_DATABASE_URL` themselves. It must be local and end in
   `_test`. They also need `SHADOW_DATABASE_URL` (database tests) and `TEST_APP_DATABASE_URL`.
-- Browser tests default to installed Edge; set `E2E_BROWSER_CHANNEL=chrome` to use Chrome.
+- Browser tests default to installed Edge; set `E2E_BROWSER_CHANNEL=chrome` to use Chrome. On a computer
+  with 8 GB of memory add `-- --workers=2`; with more, slow saves time out.
+- The schema is `prisma/schema/`, one file per area; a new module adds its own file.
 - `src/generated/prisma` is generated and git-ignored; run `npm run db:generate` after a schema change.
 
 ## How a request flows

@@ -50,7 +50,8 @@ database ownership is enough on a standard PostgreSQL).
 Keep development, test and production databases separate. Take backups and test a restore before
 storing anything that matters: see [OPERATIONS.md](OPERATIONS.md). Nothing does it automatically.
 
-For a local development machine, `scripts/setup-local-db.ps1` does all of this and writes `.env`
+For a local development machine, `scripts/setup-local-db.ps1` (Windows) or `scripts/setup-local-db.sh`
+(Mac, Linux) does all of this and writes `.env`
 (see the [README](../README.md)).
 
 ## Environment variables
@@ -82,7 +83,7 @@ URLs and check that the connection works; this has not been tested.
 ## Migrations
 
 Migrations are in `prisma/migrations/`. They include hand-written constraints, triggers and grants
-that `schema.prisma` cannot express.
+that `prisma/schema/` cannot express.
 
 | Command | Use |
 | --- | --- |
