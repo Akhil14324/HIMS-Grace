@@ -100,7 +100,7 @@ interface Staff { branch: Branch; admin: Actor; desks: Actor[]; doctors: Person[
 const doctorNames = ["Dr Anita Demo", "Dr Rahul Demo", "Dr Kavya Demo", "Dr Imran Demo", "Dr Leela Demo", "Dr Thomas Demo"];
 const clinics = ["GENMED", "GENMED", "CARD", "PAED", "GENSURG", "EMERG"];
 
-async function staff(setup: Actor, branches: Branch[], say: (line: string) => void) {
+async function staff(setup: Actor, branches: Branch[], showPassword?: (line: string) => void) {
   const db = getDb();
   /** Creates the account unless it exists. Clinical roles are approved by the second administrator. */
   async function account(employeeId: string, name: string, roleCode: string, branch: Branch, dept = "", approver?: Actor, show = false) {
@@ -110,7 +110,7 @@ async function staff(setup: Actor, branches: Branch[], say: (line: string) => vo
       const made = await users.createUser(setup, { employeeId, name, email: "" });
       id = made.id;
       // Shown at once, because it cannot be read back. The other accounts' passwords are known to nobody.
-      if (show) say(`  ${employeeId.padEnd(15)} ${made.password.padEnd(24)} ${roleCode}, ${branch.code}`);
+      if (show) showPassword?.(`  ${employeeId.padEnd(15)} ${made.password.padEnd(24)} ${roleCode}, ${branch.code}`);
     }
     if (!(await db.userRole.count({ where: { userId: id, revokedAt: null } }))) {
       await users.assignRole(setup, id, {
@@ -471,7 +471,9 @@ async function special({ admin, desks, doctors, nurses }: Staff, index: number) 
   }
 }
 
-export async function loadDemo(say: (line: string) => void = console.log, perBranch = [90, 45, 45]) {
+const PER_BRANCH = [90, 45, 45];
+
+export async function loadDemo({ say = console.log as (line: string) => void, showPasswords = false } = {}) {
   await assertDemoOnly();
   const db = getDb();
   const today = localParts(new Date(), ZONE).date;
@@ -488,14 +490,16 @@ export async function loadDemo(say: (line: string) => void = console.log, perBra
     say("1/5 Hospitals, branches and departments");
     const branches = await places();
     say("2/5 Staff");
-    say("One-time passwords follow. Copy them now: they are not stored. Each person chooses a new one at first sign-in.");
-    const teams = await staff(setup, branches, say);
+    say(showPasswords
+      ? "One-time passwords follow. Copy them now: they are not stored. Each person chooses a new one at first sign-in."
+      : "Passwords are not shown. Reset the ones you need under Administration, Users.");
+    const teams = await staff(setup, branches, showPasswords ? say : undefined);
     await wording(setup, teams[0].admin);
     for (const team of teams) await rota(team, today);
     // Branches side by side: far from the database, most of the time is spent waiting for it.
     await Promise.all(teams.map(async (team, i) => {
       say(`3/5 Patients of ${team.branch.code}`);
-      const people = await register(team, i, perBranch[i]);
+      const people = await register(team, i, PER_BRANCH[i]);
       say(`4/5 Appointments and visits of ${team.branch.code}`);
       await visits(team, i, people);
       say(`5/5 Merges, emergency access and checks of ${team.branch.code}`);

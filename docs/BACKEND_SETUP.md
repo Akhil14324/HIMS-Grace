@@ -139,6 +139,8 @@ terminal on the host (on Railway: the service's Console). It uses the applicatio
 - Audit, history and visit records cannot be deleted, so that database can never become a real one
 - It prints one-time passwords for the main demo staff once. Other demo accounts have passwords nobody knows
 - An interrupted run can be repeated; what exists is skipped. A password already printed is not shown again
+- Without a terminal (a one-off pre-deploy step), use `npm run db:demo -- --confirm "LOAD FICTIONAL DATA"`.
+  It prints no passwords, because its output is kept in logs. Reset the ones you need under Administration
 - Today's queue is made for the day it runs. Past visits cover 45 days and bookings 21 days ahead
 - The script approves the clinical roles of its own demo staff, and switches its own account off afterwards
 

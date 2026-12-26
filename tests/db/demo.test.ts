@@ -13,6 +13,6 @@ it("refuses a database with a hospital of its own, changing nothing", async () =
   const db = getDb();
   await db.hospital.create({ data: { code: `T-${randomUUID().slice(0, 8)}`, name: "Test hospital (fictional)" } });
   const before = await db.user.count();
-  await expect(loadDemo(() => {})).rejects.toThrow(/not a demonstration/);
+  await expect(loadDemo({ say: () => {} })).rejects.toThrow(/not a demonstration/);
   expect(await db.user.count()).toBe(before);
 });
