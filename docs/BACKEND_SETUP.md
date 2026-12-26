@@ -230,3 +230,10 @@ Set the function region close to the database. `next.config.ts` includes `certs/
 
 The role matrix has not been reviewed, consent wording is placeholder, logos are fictional, Phase 2f
 has not been fully checked by hand, and there is no backup plan or security review of a hosted setup. See [PROGRESS.md](PROGRESS.md) and [SECURITY_AUDIT.md](SECURITY_AUDIT.md).
+
+## Demonstration services and routing
+
+`npm run db:demo-routing`, with `DATABASE_URL` set to the demonstration database, adds any missing
+demonstration service, the department that performs it at each demonstration branch, and the theatre
+booking rule. What a branch already has is left as it is, and a database holding any other hospital
+is refused.

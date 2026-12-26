@@ -239,7 +239,7 @@ By the project owner on the local database, with the stored rows read afterwards
 - General Medicine and General Surgery were switched off at City Centre; General Surgery was
   switched back on for the check.
 
-### Added later on 2026-12-26 (local, not pushed)
+### Added later on 2026-12-26 (pushed as 87d4108 and deployed)
 
 - **Department queues** (My Work, `/my-work/queue`): one department at a time, by status (open,
   completed, refused or cancelled), most urgent and oldest first. Same access rule as everywhere else.
@@ -248,6 +248,12 @@ By the project owner on the local database, with the stored rows read afterwards
 - A fifth demo service, "Medicine supply" (Pharmacy). It records that the work was done; it is not
   dispensing or stock.
 - No schema change and no permission change.
+
+### Live demonstration routing, 2026-12-26
+
+`npm run db:demo-routing` was run by the project owner against the hosted demonstration database and
+read back: six services, each performed at all three branches, and the theatre booking rule at each.
+Live has no active Laboratory, Radiology or Pharmacy staff to work those queues.
 
 ### Check by hand: departments and queues
 

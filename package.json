@@ -18,6 +18,7 @@
     "db:migrate": "prisma migrate deploy",
     "db:seed": "prisma db seed",
     "db:demo": "tsx --conditions=react-server scripts/load-demo.ts",
+    "db:demo-routing": "tsx --conditions=react-server scripts/add-demo-routing.ts",
     "db:bootstrap": "tsx scripts/bootstrap-production.ts",
     "auth:env": "tsx scripts/setup-auth-env.ts",
     "auth:reset-second-step": "tsx scripts/reset-second-step.ts",
