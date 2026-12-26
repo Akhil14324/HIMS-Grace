@@ -5,12 +5,14 @@
  */
 import "server-only";
 
-import type { Prisma, Priority, VisitType } from "@/generated/prisma/client";
+import type { Prisma, Priority, VisitType, WorkItemStatus } from "@/generated/prisma/client";
 import { Invalid, text } from "@/modules/access/errors";
 import { workItemWhere } from "@/modules/access/policy";
 import { auditDenied, authorize, permits, requirePermission, type Actor } from "@/modules/access/service";
 import { recordAudit } from "@/modules/audit/service";
+import { chargeRequest, unchargeRequest } from "@/modules/billing/orders";
 import { encounterInReach } from "@/modules/care/service";
+import { announce } from "@/modules/events/service";
 import { patientLabels, patientWorkState } from "@/modules/patients/service";
 import { getDb } from "@/server/db/client";
 
@@ -67,6 +69,11 @@ export interface NewRequest {
   /** One per form, so a double click raises one request. */
   key: string;
   encounterId?: string;
+  /** The reason, or a question for the department. */
+  note?: string;
+  quantity?: number;
+  /** The doctor who asked for it, when someone else enters it. */
+  orderedById?: string;
   /** Needed only without an encounter. */
   patientId?: string;
   branchId?: string;
@@ -135,6 +142,8 @@ async function createTasks(
       await tx.workItemDependency.create({ data: { workItemId: ids.get(step.stepKey)!, dependsOnId: ids.get(on)! } });
     }
   }
+  await chargeRequest(tx, actor.userId, requestId);
+  await announce(tx, "order", request.branchId, requestId);
 }
 
 export async function raiseRequest(actor: Actor, input: NewRequest) {
@@ -151,6 +160,9 @@ export async function raiseRequest(actor: Actor, input: NewRequest) {
     : null;
   if (!service) throw new Invalid("Choose a service.");
   if (service.requiresEncounter && !origin.encounterId) throw new Invalid("This service is requested from an encounter.");
+
+  const quantity = input.quantity ?? 1;
+  if (!(quantity > 0 && quantity <= 1000)) throw new Invalid("Quantity must be from 1 to 1000.");
 
   const idempotencyKey = `${actor.userId}:${input.key}`;
   return getDb().$transaction(async (tx) => {
@@ -170,6 +182,7 @@ export async function raiseRequest(actor: Actor, input: NewRequest) {
       data: {
         ...where, number: await number(tx, "SR", now), serviceId: service.id, requestedById: actor.userId,
         priority, status: unrouted ? "UNROUTED" : "ROUTED", routingRuleId: plan.ruleId, idempotencyKey,
+        clinicalNote: input.note?.trim().slice(0, 300) || null, quantity, orderedById: input.orderedById || null,
       },
       select: { id: true, number: true, status: true },
     });
@@ -236,7 +249,40 @@ async function settle(tx: Prisma.TransactionClient, actor: Actor, requestId: str
   const status = requestStatus(request.workItems.map((t) => ({ status: t.status, isMandatory: !optional.has(t.stepKey ?? "") })));
   if (status !== request.status) {
     await tx.serviceRequest.update({ where: { id: requestId }, data: { status, version: { increment: 1 } } });
+    // Nobody will do it, so nobody pays for it.
+    if (status === "CANCELLED") await unchargeRequest(tx, actor.userId, requestId, "The request was cancelled or refused");
   }
+  await announce(tx, "order", request.branchId, requestId);
+}
+
+/**
+ * Moves a department's task along as its own screens do the work, so that nobody ticks it by hand:
+ * collecting a sample starts it, signing the report completes it. The caller has checked that the
+ * person may do that work in the department, and runs this in the same transaction.
+ */
+export async function advanceRequest(
+  tx: Prisma.TransactionClient, actor: Actor, requestId: string, input: { to: "IN_PROGRESS" | "COMPLETED"; departmentIds: string[]; outcome?: string },
+) {
+  await lock(tx, "sr:" + requestId);
+  const task = await tx.workItem.findFirst({ where: { requestId, destinationDepartmentId: { in: input.departmentIds }, status: { in: UNFINISHED } }, orderBy: { number: "asc" } });
+  if (!task) throw new Invalid("This request is finished, cancelled or for another department.");
+  if (task.status === "BLOCKED") throw new Invalid("This request is waiting for another department.");
+  const now = new Date();
+  const path: WorkItemStatus[] = ["ACCEPTED", "IN_PROGRESS", "COMPLETED"];
+  const goal = path.indexOf(input.to);
+  let from: WorkItemStatus = task.status;
+  for (const [i, to] of path.entries()) {
+    if (i > goal || (path.includes(from) && path.indexOf(from) >= i) || (from === "ON_HOLD" && to === "ACCEPTED")) continue;
+    await tx.workItemEvent.create({ data: { workItemId: task.id, actorId: actor.userId, type: "status", fromStatus: from, toStatus: to } });
+    from = to;
+  }
+  if (from === task.status) return;
+  await tx.workItem.update({ where: { id: task.id }, data: {
+    status: from, version: { increment: 1 }, acceptedAt: task.acceptedAt ?? now, assignedUserId: task.assignedUserId ?? actor.userId, pendingOn: from === "COMPLETED" ? "NONE" : "USER",
+    ...(from === "COMPLETED" ? { completedAt: now, completedById: actor.userId, outcome: input.outcome?.slice(0, 200) ?? "Done" } : {}),
+  } });
+  await recordAudit(taskAudit(actor, `work_item.${from.toLowerCase()}`, task), tx);
+  await settle(tx, actor, requestId);
 }
 
 export interface TaskChange {

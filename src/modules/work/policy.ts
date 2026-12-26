@@ -58,7 +58,8 @@ export function mayTake(step: Step, status: WorkItemStatus, who: Standing): bool
 }
 
 export function requestStatus(tasks: { status: WorkItemStatus; isMandatory: boolean }[]): ServiceRequestStatus {
-  if (tasks.every((t) => t.status === "CANCELLED")) return "CANCELLED";
+  // With every task refused or cancelled, nobody is left to do it.
+  if (tasks.every((t) => t.status === "CANCELLED" || t.status === "REJECTED")) return "CANCELLED";
   const needed = tasks.filter((t) => t.isMandatory);
   return (needed.length ? needed : tasks).every((t) => t.status === "COMPLETED") ? "COMPLETED" : "ROUTED";
 }

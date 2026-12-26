@@ -8,6 +8,7 @@ import { followUpOf, pricesOf } from "@/modules/pricing/service";
 import * as records from "@/modules/records/service";
 import { saveSetting, settingOf } from "@/modules/settings/service";
 import { moveStock } from "@/modules/stock/service";
+import * as work from "@/modules/work/service";
 
 import { actor, db, makeHospital, makeService, makeStock, makeVisit, race, stockOf, type TestHospital } from "./support";
 
@@ -130,6 +131,34 @@ describe("charges and balances", () => {
       }
     }
   }, 120_000);
+});
+
+describe("orders and their charges", () => {
+  it("an order is charged when it reaches the department, and taken back when refused", async () => {
+    const serviceId = await makeService(h, { price: 300, departmentId: h.lab });
+    const v = await makeVisit(h);
+    const raise = (key = randomUUID()) => work.raiseRequest(h.doctor, { encounterId: v.encounterId, serviceId, priority: "ROUTINE", key, quantity: 2, note: "Test" });
+    const made = await raise();
+    const { accountId } = await db().charge.findFirstOrThrow({ where: { sourceId: made.id } });
+    expect(n((await balanceOf(accountId)).charged)).toBe(600);
+    const task = await db().workItem.findFirstOrThrow({ where: { requestId: made.id } });
+    await work.changeTask(h.tech, task.id, { step: "reject", version: task.version, reason: "No reagent" });
+    expect(n((await balanceOf(accountId)).charged)).toBe(0);
+    expect((await db().serviceRequest.findUniqueOrThrow({ where: { id: made.id } })).status).toBe("CANCELLED");
+  });
+
+  it("a department's own screens move its task along once", async () => {
+    const serviceId = await makeService(h, { departmentId: h.lab });
+    const v = await makeVisit(h);
+    const made = await work.raiseRequest(h.doctor, { encounterId: v.encounterId, serviceId, priority: "ROUTINE", key: randomUUID() });
+    const step = (to: "IN_PROGRESS" | "COMPLETED") => db().$transaction((tx) => work.advanceRequest(tx, h.tech, made.id, { to, departmentIds: [h.lab] }));
+    await step("IN_PROGRESS");
+    await step("IN_PROGRESS");
+    await step("COMPLETED");
+    expect((await db().serviceRequest.findUniqueOrThrow({ where: { id: made.id } })).status).toBe("COMPLETED");
+    expect((await db().workItemEvent.findMany({ where: { workItem: { requestId: made.id } }, orderBy: { id: "asc" } })).map((e) => e.toStatus)).toEqual(["PENDING", "ACCEPTED", "IN_PROGRESS", "COMPLETED"]);
+    await expect(step("COMPLETED")).rejects.toThrow(/finished/);
+  });
 });
 
 describe("bills, payments and approvals", () => {

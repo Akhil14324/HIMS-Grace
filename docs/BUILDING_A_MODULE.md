@@ -11,6 +11,8 @@ exist already; `prisma/schema/` has one file per area.
 | A rule the hospital may change | `settingOf("billing.payBeforeTests", { branchId })`; add yours to `settings/catalogue.ts` |
 | A price, a doctor's fee, first visit or follow-up | `pricesOf`, `feeOf`, `followUpOf` in `pricing/service.ts` |
 | Charge for something | `openAccount`, `postCharge`, `reverseCharge`, `balanceOf`, `isSettled` in `billing/accounts.ts`. One source and line is charged once |
+| Charge for an order | Automatic when it is raised (`billing/orders.ts`); `accountOfRequest` + `isSettled` tell whether it is paid |
+| Move a department's task along | `advanceRequest` in `work/service.ts` |
 | Bill, payment, refund, approval, cashier's counter | `billing/service.ts` |
 | Money and quantities | `billing/money.ts`: `D`, `paise`, `sum`, `rupees`. Never plain numbers |
 | Stock in or out | `moveStock`, `usableBatches`, `pickBatches`, `batchFor` in `stock/service.ts` |
