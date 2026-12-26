@@ -25,6 +25,7 @@ function TaskRow({ task, zone }: { task: TaskView; zone: string }) {
         <span className="text-muted-foreground">for {task.destinationDepartment.name}</span>
         <Badge variant="secondary">{TASK_LABEL[task.status]}</Badge>
         {task.overdue && <Badge variant="destructive">Overdue</Badge>}
+        {task.screen && <Link className="underline" href={task.screen}>Open the order</Link>}
       </div>
       <div className="text-muted-foreground">
         Assigned to: {task.assignedUser?.name ?? "no one yet"} · Pending on: {pendingOnLabel(task)}

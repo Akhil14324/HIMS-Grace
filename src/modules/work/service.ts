@@ -16,7 +16,7 @@ import { announce } from "@/modules/events/service";
 import { patientLabels, patientWorkState } from "@/modules/patients/service";
 import { getDb } from "@/server/db/client";
 
-import { mayTake, PRIORITIES, QUEUE_STATES, requestStatus, STEPS, UNFINISHED, type QueueState, type Standing, type Step } from "./policy";
+import { mayTake, ownScreen, PRIORITIES, QUEUE_STATES, requestStatus, STEPS, UNFINISHED, type QueueState, type Standing, type Step } from "./policy";
 import { countUnfinished, requestDetail, stepsWithTasks, workItemsScoped, type RequestRow, type TaskRow } from "./repository";
 import { planRoute, type Plan } from "./routing";
 
@@ -220,6 +220,11 @@ async function taskInReach(actor: Actor, id: string) {
   return task;
 }
 
+async function finishedElsewhere(task: { serviceId: string; visitId: string | null }) {
+  const service = await getDb().service.findUniqueOrThrow({ where: { id: task.serviceId }, select: { labTestSetup: { select: { id: true } }, module: { select: { code: true } } } });
+  return !!ownScreen({ visitId: task.visitId, service });
+}
+
 const guard = (actor: Actor, action: "update" | "approve", task: Awaited<ReturnType<typeof taskInReach>>, departmentId: string) =>
   requirePermission(actor, "work-item", action, {
     branchId: task.branchId, departmentId, patientId: task.patientId, requestedById: task.requestedById,
@@ -261,7 +266,11 @@ async function settle(tx: Prisma.TransactionClient, actor: Actor, requestId: str
  * person may do that work in the department, and runs this in the same transaction.
  */
 export async function advanceRequest(
-  tx: Prisma.TransactionClient, actor: Actor, requestId: string, input: { to: "IN_PROGRESS" | "COMPLETED"; departmentIds: string[]; outcome?: string },
+  tx: Prisma.TransactionClient, actor: Actor, requestId: string, input: {
+    to: "IN_PROGRESS" | "COMPLETED"; departmentIds: string[]; outcome?: string;
+    /** False when the person helps from another department, such as a nurse who takes the sample. */
+    assign?: boolean;
+  },
 ) {
   await lock(tx, "sr:" + requestId);
   const task = await tx.workItem.findFirst({ where: { requestId, destinationDepartmentId: { in: input.departmentIds }, status: { in: UNFINISHED } }, orderBy: { number: "asc" } });
@@ -278,7 +287,7 @@ export async function advanceRequest(
   }
   if (from === task.status) return;
   await tx.workItem.update({ where: { id: task.id }, data: {
-    status: from, version: { increment: 1 }, acceptedAt: task.acceptedAt ?? now, assignedUserId: task.assignedUserId ?? actor.userId, pendingOn: from === "COMPLETED" ? "NONE" : "USER",
+    status: from, version: { increment: 1 }, acceptedAt: task.acceptedAt ?? now, assignedUserId: task.assignedUserId ?? (input.assign === false ? null : actor.userId), pendingOn: from === "COMPLETED" ? "NONE" : "USER",
     ...(from === "COMPLETED" ? { completedAt: now, completedById: actor.userId, outcome: input.outcome?.slice(0, 200) ?? "Done" } : {}),
   } });
   await recordAudit(taskAudit(actor, `work_item.${from.toLowerCase()}`, task), tx);
@@ -303,6 +312,7 @@ export async function changeTask(actor: Actor, id: string, input: TaskChange) {
     await auditDenied(actor, "work-item", "update", task.patientId);
     throw new Invalid("That is for another department, or for a Department Manager.");
   }
+  if (step === "complete" && await finishedElsewhere(task)) throw new Invalid("Finish this in the laboratory or radiology screen: signing the report completes it.");
   // Cancelling work that has started is the manager's decision.
   const asManager = step === "cancel" && who.manages;
   const forRequester = step === "cancel" && !who.manages && !who.performs;
@@ -410,7 +420,9 @@ async function present(actor: Actor, requests: RequestRow[]) {
     const open = UNFINISHED.includes(task.status);
     return {
       ...task,
-      steps: (Object.keys(STEPS) as Step[]).filter((s) => mayTake(s, task.status, who)),
+      steps: (Object.keys(STEPS) as Step[]).filter((s) => mayTake(s, task.status, who) && !(s === "complete" && ownScreen(task))),
+      /** Where the performing department does this work, when it has its own screen. */
+      screen: who.performs && ownScreen(task) ? `/${ownScreen(task)}/orders/${request.id}` : null,
       mayTick: open && who.performs,
       people: open && who.manages ? people.get(task.destinationDepartmentId) ?? [] : [],
       /** A prerequisite was refused or cancelled, so this will not start by itself. */
