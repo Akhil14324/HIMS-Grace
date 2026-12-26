@@ -4,11 +4,11 @@ import { randomBytes } from "node:crypto";
 import { hashPassword } from "better-auth/crypto";
 
 import type { Prisma } from "@/generated/prisma/client";
-import { CLINICAL_ROLES, ROLES } from "@/modules/access/catalogue";
+import { APPROVAL_ROLES, ROLES } from "@/modules/access/catalogue";
 import { Invalid, text } from "@/modules/access/errors";
 import { reachOf, type Reach } from "@/modules/access/reach";
 import { AccessDenied, auditDenied, authorize, type Actor } from "@/modules/access/service";
-import { auditedChange } from "@/modules/audit/service";
+import { auditActor, auditedChange } from "@/modules/audit/service";
 import { getDb } from "@/server/db/client";
 
 import { canGrant, canManage, type HeldRole } from "./policy";
@@ -31,6 +31,20 @@ const held = (a: Assignment): HeldRole => ({
 const atHospitals = (ids: string[]): Prisma.UserRoleWhereInput => ({
   OR: [{ hospitalId: { in: ids } }, { branch: { hospitalId: { in: ids } } }, { department: { branch: { hospitalId: { in: ids } } } }],
 });
+
+/** Where an account belongs, for deciding who may change it. See `canManage`. */
+async function belongsTo(userId: string, currentRoles: Assignment[]): Promise<HeldRole[]> {
+  if (currentRoles.length) return currentRoles.map(held);
+  const past = await getDb().userRole.findMany({ where: { userId }, include: assignment });
+  if (past.length) return past.map(held);
+  const creator = await auditActor("user.created", "user", userId);
+  if (!creator) return [];
+  const administers = await getDb().userRole.findMany({
+    where: { AND: [current(), { userId: creator, pendingApproval: false, role: { code: "HOSPITAL_ADMIN" } }] }, include: assignment,
+  });
+  // Only the place matters: the new account does not hold the creator's role.
+  return administers.map((a) => ({ roleCode: "", hospitalId: held(a).hospitalId }));
+}
 
 /** Which accounts the caller may see. */
 async function visible(actor: Actor): Promise<{ where: Prisma.UserWhereInput; reach: Reach }> {
@@ -75,7 +89,7 @@ export async function getUser(actor: Actor, id: string) {
   if (!user) return null;
   const manage = actor.grants.some((g) => g.resource === "user" && g.action === "update");
   const reach = reachOf(actor.grants.filter((g) => g.resource === "user" && g.action === "update"));
-  return { ...user, manageable: manage && canManage(actor.userId, reach, { id, roles: user.userRoles.map(held) }) };
+  return { ...user, manageable: manage && canManage(actor.userId, reach, { id, roles: await belongsTo(id, user.userRoles) }) };
 }
 
 /** Accounts holding a role at this branch or one of its departments, among those the caller may see. */
@@ -131,7 +145,7 @@ async function manageable(actor: Actor, userId: string) {
   });
   if (!user) throw new Invalid("No such user.");
   const reach = reachOf(grants);
-  if (!canManage(actor.userId, reach, { id: user.id, roles: user.userRoles.map(held) })) {
+  if (!canManage(actor.userId, reach, { id: user.id, roles: await belongsTo(user.id, user.userRoles) })) {
     await auditDenied(actor, "user", "update");
     throw new AccessDenied();
   }
@@ -212,7 +226,7 @@ export async function assignRole(actor: Actor, userId: string, input: { roleCode
   if (await getDb().userRole.findFirst({ where: { AND: [current(), { userId, roleId: role.id, ...place }] } })) {
     throw new Invalid("They already have that role there, or it is waiting for approval.");
   }
-  const pendingApproval = CLINICAL_ROLES.includes(input.roleCode);
+  const pendingApproval = APPROVAL_ROLES.includes(input.roleCode);
   await auditedChange(actor, { action: pendingApproval ? "role.requested" : "role.assigned", entityType: "user_role", branchId: place.branchId ?? undefined }, (tx) =>
     tx.userRole.create({ data: { userId, roleId: role.id, ...place, pendingApproval, createdById: actor.userId } }));
   return { pendingApproval };

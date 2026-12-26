@@ -12,6 +12,8 @@ export const PASSWORD_MAX = 128;
 
 export const MAX_PASSWORD_ATTEMPTS = 5;
 export const LOCKOUT_MS = 15 * 60_000;
+/** Failed sign-ins allowed from one address in that time. High, because a hospital shares one. */
+export const MAX_SOURCE_FAILURES = 30;
 
 /** Holders of these roles must use two-step verification: administrators and clinicians. */
 export const MFA_REQUIRED_ROLES = [...ADMIN_ROLES, ...CLINICAL_ROLES];

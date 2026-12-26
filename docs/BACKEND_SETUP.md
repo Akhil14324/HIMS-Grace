@@ -48,7 +48,7 @@ CREATE DATABASE hims OWNER hims_migrator;
 database ownership is enough on a standard PostgreSQL).
 
 Keep development, test and production databases separate. Take backups and test a restore before
-storing anything that matters; neither is set up by this repository.
+storing anything that matters: see [OPERATIONS.md](OPERATIONS.md). Nothing does it automatically.
 
 For a local development machine, `scripts/setup-local-db.ps1` does all of this and writes `.env`
 (see the [README](../README.md)).
@@ -204,9 +204,8 @@ Settings for the application with a Supabase database:
 Points to check on the first deployment:
 
 - `BETTER_AUTH_URL` must match the public address exactly.
-- There is no health-check endpoint; `/sign-in` can be used.
-- Failed sign-ins are limited per employee ID, not per network address. Consider rate limiting at
-  the edge.
+- Set the healthcheck path to `/api/health`.
+- Failed sign-ins are limited per employee ID and per source address (`X-Real-IP`).
 - Do not set `MIGRATION_DATABASE_URL` on Railway.
 
 ## Vercel
@@ -229,7 +228,14 @@ Set the function region close to the database. `next.config.ts` includes `certs/
 ## Before any real patient data
 
 The role matrix has not been reviewed, consent wording is placeholder, logos are fictional, Phase 2f
-has not been fully checked by hand, and there is no backup plan or security review of a hosted setup. See [PROGRESS.md](PROGRESS.md) and [SECURITY_AUDIT.md](SECURITY_AUDIT.md).
+has not been fully checked by hand, and backups and security have not been signed off. See [PROGRESS.md](PROGRESS.md) and [SECURITY_AUDIT.md](SECURITY_AUDIT.md).
+
+## A shared password for demonstration staff
+
+`npm run db:demo-password`, with `DATABASE_URL` set to the demonstration database, asks twice for
+one password (hidden) and gives it to every active `DEMO1-`, `DEMO2-` and `DEMO3-` account, with no
+change at first sign-in. No other account is touched, each reset is audited, and a database holding
+any other hospital is refused. Anyone who learns the password can use all those accounts.
 
 ## Demonstration services and routing
 

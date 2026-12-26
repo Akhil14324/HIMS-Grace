@@ -139,6 +139,11 @@ describe("finding and reading", () => {
     const entry = await db().patientAllergy.findFirstOrThrow({ where: { patientId: id } });
     await expect(patients.reviewClinicalEntry(mine.desk, id, "allergy", entry.id, "verify")).rejects.toThrow(AccessDenied);
     await expect(patients.recordNoKnownAllergies(mine.desk, id)).rejects.toThrow(Invalid);
+    const again = { substance: "  fictionoMYCIN ", reaction: "", severity: "" };
+    await expect(patients.addAllergy(mine.desk, id, again)).rejects.toThrow(/already recorded/);
+    await db().patientAllergy.update({ where: { id: entry.id }, data: { status: "ENTERED_IN_ERROR" } });
+    await patients.addAllergy(mine.desk, id, again); // A mistaken entry does not block the right one.
+    expect(await db().patientAllergy.count({ where: { patientId: id, status: "ACTIVE" } })).toBe(1);
     // Not yet under this nurse's care, so refused.
     await expect(patients.reviewClinicalEntry(mine.nurse, id, "allergy", entry.id, "verify")).rejects.toThrow();
   });

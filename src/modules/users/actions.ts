@@ -30,7 +30,7 @@ export async function assignRole(_: ActionState, form: FormData) {
     const { pendingApproval } = await users.assignRole(actor, f("userId"), {
       roleCode: f("roleCode"), hospitalId: f("hospitalId"), branchId: f("branchId"), departmentId: f("departmentId"),
     });
-    return pendingApproval ? "Requested. A second administrator has to approve this clinical role." : "Role assigned.";
+    return pendingApproval ? "Requested. A second administrator has to approve this role." : "Role assigned.";
   });
 }
 

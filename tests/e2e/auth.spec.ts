@@ -47,6 +47,32 @@ test("five wrong passwords lock the account, even for the right one", async ({ p
   await expect(page).toHaveURL(/\/sign-in$/);
 });
 
+test("an address that keeps failing is refused, and other addresses are not", async ({ page }) => {
+  test.slow(); // Thirty-odd password checks.
+  const byte = () => 1 + Math.floor(Math.random() * 250);
+  const noisy = `10.${byte()}.${byte()}.${byte()}`; // New each run, so never already blocked.
+  await page.setExtraHTTPHeaders({ "x-real-ip": noisy });
+  for (let i = 0; i < 30; i++) {
+    // A different ID each time, so that no account lock gets there first.
+    await submitSignIn(page, `E2E-NOBODY-${Date.now()}-${i}`, "not-the-password-1");
+    await expect(alert(page)).toHaveText("Employee ID or password is incorrect.");
+  }
+  await submitSignIn(page, account("STAFF"), password());
+  await expect(alert(page)).toContainText("from this connection");
+  await expect(page).toHaveURL(/\/sign-in$/);
+
+  await page.setExtraHTTPHeaders({ "x-real-ip": "198.51.100.7" });
+  await submitSignIn(page, account("STAFF"), password());
+  await expect(page).toHaveURL(/\/dashboard$/);
+
+  const recorded = await sql(
+    `SELECT outcome::text || ' ' || coalesce(metadata->>'reason', '-') AS kind, count(*)::int AS n FROM audit_log
+     WHERE action = 'auth.sign_in' AND "ipAddress" = $1 GROUP BY 1 ORDER BY 1`,
+    [noisy],
+  );
+  expect(recorded).toEqual([{ kind: "DENIED source", n: 1 }, { kind: "FAILED -", n: 30 }]);
+});
+
 test("the first administrator must change the password and set up two-step verification", async ({ page }) => {
   const changed = `${password()}-new`;
   await submitSignIn(page, account("NEWADMIN"));

@@ -234,7 +234,15 @@ export async function addAllergy(actor: Actor, patientId: string, input: { subst
     patientId, substance: text(input.substance, "Substance"), reaction: input.reaction.trim().slice(0, 200) || null,
     severity: ["MILD", "MODERATE", "SEVERE"].includes(input.severity) ? input.severity : null, recordedById: actor.userId,
   };
+  const ids = await repository.groupIds(patientId);
+  const same = (value: string) => value.replace(/\s+/g, " ").trim().toLowerCase();
   await auditedChange(actor, { action: "allergy.recorded", entityType: "patient_allergy", branchId }, async (tx) => {
+    // One at a time for a patient, so that two people cannot both add it.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"allergy:" + patientId}))`;
+    const active = await tx.patientAllergy.findMany({ where: { patientId: { in: ids }, status: "ACTIVE" }, select: { substance: true } });
+    if (active.some((a) => same(a.substance) === same(data.substance))) {
+      throw new Invalid("That allergy is already recorded. To replace it, mark the old entry as entered in error first.");
+    }
     await tx.patient.update({ where: { id: patientId }, data: { allergyStatus: "RECORDED" } });
     return tx.patientAllergy.create({ data });
   });

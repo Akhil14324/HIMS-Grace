@@ -25,11 +25,11 @@ Approved plan (2026-12-24): [PHASE_2_PLAN.md](PHASE_2_PLAN.md) and
 | 2b | Local PostgreSQL, schema, migrations, fictional seed (done) |
 | 2c | Sign-in, sessions, MFA (done) |
 | 2d | Permissions, scoping, audit, emergency access (done) |
-| 2e | Organisation, catalogue and user screens |
-| 2f | Patient registration, duplicates, merge |
-| 2g | Appointments, queues, visits, encounters |
-| 2h | Service requests, work items, routing engine |
-| 2i | Security review and Railway readiness |
+| 2e | Organisation, catalogue and user screens (done) |
+| 2f | Patient registration, duplicates, merge (done) |
+| 2g | Appointments, queues, visits, encounters (done) |
+| 2h | Service requests, work items, routing engine (done and deployed; live workflow not yet tested) |
+| 2i | Hardening and Railway readiness (built, not deployed) |
 
 Phase 3 then adds the work queue and routing configuration screens on these services.
 

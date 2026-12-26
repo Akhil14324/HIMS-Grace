@@ -19,8 +19,10 @@
     "db:seed": "prisma db seed",
     "db:demo": "tsx --conditions=react-server scripts/load-demo.ts",
     "db:demo-routing": "tsx --conditions=react-server scripts/add-demo-routing.ts",
+    "db:demo-password": "tsx --conditions=react-server scripts/set-demo-password.ts",
     "db:bootstrap": "tsx scripts/bootstrap-production.ts",
     "auth:env": "tsx scripts/setup-auth-env.ts",
+    "auth:approve-admin": "tsx scripts/approve-admin.ts",
     "auth:reset-second-step": "tsx scripts/reset-second-step.ts",
     "auth:create-admin": "tsx scripts/create-admin.ts"
   },

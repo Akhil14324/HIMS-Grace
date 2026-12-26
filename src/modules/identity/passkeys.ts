@@ -19,7 +19,7 @@ import { getAuthEnv } from "@/server/env";
 
 import {
   allowPasswordAttempt, completeSignIn, passwordAccepted, secondFactorRequired, sessionUser,
-  subjectFor, verifiedUser, type Result,
+  sourceAddress, subjectFor, verifiedUser, type Result,
 } from "./service";
 
 const CHALLENGE_MS = 5 * 60_000;
@@ -130,7 +130,10 @@ export async function finishPasskeyCheck(response: AuthenticationResponseJSON): 
   const user = await sessionUser();
   const db = getDb();
   const rejected = async () => {
-    await recordAudit({ action: "auth.passkey_rejected", outcome: "FAILED", entityType: "user", entityId: user.id, actorId: user.id });
+    await recordAudit({
+      action: "auth.passkey_rejected", outcome: "FAILED", entityType: "user", entityId: user.id, actorId: user.id,
+      ipAddress: await sourceAddress(),
+    });
     return fail(RETRY);
   };
   const challenge = await takeChallenge(user.sessionId);

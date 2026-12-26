@@ -6,7 +6,7 @@ import { ActionForm } from "@/components/shared/action-form";
 import { SelectField, TextField } from "@/components/shared/fields";
 import { PageHeader } from "@/components/shared/page-header";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { ADMIN_ROLES, CLINICAL_ROLES, ROLES } from "@/modules/access/catalogue";
+import { ADMIN_ROLES, ROLES } from "@/modules/access/catalogue";
 import { requireActor } from "@/modules/access/current";
 import { permits } from "@/modules/access/service";
 import { requireUser } from "@/modules/identity/service";
@@ -37,7 +37,7 @@ export default async function UserPage({ params }: PageProps<"/administration/us
       <PageHeader title={user.name} description={`Employee ID ${user.employeeId} · ${user.status.toLowerCase()} · two-step verification ${user.twoFactorEnabled ? "authenticator app" : user._count.passkeys ? "passkey" : "off"}`}>
         <Link className="text-sm underline" href="/administration/users">All users</Link>
       </PageHeader>
-      {!user.manageable && <p className="text-sm text-muted-foreground">You cannot change this account. Nobody can change their own.</p>}
+      {!user.manageable && <p className="text-sm text-muted-foreground">You cannot change this account. Nobody can change their own, and an account with no role yet is changed only by the administrator who created it or a Super Admin.</p>}
       <Card>
         <CardHeader><CardTitle>Roles</CardTitle></CardHeader>
         <CardContent>
@@ -62,7 +62,7 @@ export default async function UserPage({ params }: PageProps<"/administration/us
             <CardHeader>
               <CardTitle>Give a role</CardTitle>
               <CardDescription>
-                Fill in only what the role needs. Clinical roles ({CLINICAL_ROLES.length} of them) wait for a second administrator.
+                Fill in only what the role needs. Clinical and administrator roles wait for a second administrator.
               </CardDescription>
             </CardHeader>
             <CardContent>

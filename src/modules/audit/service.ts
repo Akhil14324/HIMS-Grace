@@ -14,6 +14,7 @@ export interface AuditEntry {
   patientId?: string | null;
   branchId?: string | null;
   requestId?: string;
+  ipAddress?: string | null;
   /** IDs and field names only: never patient values, and nothing a user typed. */
   metadata?: Prisma.InputJsonValue;
 }
@@ -46,9 +47,18 @@ export function auditedChange<T extends { id: string }>(
   });
 }
 
+/** Who did it, from the first matching entry; null if it was never recorded. */
+export async function auditActor(action: string, entityType: string, entityId: string): Promise<string | null> {
+  const row = await getDb().auditLog.findFirst({
+    where: { action, entityType, entityId }, orderBy: { occurredAt: "asc" }, select: { actorId: true },
+  });
+  return row?.actorId ?? null;
+}
+
 /** How many matching entries exist after `since`. */
-export function countAudit(action: string, entityId: string, since: Date): Promise<number> {
-  return getDb().auditLog.count({ where: { action, entityId, occurredAt: { gt: since } } });
+export function countAudit(action: string, entityType: string, entityId: string, since: Date): Promise<number> {
+  // With the type, the (entityType, entityId, occurredAt) index is used.
+  return getDb().auditLog.count({ where: { action, entityType, entityId, occurredAt: { gt: since } } });
 }
 
 export async function lastAuditAt(action: string, entityId: string): Promise<Date | null> {

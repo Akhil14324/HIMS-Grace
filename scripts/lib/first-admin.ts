@@ -6,7 +6,7 @@ import type { Prompt } from "./terminal";
 
 export async function hasSuperAdmin(db: PrismaClient): Promise<boolean> {
   const count = await db.userRole.count({
-    where: { revokedAt: null, role: { code: "SUPER_ADMIN" }, user: { status: "ACTIVE" } },
+    where: { revokedAt: null, pendingApproval: false, role: { code: "SUPER_ADMIN" }, user: { status: "ACTIVE" } },
   });
   return count > 0;
 }

@@ -16,10 +16,12 @@ export type Resource = (typeof RESOURCES)[number];
 
 export const ACTION_LETTERS: Record<string, Action> = { R: "read", C: "create", U: "update", A: "approve" };
 
-/** Roles that reach clinical records. They need a second approver and two-step verification. */
+/** Roles that reach clinical records. They need two-step verification. */
 export const CLINICAL_ROLES = ["DOCTOR", "NURSE", "LAB_TECHNICIAN", "RADIOLOGIST", "PHARMACIST", "CLINICAL_REVIEWER"];
 /** Roles that manage accounts. Only the Super Admin may give them or manage their holders. */
 export const ADMIN_ROLES = ["SUPER_ADMIN", "HOSPITAL_ADMIN"];
+/** Roles that grant nothing until a second administrator approves them. */
+export const APPROVAL_ROLES = [...CLINICAL_ROLES, ...ADMIN_ROLES];
 
 export interface RoleDefinition {
   code: string;

@@ -13,8 +13,9 @@
 | Limits | Ends after 15 minutes idle, and 12 hours after sign-in |
 | Two-step verification | A passkey, or any authenticator app (TOTP) with one-time backup codes. Required for administrators and clinical roles (including Clinical Reviewer), optional for others. Skipped by `npm run dev` on this computer, and on demonstration copies (see below) |
 | Wrong passwords | 5 in 15 minutes locks the account for that period. Codes: the library's limits (10 failures, 15 minutes) |
+| Failures from one address | 30 failed sign-ins in 15 minutes, across all IDs, refuses that address. The address is `X-Real-IP`, set by the host's proxy; without it there is no limit by address |
 | Deactivated accounts | Cannot sign in; open sessions end at the next request |
-| Audit | Attempts, successes, failures, sign-out, password and two-step changes. Typed IDs are not stored |
+| Audit | Attempts, successes, failures, sign-out, password and two-step changes. Sign-ins and rejected codes keep the source address. Typed IDs are not stored |
 
 Every page calls `requireUser()` itself (a unit test checks this), and so must every future
 server action and service that reads protected data.
@@ -75,8 +76,8 @@ development server does not. `npm run auth:env` adds `BETTER_AUTH_SECRET` and `B
 ## Not built yet
 
 - Emailed or texted codes (they need a mail or SMS provider)
-- Limiting attempts by network address; only the account is limited
-- Anyone can lock a known employee ID out for 15 minutes by guessing wrongly
+- Anyone can still lock a known employee ID out for 15 minutes with five wrong passwords; the
+  address limit only stops one source from doing it to many accounts
 - Changing `BETTER_AUTH_SECRET` signs everyone out and breaks enrolled authenticator apps
 - The demo patient names are part of the browser code, so they are readable without signing in.
   Real records must only ever be fetched on the server

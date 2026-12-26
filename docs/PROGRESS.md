@@ -1,5 +1,23 @@
 # Progress
 
+## Phase 2, step 2i — Hardening and release readiness (2026-12-26, not pushed or deployed)
+
+- A limit on failed sign-ins per source address, and source addresses in the audit log
+- `Content-Security-Policy`, `Strict-Transport-Security` and `GET /api/health`
+- A GitHub workflow running all checks on every push and pull request; it has never run there
+- Backup and restore-rehearsal scripts and checklists ([OPERATIONS.md](OPERATIONS.md)), rehearsed on
+  the local database
+- Hospital Admin and Super Admin roles wait for a second administrator, like clinical roles.
+  `npm run auth:approve-admin` covers an installation with nobody to approve. Roles already held are
+  unchanged
+- An account with no current role is changed only by the hospital it belonged to or was created from,
+  else by a Super Admin; the Super Admin gives the first role to accounts it creates
+- The same active allergy cannot be recorded twice; the demo loader drops its own role when it
+  finishes; a test fails if a server action has no guard
+- No database migration and no role or permission change
+- After deploying: set Railway's healthcheck path to `/api/health`, check the headers, one sign-in,
+  and that the audit log shows the real source address
+
 ## Password-only sign-in for demonstration copies (2026-12-26)
 
 Working: `HIMS_SECOND_FACTOR=off-demo-only` turns two-step verification off and shows a notice;
@@ -205,7 +223,7 @@ PHASE_2G_VERIFICATION.md.
 - Checks: 70 unit, 132 database, 34 browser tests; lint, type check and build pass. Not tried with a
   real Windows Hello, phone or security key (the browser test uses a software one)
 
-## Phase 2, step 2h — Service requests and department routing (2026-12-26, local; checked by hand the same day)
+## Phase 2, step 2h — Service requests and department routing (2026-12-26; deployed to Railway; checked by hand locally)
 
 Built as designed in [PHASE_2H_DESIGN.md](PHASE_2H_DESIGN.md), decisions H1-H7. No schema change and
 no change to the permission matrix.
@@ -227,7 +245,21 @@ Differs from, or adds to, the design:
 Not built: screens to configure services, routing rules or teams; queue filters and workload;
 notifications (outbox rows are written and nothing reads them); orders, results and billing. A
 completed laboratory or X-ray task records that work was done, not a result. Production bootstrap
-loads no services or routing, so a hosted installation cannot route a request until they are set up.
+loads no services or routing; the live demonstration received them separately (below).
+
+### Remaining: live workflow testing (not done)
+
+The workflow has been run by hand on the local database only. On the Railway site, nobody has raised
+or worked a request. Live routing is in place; the staff for three queues are not.
+
+1. Sign in as `ADMIN001` and give fictional accounts the Laboratory Technician, Radiologist and
+   Pharmacist roles in their departments at one branch. Do not give them Hospital Admin.
+2. Have a different administrator approve the three clinical roles.
+3. Run the steps under "Check by hand: departments and queues", using live accounts that exist.
+4. Raise a theatre booking and check the assessment opens before the booking.
+5. Record what passed and what failed here.
+
+Also open: a request whose only task is refused stays "Under way" (no screen sends it elsewhere).
 
 ### Checked by hand (2026-12-26)
 

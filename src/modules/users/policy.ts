@@ -9,6 +9,9 @@ export interface HeldRole {
 }
 
 /**
+ * `roles` says where an account belongs: its current roles, else those it has held, else the
+ * hospitals its creator administers. With none of these, only the Super Admin manages it.
+ *
  * Nobody manages their own account. A hospital administrator manages only people whose every role
  * is inside their hospital, and no administrators: otherwise resetting a password would be a way
  * to become someone with more access, or to approve their own requests.
@@ -16,7 +19,7 @@ export interface HeldRole {
 export function canManage(actorId: string, reach: Reach, user: { id: string; roles: HeldRole[] }): boolean {
   if (user.id === actorId) return false;
   if (reach.all) return true;
-  return reach.hospitalIds.length > 0 && user.roles.every(
+  return user.roles.length > 0 && user.roles.every(
     (r) => !ADMIN_ROLES.includes(r.roleCode) && !!r.hospitalId && reach.hospitalIds.includes(r.hospitalId),
   );
 }

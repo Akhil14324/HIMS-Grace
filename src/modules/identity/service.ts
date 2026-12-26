@@ -1,5 +1,6 @@
 import "server-only";
 import { createHmac } from "node:crypto";
+import { isIP } from "node:net";
 import { isAPIError } from "better-auth/api";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -11,7 +12,7 @@ import { getDb } from "@/server/db/client";
 import { getAuthEnv } from "@/server/env";
 
 import {
-  isSessionExpired, LOCKOUT_MS, MAX_PASSWORD_ATTEMPTS, mfaEnforced, newPasswordProblem,
+  isSessionExpired, LOCKOUT_MS, MAX_PASSWORD_ATTEMPTS, MAX_SOURCE_FAILURES, mfaEnforced, newPasswordProblem,
   passkeyPending, requiredStep, SESSION_TOUCH_MS,
 } from "./policy";
 
@@ -30,6 +31,7 @@ export interface CurrentUser {
 export type Result = { ok: true } | { ok: false; error: string };
 const fail = (error: string): Result => ({ ok: false, error });
 const LOCKED = "Too many attempts. Wait 15 minutes, or ask an administrator.";
+const SOURCE_BLOCKED = "Too many attempts from this connection. Wait 15 minutes and try again.";
 
 export const secondFactorRequired = () =>
   mfaEnforced(getAuthEnv().BETTER_AUTH_URL, process.env.NODE_ENV, process.env.HIMS_SECOND_FACTOR);
@@ -105,9 +107,32 @@ export async function allowPasswordAttempt(subject: string): Promise<boolean> {
   const windowStart = new Date(Date.now() - LOCKOUT_MS);
   const success = await lastAuditAt("auth.password_accepted", subject);
   const since = success && success > windowStart ? success : windowStart;
-  if ((await countAudit("auth.password_attempt", subject, since)) >= MAX_PASSWORD_ATTEMPTS) return false;
+  if ((await countAudit("auth.password_attempt", "account", subject, since)) >= MAX_PASSWORD_ATTEMPTS) return false;
   await recordAudit({ action: "auth.password_attempt", outcome: "SUCCESS", entityType: "account", entityId: subject });
-  return (await countAudit("auth.password_attempt", subject, since)) <= MAX_PASSWORD_ATTEMPTS;
+  return (await countAudit("auth.password_attempt", "account", subject, since)) <= MAX_PASSWORD_ATTEMPTS;
+}
+
+/**
+ * The caller's address as the host's proxy reports it (X-Real-IP on Railway and Vercel), or null.
+ * X-Forwarded-For is not read: the caller can write it. Without a proxy there is no limit by address.
+ */
+export async function sourceAddress(): Promise<string | null> {
+  const value = (await headers()).get("x-real-ip")?.trim();
+  return value && isIP(value) ? value : null;
+}
+
+/**
+ * Like `allowPasswordAttempt`, for one address across all accounts. Only failures count: each
+ * accepted password cancels its own attempt, so signing in does not buy more guesses.
+ */
+async function allowSource(source: string): Promise<boolean> {
+  const since = new Date(Date.now() - LOCKOUT_MS);
+  const failures = async () =>
+    (await countAudit("auth.source_attempt", "source", source, since))
+      - (await countAudit("auth.source_accepted", "source", source, since));
+  if ((await failures()) >= MAX_SOURCE_FAILURES) return false;
+  await recordAudit({ action: "auth.source_attempt", outcome: "SUCCESS", entityType: "source", entityId: source });
+  return (await failures()) <= MAX_SOURCE_FAILURES;
 }
 
 /** A stable key for a typed employee ID, so what was typed is never stored. */
@@ -119,27 +144,46 @@ export const passwordAccepted = (subject: string, actorId?: string) =>
 
 export async function completeSignIn(userId: string) {
   await getDb().user.update({ where: { id: userId }, data: { lastLoginAt: new Date() } });
-  await recordAudit({ action: "auth.sign_in", outcome: "SUCCESS", entityType: "user", entityId: userId, actorId: userId });
+  await recordAudit({
+    action: "auth.sign_in", outcome: "SUCCESS", entityType: "user", entityId: userId, actorId: userId,
+    ipAddress: await sourceAddress(),
+  });
 }
 
 export async function signIn(employeeId: string, password: string): Promise<Result & { needsCode?: boolean; needsPasskey?: boolean }> {
   const wrong = fail("Employee ID or password is incorrect.");
   if (!employeeId || !password) return wrong;
   const subject = subjectFor(employeeId);
+  const ipAddress = await sourceAddress();
+  // Employee IDs cannot contain a colon, so this never matches an account's key.
+  const source = ipAddress ? subjectFor(`source:${ipAddress}`) : null;
+  const refused = (outcome: "DENIED" | "FAILED", reason?: string) => recordAudit({
+    action: "auth.sign_in", outcome, entityType: "account", entityId: subject, ipAddress,
+    metadata: reason ? { reason } : undefined,
+  });
+  // Before the account's own count, so that a blocked address cannot go on locking accounts.
+  if (source && !(await allowSource(source))) {
+    await refused("DENIED", "source");
+    return fail(SOURCE_BLOCKED);
+  }
   if (!(await allowPasswordAttempt(subject))) {
-    await recordAudit({ action: "auth.sign_in", outcome: "DENIED", entityType: "account", entityId: subject, metadata: { reason: "locked" } });
+    await refused("DENIED", "locked");
     return fail(LOCKED);
   }
+  const accepted = async (actorId?: string) => {
+    await passwordAccepted(subject, actorId);
+    if (source) await recordAudit({ action: "auth.source_accepted", outcome: "SUCCESS", entityType: "source", entityId: source });
+  };
   try {
     const response = await getAuth().api.signInUsername({
       body: { username: employeeId, password },
       headers: await headers(),
     });
     if ("twoFactorRedirect" in response) {
-      await passwordAccepted(subject);
+      await accepted();
       return { ok: true, needsCode: true };
     }
-    await passwordAccepted(subject, response.user.id);
+    await accepted(response.user.id);
     const account = await getDb().user.findUniqueOrThrow({
       where: { id: response.user.id },
       select: { twoFactorEnabled: true, _count: { select: { passkeys: true } } },
@@ -152,7 +196,7 @@ export async function signIn(employeeId: string, password: string): Promise<Resu
     return { ok: true };
   } catch (error) {
     if (!isAPIError(error)) throw error;
-    await recordAudit({ action: "auth.sign_in", outcome: "FAILED", entityType: "account", entityId: subject });
+    await refused("FAILED");
     return wrong;
   }
 }
@@ -169,7 +213,7 @@ export async function verifySignInCode(code: string): Promise<Result> {
     return { ok: true };
   } catch (error) {
     if (!isAPIError(error)) throw error;
-    await recordAudit({ action: "auth.code_rejected", outcome: "FAILED", entityType: "session" });
+    await recordAudit({ action: "auth.code_rejected", outcome: "FAILED", entityType: "session", ipAddress: await sourceAddress() });
     return fail("That code was not accepted. If this keeps happening, start again from sign-in.");
   }
 }
