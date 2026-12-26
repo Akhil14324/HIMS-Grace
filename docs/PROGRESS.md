@@ -1,10 +1,10 @@
 # Progress
 
-## Phase 2, step 2i — Hardening and release readiness (2026-12-26, not pushed or deployed)
+## Phase 2, step 2i — Hardening and release readiness (2026-12-26; deployed to Railway)
 
 - A limit on failed sign-ins per source address, and source addresses in the audit log
 - `Content-Security-Policy`, `Strict-Transport-Security` and `GET /api/health`
-- A GitHub workflow running all checks on every push and pull request; it has never run there
+- A GitHub workflow running all checks on every push and pull request
 - Backup and restore-rehearsal scripts and checklists ([OPERATIONS.md](OPERATIONS.md)), rehearsed on
   the local database
 - Hospital Admin and Super Admin roles wait for a second administrator, like clinical roles.
@@ -15,8 +15,17 @@
 - The same active allergy cannot be recorded twice; the demo loader drops its own role when it
   finishes; a test fails if a server action has no guard
 - No database migration and no role or permission change
-- After deploying: set Railway's healthcheck path to `/api/health`, check the headers, one sign-in,
-  and that the audit log shows the real source address
+
+### Checked after deploying (commit `adf34a4`)
+
+- The hosted schema matched a fresh build of the migrations; no migration was needed
+- Railway deployed, and the first GitHub run passed, including database and browser tests
+- `/api/health` answers, the security headers are present, and a signed-out visit goes to sign-in
+- An administrator signed in; the audit log recorded the real source address, and a made-up
+  `X-Real-IP` header was overwritten. That test left one failed sign-in for `NOSUCH-SPOOFTEST`
+- Not checked on live: reaching the 30-failure limit, and the approval of an administrator role
+
+Still to do by the owner: set Railway's healthcheck path to `/api/health` and turn on "Wait for CI"
 
 ## Password-only sign-in for demonstration copies (2026-12-26)
 
