@@ -194,7 +194,14 @@ Points to check on the first deployment:
   the edge.
 - Do not set `MIGRATION_DATABASE_URL` on Railway.
 
-### Supabase
+## Vercel
+
+Not yet confirmed working. Vercel runs the whole application, so it needs the same three application
+variables as Railway, not an API address. `BETTER_AUTH_URL` is the Vercel address. If both hosts use one
+database, `BETTER_AUTH_SECRET` must be the same on both, or authenticators enrolled on one fail on the other.
+Set the function region close to the database. `next.config.ts` includes `certs/` in the functions.
+
+## Supabase
 
 - Turn the **Data API off**. HIMS does not use it, and its tables have no row level security.
 - The optional `ensure_rls` event trigger (automatic row level security) makes migrations fail

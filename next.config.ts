@@ -4,6 +4,9 @@ import type { NextConfig } from "next";
 // clinical data is per-user and request-time. See docs/ARCHITECTURE.md.
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // DATABASE_URL names this file (sslrootcert), so the build cannot see that it is needed.
+  // Hosts that ship only traced files, such as Vercel, would leave it out.
+  outputFileTracingIncludes: { "/**": ["./certs/*.crt"] },
   turbopack: {
     rules: {
       "*.css": {

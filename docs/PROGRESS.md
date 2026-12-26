@@ -156,3 +156,9 @@ PHASE_2G_VERIFICATION.md.
 
 - Added commands, the request flow and data rules that span files; the owner's rules are unchanged
 - Documentation only. `npm run check` passes (66 unit tests); database and browser tests not run
+
+## Vercel support (2026-12-26)
+
+- The error page on Vercel matches missing `BETTER_AUTH_*` variables (reproduced locally); settings in BACKEND_SETUP.md
+- `next.config.ts` now ships `certs/` with every function, so the database certificate can be read there
+- `/sign-in` on Railway answers. Signing in on either host, and the hosted database connection, are untested
