@@ -168,4 +168,7 @@ PHASE_2G_VERIFICATION.md.
 - The project owner signed in on Railway: database, sign-in and two-step verification work there
 - Added `npm run db:demo` (BACKEND_SETUP.md, "Demo data"), at the owner's request. The local-only seed keeps its check
 - Tried locally: about 200 patients, 2,400 appointments, 1,570 visits; repeated safely; refuses other hospitals.
-  Reception, doctor, administrator and reviewer screens opened with data. Not yet run on the hosted database
+  Reception, doctor, administrator and reviewer screens opened with data locally
+- Loaded into the hosted database on 2026-12-26 by a one-off Railway pre-deploy step, since removed: 204 patients,
+  2,400 appointments, 1,567 visits. That database is a demonstration from now on, never a real one
+- The hosted application connects as `hims_app` (shown in its start-up log)
