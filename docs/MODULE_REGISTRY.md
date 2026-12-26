@@ -62,9 +62,9 @@ No module is complete. Codes are stable keys: never rename or reuse one.
 | # | Code | Name | Section | Phase | Status | Includes |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | `dashboard` | Dashboard | dashboard | 1 | scaffolded | – |
-| 2 | `work-queues` | Task & Work Queues | my-work | 3 | planned | – |
+| 2 | `work-queues` | Task & Work Queues | my-work | 3 | in-progress | – |
 | 3 | `department-master` | Department & Service Masters | departments | 2 | in-progress | – |
-| 4 | `routing` | Smart Department Routing Engine | departments | 2 | planned | – |
+| 4 | `routing` | Smart Department Routing Engine | departments | 2 | in-progress | – |
 | 5 | `interdepartment-communication` | Interdepartment Communication | departments | 3 | planned | – |
 | 6 | `reports` | Reports & Analytics | reports | 10 | planned | – |
 | 7 | `users-access` | Users & Access Control | administration | 2 | in-progress | – |

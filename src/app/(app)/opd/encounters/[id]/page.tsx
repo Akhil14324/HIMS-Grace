@@ -14,6 +14,9 @@ import { ENCOUNTER_LABEL } from "@/modules/care/policy";
 import { getEncounter } from "@/modules/care/service";
 import { requireUser } from "@/modules/identity/service";
 import * as actions from "@/modules/queue/actions";
+import { RequestForm } from "@/modules/work/components/request-form";
+import { Requests } from "@/modules/work/components/requests";
+import { listEncounterRequests, listServices } from "@/modules/work/service";
 
 export const metadata: Metadata = { title: "Encounter" };
 
@@ -35,6 +38,12 @@ export default async function EncounterPage({ params }: PageProps<"/opd/encounte
   const mayRun = mayDoctor && !theirs;
   const mayCancel = permits(actor, "encounter", "update", here);
   const closed = encounter.status === "COMPLETED" || encounter.status === "CANCELLED";
+
+  // Raised only from one of the person's own departments; the service checks it again.
+  const mayRequest = encounter.status !== "CANCELLED" && actor.grants.some(
+    (g) => g.resource === "work-item" && g.action === "create" && g.departmentId === encounter.departmentId);
+  const requests = permits(actor, "work-item", "read") ? await listEncounterRequests(actor, id) : null;
+  const services = mayRequest ? await listServices(actor) : null;
 
   return (
     <>
@@ -60,7 +69,7 @@ export default async function EncounterPage({ params }: PageProps<"/opd/encounte
             <div>{encounter.status === "PLANNED" ? "Arrived" : "Started"}: {dateTimeIn(encounter.startedAt, zone)}</div>
             <div>Ended: {encounter.endedAt ? dateTimeIn(encounter.endedAt, zone) : "—"}</div>
           </dl>
-          <p className="text-muted-foreground">Notes, diagnoses, prescriptions and orders are not built yet.</p>
+          <p className="text-muted-foreground">Notes, diagnoses, prescriptions, orders and results are not built yet.</p>
           {closed && <p>This encounter is closed and cannot be changed.</p>}
           {encounter.status === "PLANNED" && mayRun && <ActionForm action={actions.startConsultation} hidden={{ id }} submit="Start consultation" />}
           {!closed && mayDoctor && theirs && (
@@ -80,6 +89,18 @@ export default async function EncounterPage({ params }: PageProps<"/opd/encounte
           )}
         </CardContent>
       </Card>
+      {requests && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Services requested</CardTitle>
+            <CardDescription>Each service is sent to the department set up to perform it.</CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-3">
+            {services && <RequestForm services={services} encounterId={id} />}
+            <Requests rows={requests} label="Services requested" empty="Nothing requested from this encounter." />
+          </CardContent>
+        </Card>
+      )}
       <Card>
         <CardHeader><CardTitle>Status history</CardTitle></CardHeader>
         <CardContent>

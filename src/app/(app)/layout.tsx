@@ -7,7 +7,8 @@ import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { requireActor } from "@/modules/access/current";
 import { permits } from "@/modules/access/service";
 import { signOutAction } from "@/modules/identity/actions";
-import { requireUser } from "@/modules/identity/service";
+import { DEMO_PASSWORD_ONLY } from "@/modules/identity/policy";
+import { requireUser, secondFactorRequired } from "@/modules/identity/service";
 import { BRANCH_COOKIE, pickBranch } from "@/modules/organization/policy";
 import { myBranches } from "@/modules/organization/service";
 
@@ -30,9 +31,15 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           branches={branches}
           branchId={branchId}
           patientSearch={permits(actor, "patient", "read")}
-          user={{ name: user.name, employeeId: user.employeeId, twoFactorEnabled: user.twoFactorEnabled, emergencyAccess }}
+          user={{ name: user.name, employeeId: user.employeeId, emergencyAccess,
+            twoStep: !secondFactorRequired() ? undefined : user.twoFactorEnabled ? "Switch to a passkey" : user.hasPasskey ? "Add another passkey" : "Set up two-step verification" }}
           signOut={signOutAction}
         />
+        {process.env.HIMS_SECOND_FACTOR === DEMO_PASSWORD_ONLY && (
+          <p className="border-b bg-muted px-4 py-1 text-center text-xs">
+            Demo: two-step verification is off. Fictional data only.
+          </p>
+        )}
         <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">{children}</div>
       </SidebarInset>
     </SidebarProvider>

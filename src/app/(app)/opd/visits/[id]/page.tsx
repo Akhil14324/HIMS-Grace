@@ -49,6 +49,7 @@ export default async function VisitPage({ params }: PageProps<"/opd/visits/[id]"
             <div>Assigned doctor: {visit.provider?.name ?? "—"}</div>
             <div>Started: {dateTimeIn(visit.startedAt, zone)}</div>
             <div>Ended: {visit.endedAt ? dateTimeIn(visit.endedAt, zone) : "—"}</div>
+            {visit.closeReason && <div>Reason for closing late: {visit.closeReason}</div>}
             {visit.appointment && permits(actor, "appointment", "read") && (
               <div>Appointment: <Link className="underline" href={`/appointments/${visit.appointment.id}`}>{visit.appointment.number}</Link></div>
             )}

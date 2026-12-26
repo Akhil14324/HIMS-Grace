@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import {
-  isSessionExpired, newPasswordProblem, requiredStep, SESSION_ABSOLUTE_MS, SESSION_IDLE_MS,
+  isSessionExpired, mfaEnforced, newPasswordProblem, requiredStep, SESSION_ABSOLUTE_MS, SESSION_IDLE_MS,
 } from "@/modules/identity/policy";
 
 const now = new Date("2026-12-24T12:00:00Z");
@@ -37,6 +37,37 @@ describe("required steps", () => {
 
   it("asks nothing more of others", () => {
     expect(requiredStep({ ...account, roleCodes: ["RECEPTION"] })).toBeNull();
+  });
+});
+
+describe("when two-step verification applies", () => {
+  it("is skipped only by the development server on this computer", () => {
+    expect(mfaEnforced("http://localhost:3000", "development")).toBe(false);
+    expect(mfaEnforced("http://127.0.0.1:3000", "development")).toBe(false);
+    expect(mfaEnforced("http://localhost:3000", "production")).toBe(true);
+    expect(mfaEnforced("http://localhost:3000", undefined)).toBe(true);
+    expect(mfaEnforced("https://hims.example.test", "development")).toBe(true);
+    expect(mfaEnforced("http://localhost.example.test", "development")).toBe(true);
+  });
+
+  it("is switched off elsewhere only by the exact demo setting", () => {
+    expect(mfaEnforced("https://hims.example.test", "production", "off-demo-only")).toBe(false);
+    for (const setting of [undefined, "", "off", "false", "OFF-DEMO-ONLY", "off-demo-only "]) {
+      expect(mfaEnforced("https://hims.example.test", "production", setting), String(setting)).toBe(true);
+    }
+  });
+
+  const keyed = { mustChangePassword: true, twoFactorEnabled: false, hasPasskey: true, roleCodes: ["SUPER_ADMIN"] };
+
+  it("asks for the passkey before anything else", () => {
+    expect(requiredStep(keyed)).toBe("/verify-passkey");
+    expect(requiredStep({ ...keyed, passkeyVerified: true })).toBe("/change-password");
+    expect(requiredStep({ ...keyed, passkeyVerified: true, mustChangePassword: false })).toBeNull();
+  });
+
+  it("asks for neither when not enforced", () => {
+    expect(requiredStep({ ...keyed, mustChangePassword: false }, false)).toBeNull();
+    expect(requiredStep({ ...keyed, mustChangePassword: false, hasPasskey: false }, false)).toBeNull();
   });
 });
 

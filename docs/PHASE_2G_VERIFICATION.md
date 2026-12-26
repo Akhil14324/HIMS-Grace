@@ -3,7 +3,7 @@
 **Status: implemented; automated checks passed; manually verified by the project owner on
 2026-12-25, with known defects (below).** The permission decisions (G1-G6) were approved the same
 day; the G2, G5 and G6 changes came after that verification and were checked by hand the same day.
-Step 2f's manual verification is still pending. Fictional data only.
+Step 2f was checked by hand on 2026-12-26 (PHASE_2F_VERIFICATION.md). Fictional data only.
 
 ## Manual verification record (2026-12-25, local database)
 
@@ -18,12 +18,12 @@ Super Admin; dashboard counts and phone width; the waiting-room display.
 
 ## Known defects
 
-- Nothing closes unfinished queue places, visits or appointments from earlier days. New days are not
-  blocked. A consultation started and never completed keeps the department's access to that patient
-  until someone completes it from the encounter page. **Fix before real use**
+- Nothing closes earlier days' unfinished work **automatically**; by the owner's decision
+  (2026-12-26) staff close it. Until they do, an unfinished encounter keeps the department's access
+  to that patient
 
-Fixed on 2026-12-25 after the manual verification; automated tests cover each, **not yet checked by
-hand**:
+Fixed on 2026-12-25 after the manual verification; automated tests cover each. Checked by hand on
+2026-12-26: the first from the screen and database records, the other two on the owner's report:
 
 - A second appointment in the same department on the same day took over the first one's token. Its
   check-in is now refused until the earlier place is completed or cancelled
@@ -170,3 +170,28 @@ take-over note). Applied to the local database. A hosted database needs
 - `queue_entry`: encounterId, tokenPrefix, priority, prioritySetById, completedAt
 - Rules in the database: no overlapping booking for a doctor or a patient; one queue place per
   appointment and per patient per department per day; closed encounters cannot be changed
+
+## Earlier days (built 2026-12-26, checked by hand the same day)
+
+**Appointments → Earlier days** (`/appointments/earlier`) lists unfinished work from before today in
+the chosen branch. Each item needs a reason, and each person can only do what their role allows today.
+
+| Item | Who | Closes as |
+| --- | --- | --- |
+| Appointment never arrived | Reception | No-show or Cancelled |
+| Queue place not yet seen | Reception, Doctor, Nurse | Cancelled, with its planned encounter |
+| Planned encounter with no queue place | Doctor, Nurse | Cancelled |
+| Consultation under way | Its doctor, or a colleague after taking it over | Completed, ending the visit |
+| Visit left open | Doctor, Nurse | Ended |
+
+The reason is asked on this screen. Completing a consultation from the encounter page works as
+before. Each list shows at most 200 items.
+
+| # | As | Do | Expect |
+| --- | --- | --- | --- |
+| E1 | `RECEPTION01` | Open Earlier days; close the old appointment as No-show without a reason, then with one | Refused without; then it leaves the list and its history shows the reason |
+| E2 | `DOCTOR01` | Open Earlier days | Only their own department's items; today's work is not listed |
+
+Both passed on 2026-12-26: E1 confirmed by the database record (the refusal without a reason on the
+owner's report), E2 on the owner's report. The other kinds of item (queue place, encounter, visit) are
+covered by automated tests only.

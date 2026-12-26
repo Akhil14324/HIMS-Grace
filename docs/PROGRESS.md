@@ -1,5 +1,65 @@
 # Progress
 
+## Wave 0 — Preparing for the parallel build (2026-12-27, local; not yet checked by hand)
+
+The owner approved [BUILD_BLUEPRINT.md](BUILD_BLUEPRINT.md), which now sets the order of work.
+
+Working:
+- Administration, Department routes: an administrator adds a service's steps for one branch, sees which
+  department performs each, and switches a route off. A route in use is replaced, not edited
+- More tests for the duplicate-allergy check from step 2i, including merged records
+- `scripts/setup-local-db.sh` sets up a Mac or Linux computer
+- The schema is split into `prisma/schema/`, one file per area. No table changed and there is no migration
+
+Not built: teams and required documents on the routing screen. Existing duplicate allergies are not
+cleaned up; mark the extra one as entered in error.
+
+Next: [WAVE_1_DATA_MODEL.md](WAVE_1_DATA_MODEL.md) is **proposed** and needs the owner's check.
+
+Checked on a Mac on 2026-12-27, on this code combined with step 2i: lint, types, build, 90 unit tests,
+160 database tests and 55 browser tests pass. Not checked: the hosted site after this push.
+
+A new agent starts with [AGENT_HANDOFF.md](AGENT_HANDOFF.md).
+
+## Phase 2, step 2i — Hardening and release readiness (2026-12-26; deployed to Railway)
+
+- A limit on failed sign-ins per source address, and source addresses in the audit log
+- `Content-Security-Policy`, `Strict-Transport-Security` and `GET /api/health`
+- A GitHub workflow running all checks on every push and pull request
+- Backup and restore-rehearsal scripts and checklists ([OPERATIONS.md](OPERATIONS.md)), rehearsed on
+  the local database
+- Hospital Admin and Super Admin roles wait for a second administrator, like clinical roles.
+  `npm run auth:approve-admin` covers an installation with nobody to approve. Roles already held are
+  unchanged
+- An account with no current role is changed only by the hospital it belonged to or was created from,
+  else by a Super Admin; the Super Admin gives the first role to accounts it creates
+- The same active allergy cannot be recorded twice; the demo loader drops its own role when it
+  finishes; a test fails if a server action has no guard
+- No database migration and no role or permission change
+
+### Checked after deploying (commit `adf34a4`)
+
+- The hosted schema matched a fresh build of the migrations; no migration was needed
+- Railway deployed, and the first GitHub run passed, including database and browser tests
+- `/api/health` answers, the security headers are present, and a signed-out visit goes to sign-in
+- An administrator signed in; the audit log recorded the real source address, and a made-up
+  `X-Real-IP` header was overwritten. That test left one failed sign-in for `NOSUCH-SPOOFTEST`
+- Not checked on live: reaching the 30-failure limit, and the approval of an administrator role
+
+Still to do by the owner: set Railway's healthcheck path to `/api/health` and turn on "Wait for CI"
+
+## Password-only sign-in for demonstration copies (2026-12-26)
+
+Working: `HIMS_SECOND_FACTOR=off-demo-only` turns two-step verification off and shows a notice;
+without it, it is enforced as before. No migration and no permission change. **Remove it before any
+real use.** A browser test signs in as every active role with the setting on.
+
+## Switching to a passkey, and recovery (2026-12-26)
+
+Working: an authenticator account can switch to a passkey from the profile menu; administrators can
+reset another account's two-step verification; `npm run auth:reset-second-step` recovers a locked-out
+Super Admin. No migration and no permission change. Not yet tried by hand on the live site.
+
 ## Phase 1 — Foundation (2026-12-24)
 
 Done:
@@ -79,7 +139,7 @@ access, allergies and insurance, ID format and appointment screens. Plan approve
 - The Clinical Reviewer role was added after the matrix approval and needs the owner's confirmation
 - Not checked by hand with a real account
 
-## Phase 2, step 2f — Patient registration (implemented 2026-12-24, full manual verification pending)
+## Phase 2, step 2f — Patient registration (implemented 2026-12-24, checked by hand 2026-12-26)
 
 - D7 option B and D11 option B approved by the project owner
 - Working: search, registration with duplicate warnings, temporary records, corrections with
@@ -95,7 +155,7 @@ access, allergies and insurance, ID format and appointment screens. Plan approve
 - Checked on the dev server by role with two temporary accounts, since deactivated; this left two
   fictional "Verify" patients in the development database
 - Placeholders: consent wording and hospital logos
-- Manual verification pending (PHASE_2F_VERIFICATION.md)
+- Checked by hand on 2026-12-26; printed acknowledgement by browser test (PHASE_2F_VERIFICATION.md)
 
 ## Pushed to GitHub (2026-12-24)
 
@@ -172,3 +232,125 @@ PHASE_2G_VERIFICATION.md.
 - Loaded into the hosted database on 2026-12-26 by a one-off Railway pre-deploy step, since removed: 204 patients,
   2,400 appointments, 1,567 visits. That database is a demonstration from now on, never a real one
 - The hosted application connects as `hims_app` (shown in its start-up log)
+
+## Earlier days (2026-12-26, local; checked by hand the same day)
+
+- Hosted deployment is on hold at the owner's request
+- Added a screen where staff close earlier days' unfinished appointments, queue places, encounters
+  and visits with a reason (owner's decision). No new permissions; details in PHASE_2G_VERIFICATION.md
+- One migration, `20261226000000_visit_close_reason`; the hosted database does not have it, and needs
+  `npm run db:migrate` before this version is deployed
+- Checks: 67 unit, 132 database, 33 browser tests; lint, type check and build pass
+- Checked by hand: Earlier days (no-show of an old appointment), the three 2g fixes, and Phase 2f.
+  The printed acknowledgement was checked by browser test only; the list filters were not confirmed one by one
+- Open finding: the same allergy can be recorded twice for a patient
+
+## Passkeys and local sign-in (2026-12-26, local; not yet checked by hand)
+
+- The development server on this computer signs in with Employee ID and password only; production
+  builds still require a second step
+- Added passkeys as an alternative to an authenticator app; an administrator can remove a lost one
+- New dependency: `@simplewebauthn/server` and `@simplewebauthn/browser`
+- One migration, `20261227000000_passkeys`. **A hosted database needs `npm run db:migrate` (this and
+  the Earlier days migration) before this code is deployed, or sign-in fails**
+- Checks: 70 unit, 132 database, 34 browser tests; lint, type check and build pass. Not tried with a
+  real Windows Hello, phone or security key (the browser test uses a software one)
+
+## Phase 2, step 2h — Service requests and department routing (2026-12-26; deployed to Railway; checked by hand locally)
+
+Built as designed in [PHASE_2H_DESIGN.md](PHASE_2H_DESIGN.md), decisions H1-H7. No schema change and
+no change to the permission matrix.
+
+Working:
+- A request from an encounter becomes one task per step in the department configuration names:
+  branch rule, priority and visit type, insurance condition, dependencies, documents, due time.
+- Accept, refuse, start, hold, resume, complete and cancel; assignment by the Department Manager;
+  mandatory documents ticked before completion; history, audit and outbox rows.
+- Screens: the encounter page (request a service), My Work (department tasks, own requests), the
+  patient record (Service requests tab), Administration (Requests not routed).
+
+Differs from, or adds to, the design:
+- The reason for holding a task is kept in its history entry; the table has no field for it. It is
+  not copied to the audit log.
+- Administrators can also cancel a request that could not be routed. The requester cannot.
+- Requests without an encounter are supported by the service and tested, but have no screen.
+
+Not built: screens to configure services, routing rules or teams; queue filters and workload;
+notifications (outbox rows are written and nothing reads them); orders, results and billing. A
+completed laboratory or X-ray task records that work was done, not a result. Production bootstrap
+loads no services or routing; the live demonstration received them separately (below).
+
+### Remaining: live workflow testing (not done)
+
+The workflow has been run by hand on the local database only. On the Railway site, nobody has raised
+or worked a request. Live routing is in place; the staff for three queues are not.
+
+1. Sign in as `ADMIN001` and give fictional accounts the Laboratory Technician, Radiologist and
+   Pharmacist roles in their departments at one branch. Do not give them Hospital Admin.
+2. Have a different administrator approve the three clinical roles.
+3. Run the steps under "Check by hand: departments and queues", using live accounts that exist.
+4. Raise a theatre booking and check the assessment opens before the booking.
+5. Record what passed and what failed here.
+
+Also open: a request whose only task is refused stays "Under way" (no screen sends it elsewhere).
+
+### Checked by hand (2026-12-26)
+
+By the project owner on the local database, with the stored rows read afterwards:
+- A theatre booking raised by a Paediatrics doctor made the assessment (Anaesthesiology) and a
+  blocked booking (General Surgery), with no insurance step.
+- Accepting, starting and completing the assessment opened the booking; refusing it with a reason
+  was recorded and audited, and the request stayed under way.
+- General Medicine and General Surgery were switched off at City Centre; General Surgery was
+  switched back on for the check.
+
+### Added later on 2026-12-26 (pushed as 87d4108 and deployed)
+
+- **Department queues** (My Work, `/my-work/queue`): one department at a time, by status (open,
+  completed, refused or cancelled), most urgent and oldest first. Same access rule as everywhere else.
+- Each task shows Assigned to, Pending on, when it was sent, accepted and completed, who completed it,
+  and its history. Each request shows Requested by and its priority.
+- A fifth demo service, "Medicine supply" (Pharmacy). It records that the work was done; it is not
+  dispensing or stock.
+- No schema change and no permission change.
+
+### Live demonstration routing, 2026-12-26
+
+`npm run db:demo-routing` was run by the project owner against the hosted demonstration database and
+read back: six services, each performed at all three branches, and the theatre booking rule at each.
+Live has no active Laboratory, Radiology or Pharmacy staff to work those queues.
+
+### Check by hand: departments and queues
+
+Local site, fictional patients. Under Administration, Users, create `LAB01` (Laboratory Technician,
+Pathology), `RAD01` (Radiologist, Radiology) and `PHARM01` (Pharmacist, Pharmacy) at Lakeview City
+Centre, and approve the three roles as an administrator who did not assign them (nobody can
+approve a role they assigned).
+
+Run locally by the project owner on 2026-12-26. The database showed the expected task history and
+audit entries. The run differed from the steps below: the X-ray was accepted and completed, the
+medicine task was the one refused (by `PHARM01`), and a second X-ray request was cancelled.
+
+1. `RECEPTION01` registers a fictional patient and walks them in to Paediatrics with `DOCTOR01`.
+2. `DOCTOR01` opens the encounter and requests Complete blood count (urgent), Chest X-ray and
+   Medicine supply. Expect three requests, each Under way, pending on its department.
+3. `LAB01`, My Work, Department queues: only the blood count. Accept (Assigned to and Pending on
+   become LAB01), Start, hold with a reason, Resume, Complete with an outcome.
+4. Change Status to Completed: the task is there with its accept and completion times and history.
+5. `RAD01`: refuse the X-ray with a reason. It appears under Refused or cancelled.
+6. `DOCTOR01` cancels the medicine task with a reason before anyone accepts it.
+7. `PHARM01`: that task is under Refused or cancelled; the open queue is empty.
+8. `DOCTOR01`, the patient's Service requests tab: all three outcomes, by whom and when.
+
+### Check by hand
+
+Needs a Receptionist, and Doctors in General Medicine, Anaesthesiology and General Surgery of one
+demo branch (create them under Administration, Users). Use fictional patients.
+
+1. Reception registers a patient and walks them in to General Medicine.
+2. The General Medicine doctor opens the encounter and requests "Operation theatre booking".
+   Expect two tasks: the assessment waiting, the booking waiting on it, no insurance step.
+3. General Surgery, My Work: the booking is listed with no Accept button.
+4. Anaesthesiology, My Work: accept, start, complete the assessment with an outcome.
+5. General Surgery now has Accept. The patient record's Service requests tab shows the outcome.
+6. Refuse a task without a reason (it must not go through), then with one.

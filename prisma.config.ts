@@ -6,7 +6,7 @@ import { defineConfig } from "prisma/config";
 const url = process.env.MIGRATION_DATABASE_URL ?? process.env.DATABASE_URL;
 
 export default defineConfig({
-  schema: "prisma/schema.prisma",
+  schema: "prisma/schema",
   migrations: { path: "prisma/migrations", seed: "tsx prisma/seed.ts" },
   ...(url
     ? { datasource: { url, shadowDatabaseUrl: process.env.SHADOW_DATABASE_URL } }

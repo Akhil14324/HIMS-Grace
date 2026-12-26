@@ -1,0 +1,171 @@
+// Catalogue and routing.
+
+enum VisitType {
+  OUTPATIENT
+  INPATIENT
+  EMERGENCY
+}
+
+enum Priority {
+  ROUTINE
+  URGENT
+  EMERGENCY
+}
+
+enum RoutingCondition {
+  ALWAYS
+  IF_INSURED
+}
+
+/// Seeded from src/modules/registry.ts.
+model Module {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  code      String   @unique
+  name      String
+  category  String
+  isCore    Boolean  @default(false)
+  isActive  Boolean  @default(true)
+  version   Int      @default(1)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  services          Service[]
+  departmentModules DepartmentModule[]
+
+  @@map("module")
+}
+
+model Service {
+  id                       String   @id @default(uuid(7)) @db.Uuid
+  code                     String   @unique
+  name                     String
+  moduleId                 String   @db.Uuid
+  category                 String
+  requiresEncounter        Boolean  @default(true)
+  defaultPriority          Priority @default(ROUTINE)
+  defaultTurnaroundMinutes Int?
+  isActive                 Boolean  @default(true)
+  version                  Int      @default(1)
+  createdAt                DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt                DateTime @updatedAt @db.Timestamptz(3)
+  createdById              String?  @db.Uuid
+  updatedById              String?  @db.Uuid
+  module                   Module   @relation(fields: [moduleId], references: [id], onDelete: Restrict)
+
+  serviceDepartments          ServiceDepartment[]
+  routingRules                RoutingRule[]
+  routingRuleSteps            RoutingRuleStep[]
+  serviceDocumentRequirements ServiceDocumentRequirement[]
+  appointments                Appointment[]
+  serviceRequests             ServiceRequest[]
+  workItems                   WorkItem[]
+
+  @@index([moduleId])
+  @@map("service")
+}
+
+model DepartmentModule {
+  id           String     @id @default(uuid(7)) @db.Uuid
+  departmentId String     @db.Uuid
+  moduleId     String     @db.Uuid
+  isEnabled    Boolean    @default(true)
+  settings     Json?
+  createdAt    DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime   @updatedAt @db.Timestamptz(3)
+  createdById  String?    @db.Uuid
+  updatedById  String?    @db.Uuid
+  department   Department @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  module       Module     @relation(fields: [moduleId], references: [id], onDelete: Restrict)
+
+  @@unique([departmentId, moduleId])
+  @@map("department_module")
+}
+
+/// Which departments can perform a service, per branch. Lowest rank wins.
+model ServiceDepartment {
+  id            String     @id @default(uuid(7)) @db.Uuid
+  serviceId     String     @db.Uuid
+  branchId      String     @db.Uuid
+  departmentId  String     @db.Uuid
+  rank          Int        @default(1)
+  visitType     VisitType?
+  priority      Priority?
+  effectiveFrom DateTime   @default(now()) @db.Timestamptz(3)
+  effectiveTo   DateTime?  @db.Timestamptz(3)
+  isActive      Boolean    @default(true)
+  version       Int        @default(1)
+  createdAt     DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime   @updatedAt @db.Timestamptz(3)
+  createdById   String?    @db.Uuid
+  updatedById   String?    @db.Uuid
+  service       Service    @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  branch        Branch     @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  department    Department @relation(fields: [departmentId, branchId], references: [id, branchId], onDelete: Restrict, onUpdate: Restrict)
+
+  // Rebuilt with NULLS NOT DISTINCT in the hand-written migration.
+
+  workItems WorkItem[]
+
+  @@unique([serviceId, branchId, departmentId, visitType, priority, effectiveFrom], map: "service_department_rule_key")
+  @@index([serviceId, branchId, isActive, rank])
+  @@map("service_department")
+}
+
+model RoutingRule {
+  id            String     @id @default(uuid(7)) @db.Uuid
+  code          String
+  serviceId     String     @db.Uuid
+  branchId      String     @db.Uuid
+  visitType     VisitType?
+  priority      Priority?
+  effectiveFrom DateTime   @default(now()) @db.Timestamptz(3)
+  effectiveTo   DateTime?  @db.Timestamptz(3)
+  isActive      Boolean    @default(true)
+  version       Int        @default(1)
+  createdAt     DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime   @updatedAt @db.Timestamptz(3)
+  createdById   String?    @db.Uuid
+  updatedById   String?    @db.Uuid
+  service       Service    @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  branch        Branch     @relation(fields: [branchId], references: [id], onDelete: Restrict)
+
+  routingRuleSteps RoutingRuleStep[]
+  serviceRequests  ServiceRequest[]
+
+  @@unique([branchId, code])
+  @@index([serviceId, branchId, isActive])
+  @@map("routing_rule")
+}
+
+model RoutingRuleStep {
+  id                String           @id @default(uuid(7)) @db.Uuid
+  ruleId            String           @db.Uuid
+  stepKey           String
+  serviceId         String           @db.Uuid
+  teamId            String?          @db.Uuid
+  condition         RoutingCondition @default(ALWAYS)
+  isMandatory       Boolean          @default(true)
+  dependsOnStepKeys String[]         @default([])
+  dueWithinMinutes  Int?
+  createdAt         DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime         @updatedAt @db.Timestamptz(3)
+  rule              RoutingRule      @relation(fields: [ruleId], references: [id], onDelete: Restrict)
+  service           Service          @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  team              Team?            @relation(fields: [teamId], references: [id], onDelete: Restrict)
+
+  @@unique([ruleId, stepKey])
+  @@map("routing_rule_step")
+}
+
+model ServiceDocumentRequirement {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  serviceId    String   @db.Uuid
+  documentType String
+  isMandatory  Boolean  @default(true)
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @db.Timestamptz(3)
+  service      Service  @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+
+  @@unique([serviceId, documentType])
+  @@map("service_document_requirement")
+}

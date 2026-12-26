@@ -16,6 +16,8 @@ import { shownBranch } from "@/modules/organization/current";
 import { myBranches } from "@/modules/organization/service";
 import { QueueTable } from "@/modules/queue/components/queue-table";
 import { listQueue } from "@/modules/queue/service";
+import { Requests } from "@/modules/work/components/requests";
+import { myTasks } from "@/modules/work/service";
 
 export const metadata: Metadata = { title: "My Work" };
 
@@ -33,10 +35,25 @@ export default async function MyWorkPage() {
     ? (await listAppointments(actor, { branchId: branch.id, ...period })).filter((a) => UPCOMING.includes(a.status)) : null;
   const sessions = permits(actor, "encounter", "approve") ? await ownSessions(actor) : null;
 
+  const tasks = branch && permits(actor, "work-item", "read") ? await myTasks(actor, branch.id) : null;
+
   return (
     <>
-      <PageHeader title="My Work" description={`Today${branch ? ` at ${branch.name}` : ""}. Department tasks and orders are not built yet.`} />
-      {!queue && !appointments && <p className="text-sm">Your role has no queue or appointments to show.</p>}
+      <PageHeader title="My Work" description={`Today${branch ? ` at ${branch.name}` : ""}. Orders are not built yet.`} />
+      {!queue && !appointments && !tasks && <p className="text-sm">Your role has no queue or appointments to show.</p>}
+      {tasks && (
+        <>
+          <Link className="text-sm underline" href="/my-work/queue">Department queues</Link>
+          <Card>
+            <CardHeader><CardTitle>My department&apos;s tasks</CardTitle></CardHeader>
+            <CardContent><Requests rows={tasks.incoming} label="My department's tasks" empty="Nothing is waiting for your department." showPatient /></CardContent>
+          </Card>
+          <Card>
+            <CardHeader><CardTitle>Requests I raised</CardTitle><CardDescription>Last 30 days</CardDescription></CardHeader>
+            <CardContent><Requests rows={tasks.raised} label="Requests I raised" empty="You have not requested a service." showPatient /></CardContent>
+          </Card>
+        </>
+      )}
       {encounters && (
         <Card>
           <CardHeader><CardTitle>Open encounters</CardTitle></CardHeader>

@@ -57,7 +57,7 @@ Screens are under Administration: users and roles, organisation and departments,
 | Rule | Behaviour |
 | --- | --- |
 | Own account | Nobody changes their own roles, password reset or status |
-| Clinical roles | Doctor, Nurse, Lab, Radiology, Pharmacy and Clinical Reviewer grant nothing until a second administrator approves. The database refuses self-approval |
+| Roles that wait | Doctor, Nurse, Lab, Radiology, Pharmacy, Clinical Reviewer, Hospital Admin and Super Admin grant nothing until a second administrator approves. A Hospital Admin may approve within their hospital; only a Super Admin may approve a Super Admin. The database refuses self-approval |
 | Two-step verification | Required for administrators and all clinical roles |
 | Hospital Admin | Only their own hospital; cannot give administrator roles or touch administrators |
 | Services and modules | The shared list is changed by the Super Admin only; departments choose what they perform |
@@ -65,10 +65,13 @@ Screens are under Administration: users and roles, organisation and departments,
 
 Limits:
 
-- With one Super Admin, create a second administrator before anyone can be given a clinical role
+- With one administrator, nobody can approve the second. `npm run auth:approve-admin`, in an
+  interactive terminal with `MIGRATION_DATABASE_URL` set, approves a waiting administrator role (not
+  a clinical one) for whoever holds the database password, and audits it as done from the server
 - A Super Admin can create that second administrator alone, so could approve their own request
   through it. Both steps are audited; only hospital policy prevents it
-- A Hospital Admin can manage any account that has no role yet, whoever created it
+- A Hospital Admin changes an account with no current role only if it belonged to their hospital or
+  was created from it; otherwise only a Super Admin can. Hospital Admins still see such accounts
 - Whoever creates an account sees its one-time password and could sign in first as that person
 - Only people holding a role in a hospital can join its teams
 - One-time passwords are shown once on screen and handed over in person; nothing is emailed

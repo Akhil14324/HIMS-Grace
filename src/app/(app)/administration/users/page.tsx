@@ -32,7 +32,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/administra
       {pending.length > 0 && (
         <Card>
           <CardHeader>
-            <CardTitle>Clinical roles waiting for your approval</CardTitle>
+            <CardTitle>Roles waiting for your approval</CardTitle>
             <CardDescription>Check the person and the place before approving.</CardDescription>
           </CardHeader>
           <CardContent>
@@ -41,7 +41,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/administra
                 <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
                   <span>
                     <Link className="underline" href={`/administration/users/${r.user.id}`}>{r.user.name}</Link> ({r.user.employeeId}) · {r.role.name}
-                    {" · "}{[r.branch?.name, r.department?.name].filter(Boolean).join(", ")}
+                    {" · "}{[r.hospital?.name, r.branch?.name, r.department?.name].filter(Boolean).join(", ") || "whole installation"}
                   </span>
                   <ActionForm action={actions.approveRole} hidden={{ id: r.id }} submit="Approve" />
                 </li>

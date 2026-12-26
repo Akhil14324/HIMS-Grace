@@ -7,7 +7,8 @@
 import { randomBytes, randomUUID } from "node:crypto";
 
 import { departmentCatalogue } from "../../prisma/department-catalogue";
-import { departmentModules, services } from "../../prisma/demo-setup";
+import { departmentModules } from "../../prisma/demo-setup";
+import { ADMIN_ROLES } from "../../src/modules/access/catalogue";
 import type { AppointmentStatus, EncounterStatus, Prisma, Priority, QueueStatus, VisitStatus } from "../../src/generated/prisma/client";
 import { loadActor, type Actor } from "../../src/modules/access/service";
 import * as availability from "../../src/modules/appointments/availability";
@@ -20,7 +21,9 @@ import * as merge from "../../src/modules/patients/merge";
 import * as patients from "../../src/modules/patients/service";
 import * as users from "../../src/modules/users/service";
 import { getDb } from "../../src/server/db/client";
+import { approveFromServer } from "./approve-admin";
 import { createUser } from "./create-user";
+import { addRouting } from "./demo-routing";
 
 const ZONE = "Asia/Kolkata";
 const MINUTE = 60_000;
@@ -59,10 +62,6 @@ interface Branch { id: string; code: string; hospital: string; hospitalId: strin
 async function places(): Promise<Branch[]> {
   const db = getDb();
   const modules = new Map((await db.module.findMany({ select: { id: true, code: true } })).map((m) => [m.code, m.id]));
-  await db.service.createMany({ skipDuplicates: true, data: services.map(([code, name, module, category, , minutes]) =>
-    ({ code, name, category, moduleId: modules.get(module)!, defaultTurnaroundMinutes: minutes })) });
-  const serviceIds = new Map((await db.service.findMany({ select: { id: true, code: true } })).map((s) => [s.code, s.id]));
-
   const result: Branch[] = [];
   for (const [i, hospital] of demoHospitals.entries()) {
     const code = hospitalCodes[i];
@@ -82,13 +81,10 @@ async function places(): Promise<Branch[]> {
         ["REG-2", "Registration counter 2", "COUNTER"], ["ROOM-101", "Consultation room 101", "ROOM"],
         ["ROOM-102", "Consultation room 102", "ROOM"], ["WARD-1", "General ward", "WARD"],
       ] as const).map(([location, name, type]) => ({ branchId: id, code: location, name, type })) });
-      if (!(await db.serviceDepartment.count({ where: { branchId: id } }))) {
-        await db.serviceDepartment.createMany({ data: services.map(([service, , , , dept]) =>
-          ({ serviceId: serviceIds.get(service)!, branchId: id, departmentId: departments.get(dept)! })) });
-      }
       result.push({ id, code: branch.id, hospital: hospital.name, hospitalId, departments });
     }
   }
+  await addRouting(db);
   return result;
 }
 
@@ -119,6 +115,8 @@ async function staff(setup: Actor, branches: Branch[], showPassword?: (line: str
     }
     const pending = await db.userRole.findFirst({ where: { userId: id, pendingApproval: true, revokedAt: null }, select: { id: true } });
     if (pending && approver) await users.approveRole(approver, pending.id);
+    // The demonstration's first administrators have nobody to approve them; the script does.
+    else if (pending && ADMIN_ROLES.includes(roleCode)) await approveFromServer(db, pending.id);
     return { id, actor: await loadActor(id), department: dept ? branch.departments.get(dept)! : undefined };
   }
 
@@ -481,7 +479,14 @@ export async function loadDemo({ say = console.log as (line: string) => void, sh
   // Acts as the first administrator, so that nothing is recorded as done by a real person. Its
   // password is thrown away, and it is switched off at the end.
   const existing = await db.user.findUnique({ where: { employeeId: SETUP }, select: { id: true } });
-  if (existing) await db.user.update({ where: { id: existing.id }, data: { status: "ACTIVE" } });
+  if (existing) {
+    await db.user.update({ where: { id: existing.id }, data: { status: "ACTIVE" } });
+    // Its role was removed when the last run finished.
+    const role = await db.role.findUniqueOrThrow({ where: { code: "SUPER_ADMIN" }, select: { id: true } });
+    if (!(await db.userRole.count({ where: { userId: existing.id, roleId: role.id, revokedAt: null } }))) {
+      await db.userRole.create({ data: { userId: existing.id, roleId: role.id } });
+    }
+  }
   const setupId = existing?.id ?? await createUser(db, {
     employeeId: SETUP, name: "Demo data loader (script)", password: randomBytes(32).toString("base64url"), role: { code: "SUPER_ADMIN", name: "Super Admin" },
   });
@@ -506,6 +511,7 @@ export async function loadDemo({ say = console.log as (line: string) => void, sh
       await special(team, i);
     }));
   } finally {
+    await db.userRole.updateMany({ where: { userId: setupId, revokedAt: null }, data: { revokedAt: new Date() } });
     await db.user.update({ where: { id: setupId }, data: { status: "DEACTIVATED" } });
   }
   say(`Done: ${await db.patient.count()} patients, ${await db.appointment.count()} appointments, ${await db.visit.count()} visits, ${await db.user.count()} accounts. All fictional.`);

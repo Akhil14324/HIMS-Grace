@@ -6,6 +6,7 @@ import { runAction, type ActionState } from "@/modules/access/action";
 import type { Actor } from "@/modules/access/service";
 import { addEncounter, completeVisit } from "@/modules/care/service";
 
+import { closeEarlier } from "./earlier";
 import * as queue from "./service";
 
 type Work = (actor: Actor, field: (name: string) => string) => Promise<string | void>;
@@ -27,6 +28,10 @@ export async function walkIn(_: ActionState, form: FormData) {
   return change(form, async (actor, f) => told(await queue.walkIn(actor, {
     patientId: f("patientId"), departmentId: f("departmentId"), providerId: f("providerId"), type: f("type"),
   })));
+}
+
+export async function closeFromEarlier(_: ActionState, form: FormData) {
+  return change(form, async (actor, f) => void (await closeEarlier(actor, f("kind"), f("id"), f("outcome"), f("reason"))));
 }
 
 export async function queueStep(_: ActionState, form: FormData) {

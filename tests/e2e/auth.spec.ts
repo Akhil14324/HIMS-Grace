@@ -2,7 +2,7 @@ import "dotenv/config";
 import { expect, test } from "@playwright/test";
 import { Client } from "pg";
 
-import { account, password, signIn, submitSignIn, totp } from "./helpers";
+import { account, password, signIn, signInAndEnrol, submitSignIn, totp } from "./helpers";
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -45,6 +45,32 @@ test("five wrong passwords lock the account, even for the right one", async ({ p
   await submitSignIn(page, account("LOCKME"), password());
   await expect(alert(page)).toContainText("Too many attempts");
   await expect(page).toHaveURL(/\/sign-in$/);
+});
+
+test("an address that keeps failing is refused, and other addresses are not", async ({ page }) => {
+  test.slow(); // Thirty-odd password checks.
+  const byte = () => 1 + Math.floor(Math.random() * 250);
+  const noisy = `10.${byte()}.${byte()}.${byte()}`; // New each run, so never already blocked.
+  await page.setExtraHTTPHeaders({ "x-real-ip": noisy });
+  for (let i = 0; i < 30; i++) {
+    // A different ID each time, so that no account lock gets there first.
+    await submitSignIn(page, `E2E-NOBODY-${Date.now()}-${i}`, "not-the-password-1");
+    await expect(alert(page)).toHaveText("Employee ID or password is incorrect.");
+  }
+  await submitSignIn(page, account("STAFF"), password());
+  await expect(alert(page)).toContainText("from this connection");
+  await expect(page).toHaveURL(/\/sign-in$/);
+
+  await page.setExtraHTTPHeaders({ "x-real-ip": "198.51.100.7" });
+  await submitSignIn(page, account("STAFF"), password());
+  await expect(page).toHaveURL(/\/dashboard$/);
+
+  const recorded = await sql(
+    `SELECT outcome::text || ' ' || coalesce(metadata->>'reason', '-') AS kind, count(*)::int AS n FROM audit_log
+     WHERE action = 'auth.sign_in' AND "ipAddress" = $1 GROUP BY 1 ORDER BY 1`,
+    [noisy],
+  );
+  expect(recorded).toEqual([{ kind: "DENIED source", n: 1 }, { kind: "FAILED -", n: 30 }]);
 });
 
 test("the first administrator must change the password and set up two-step verification", async ({ page }) => {
@@ -96,6 +122,85 @@ test("the first administrator must change the password and set up two-step verif
   await page.getByLabel("Verification code").fill(backupCode);
   await page.getByRole("button", { name: "Verify" }).click();
   await expect(page).toHaveURL(/\/dashboard$/);
+});
+
+test("a passkey replaces the authenticator app, and a password alone is not enough", async ({ page, context }) => {
+  // A software security key inside the browser, which "verifies its owner" without asking.
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("WebAuthn.enable");
+  const { authenticatorId } = await cdp.send("WebAuthn.addVirtualAuthenticator", {
+    options: {
+      protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true,
+      isUserVerified: true, automaticPresenceSimulation: true,
+    },
+  });
+  const signOut = async () => {
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await expect(page).toHaveURL(/\/sign-in$/);
+  };
+
+  await submitSignIn(page, account("KEYADMIN"));
+  await expect(page).toHaveURL(/\/set-up-mfa$/);
+  await page.getByLabel("Password to add a passkey").fill(password());
+  await page.getByRole("button", { name: "Add a passkey" }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+
+  await page.getByRole("button", { name: "User profile" }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/sign-in$/);
+
+  await submitSignIn(page, account("KEYADMIN"));
+  await expect(page).toHaveURL(/\/verify-passkey$/);
+  // Nothing opens, and the account cannot be changed, until the passkey is given.
+  for (const path of ["/dashboard", "/patients", "/change-password", "/set-up-mfa"]) {
+    await page.goto(path);
+    await expect(page, path).toHaveURL(/\/verify-passkey$/);
+  }
+
+  // A device that cannot verify its owner is refused.
+  await cdp.send("WebAuthn.setUserVerified", { authenticatorId, isUserVerified: false });
+  await page.getByRole("button", { name: "Use your passkey" }).click();
+  await expect(alert(page)).toBeVisible();
+  await expect(page).toHaveURL(/\/verify-passkey$/);
+  await signOut();
+
+  await cdp.send("WebAuthn.setUserVerified", { authenticatorId, isUserVerified: true });
+  await submitSignIn(page, account("KEYADMIN"));
+  await page.getByRole("button", { name: "Use your passkey" }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+});
+
+test("an authenticator account switches to a passkey and is not asked for a code again", async ({ page, context }) => {
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("WebAuthn.enable");
+  await cdp.send("WebAuthn.addVirtualAuthenticator", {
+    options: {
+      protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true,
+      isUserVerified: true, automaticPresenceSimulation: true,
+    },
+  });
+  await signInAndEnrol(page, account("SWITCHADMIN"));
+
+  await page.getByRole("button", { name: "User profile" }).click();
+  await page.getByRole("menuitem", { name: "Switch to a passkey" }).click();
+  await page.getByLabel("Password to add a passkey").fill(password());
+  await page.getByRole("button", { name: "Add a passkey" }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+
+  await page.getByRole("button", { name: "User profile" }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/sign-in$/);
+  await submitSignIn(page, account("SWITCHADMIN"));
+  await expect(page).toHaveURL(/\/verify-passkey$/);
+  await page.getByRole("button", { name: "Use your passkey" }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+
+  const [left] = await sql(
+    `SELECT u."twoFactorEnabled" AS on, (SELECT count(*)::int FROM two_factor t WHERE t."userId" = u.id) AS secrets
+     FROM "user" u WHERE u."employeeId" = $1`,
+    [account("SWITCHADMIN")],
+  );
+  expect(left).toEqual({ on: false, secrets: 0 });
 });
 
 test("signing out ends the session on the server", async ({ page, context }) => {

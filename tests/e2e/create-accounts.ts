@@ -2,6 +2,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 
 import { assertLocalDatabase } from "../../prisma/local-only";
+import { ROLES } from "../../src/modules/access/catalogue";
 import { createAdapter } from "../../src/server/db/adapter";
 import { createUser } from "../../scripts/lib/create-user";
 import { PrismaClient } from "../../src/generated/prisma/client";
@@ -11,6 +12,8 @@ const accounts = {
   LEAVER: {},
   LOCKME: {},
   IDLE: {},
+  KEYADMIN: { role: { code: "SUPER_ADMIN", name: "Super Admin" } },
+  SWITCHADMIN: { role: { code: "SUPER_ADMIN", name: "Super Admin" } },
   NEWADMIN: { mustChangePassword: true, role: { code: "SUPER_ADMIN", name: "Super Admin" } },
 };
 
@@ -51,6 +54,12 @@ async function main() {
       OPDDOC2: { role: { code: "DOCTOR", name: "Doctor", branchId: card.branchId, departmentId: opd.id } },
       OPDNURSE: { role: { code: "NURSE", name: "Nurse", branchId: card.branchId, departmentId: opd.id } },
     };
+    // Departments for the service request journey.
+    for (const [key, departmentCode] of [["GMDOC", "GENMED"], ["ANAESDOC", "ANAES"], ["SURGDOC", "GENSURG"]] as const) {
+      const department = await db.department.findFirstOrThrow({ where: { branchId: card.branchId, code: departmentCode } });
+      Object.assign(journey, { [key]: { role: { code: "DOCTOR", name: "Doctor", branchId: card.branchId, departmentId: department.id } } });
+      env[`E2E_${departmentCode}`] = department.id;
+    }
     env.E2E_OPD = opd.id;
     env.E2E_CARD = card.id;
     env.E2E_CARD_BRANCH = card.branchId;
@@ -63,6 +72,37 @@ async function main() {
       env[`E2E_${key}`] = employeeId;
       // Names repeat from run to run, so a test that has to pick one person uses the ID.
       env[`E2E_${key}_ID`] = id;
+    }
+    // One account for every role, for the demonstration sign-in test.
+    const place = {
+      INSTALLATION: {},
+      HOSPITAL: { hospitalId: card.branch.hospitalId },
+      BRANCH: { branchId: card.branchId },
+      DEPARTMENT: { branchId: card.branchId, departmentId: card.id },
+      ASSIGNED: { branchId: card.branchId, departmentId: card.id },
+      SELF: {},
+    };
+    for (const role of ROLES.filter((r) => r.isActive !== false)) {
+      const employeeId = `E2E-ROLE-${role.code}-${run}`;
+      await createUser(db, {
+        employeeId, name: `Test ${role.name}`, password, mustChangePassword: false,
+        role: { code: role.code, name: role.name, ...place[role.scope] },
+      });
+      env[`E2E_ROLE_${role.code}`] = employeeId;
+    }
+    // Accounts that already have a second step, which a demonstration copy must not ask for.
+    for (const key of ["HASAPP", "HASKEY"]) {
+      const employeeId = `E2E-${key}-${run}`;
+      const id = await createUser(db, {
+        employeeId, name: `Test ${key}`, password, mustChangePassword: false, role: { code: "SUPER_ADMIN", name: "Super Admin" },
+      });
+      if (key === "HASAPP") {
+        await db.twoFactor.create({ data: { userId: id, secret: randomUUID(), backupCodes: randomUUID() } });
+        await db.user.update({ where: { id }, data: { twoFactorEnabled: true } });
+      } else {
+        await db.passkey.create({ data: { userId: id, credentialId: randomUUID(), publicKey: new Uint8Array([1]) } });
+      }
+      env[`E2E_${key}`] = employeeId;
     }
     // The branch selector needs someone with more than one branch and no second sign-in step.
     const [two, role] = await Promise.all([

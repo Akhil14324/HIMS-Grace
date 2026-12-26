@@ -1,0 +1,255 @@
+// Identity and access.
+
+enum UserStatus {
+  ACTIVE
+  LOCKED
+  DEACTIVATED
+}
+
+enum PermissionScope {
+  INSTALLATION
+  HOSPITAL
+  BRANCH
+  DEPARTMENT
+  ASSIGNED
+  SELF
+}
+
+enum DepartmentPosition {
+  MEMBER
+  MANAGER
+}
+
+// user, session, account, verification and two_factor follow Better Auth 1.7.32
+// (with the username and two-factor plugins). Sign-in itself arrives in step 2c.
+
+model User {
+  id                 String     @id @default(uuid(7)) @db.Uuid
+  name               String
+  email              String     @unique
+  emailVerified      Boolean    @default(false)
+  image              String?
+  username           String?    @unique
+  displayUsername    String?
+  twoFactorEnabled   Boolean    @default(false)
+  employeeId         String     @unique
+  emailIsPlaceholder Boolean    @default(false)
+  status             UserStatus @default(ACTIVE)
+  mustChangePassword Boolean    @default(true)
+  patientId          String?    @unique @db.Uuid
+  lastLoginAt        DateTime?  @db.Timestamptz(3)
+  createdAt          DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime   @updatedAt @db.Timestamptz(3)
+  patient            Patient?   @relation(fields: [patientId], references: [id], onDelete: Restrict)
+
+  teamMembers                   TeamMember[]
+  sessions                      Session[]
+  accounts                      Account[]
+  twoFactor                     TwoFactor?
+  passkeys                      Passkey[]
+  userRoles                     UserRole[]
+  userDepartments               UserDepartment[]
+  patientHistories              PatientHistory[]
+  patientMergesAsRequestedBy    PatientMerge[]     @relation("MergeRequestedBy")
+  patientMergesAsApprovedBy     PatientMerge[]     @relation("MergeApprovedBy")
+  patientMergesAsReversedBy     PatientMerge[]     @relation("MergeReversedBy")
+  patientConsents               PatientConsent[]
+  patientAllergiesAsVerifiedBy  PatientAllergy[]   @relation("AllergyVerifiedBy")
+  patientAllergiesAsRecordedBy  PatientAllergy[]   @relation("AllergyRecordedBy")
+  patientConditionsAsVerifiedBy PatientCondition[] @relation("ConditionVerifiedBy")
+  patientConditionsAsRecordedBy PatientCondition[] @relation("ConditionRecordedBy")
+  appointments                  Appointment[]
+  encounters                    Encounter[]
+  visits                        Visit[]
+  doctorSchedules               DoctorSchedule[]
+  doctorLeaves                  DoctorLeave[]
+  queueEntries                  QueueEntry[]
+  serviceRequests               ServiceRequest[]
+  workItemsAsRequestedBy        WorkItem[]         @relation("WorkRequestedBy")
+  workItemsAsAssignedUser       WorkItem[]         @relation("WorkAssignedTo")
+  workItemsAsCompletedBy        WorkItem[]         @relation("WorkCompletedBy")
+  workItemDocuments             WorkItemDocument[]
+  workItemEvents                WorkItemEvent[]
+  emergencyAccessesAsUser       EmergencyAccess[]  @relation("EmergencyUser")
+  emergencyAccessesAsReviewedBy EmergencyAccess[]  @relation("EmergencyReviewer")
+  policiesDrafted               ConsentPolicy[]    @relation("PolicyDraftedBy")
+  policiesApproved              ConsentPolicy[]    @relation("PolicyApprovedBy")
+
+  @@map("user")
+}
+
+model Session {
+  id                String    @id @default(uuid(7)) @db.Uuid
+  userId            String    @db.Uuid
+  token             String    @unique
+  expiresAt         DateTime  @db.Timestamptz(3)
+  absoluteExpiresAt DateTime? @db.Timestamptz(3)
+  ipAddress         String?
+  userAgent         String?
+  createdAt         DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime  @updatedAt @db.Timestamptz(3)
+  /// Set when this session has passed the passkey check.
+  passkeyVerifiedAt DateTime? @db.Timestamptz(3)
+  /// The one outstanding passkey challenge; cleared when used.
+  webauthnChallenge String?
+  webauthnIssuedAt  DateTime? @db.Timestamptz(3)
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("session")
+}
+
+/// A WebAuthn credential used as a second factor. Only the public key is held.
+model Passkey {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  userId       String    @db.Uuid
+  credentialId String    @unique
+  publicKey    Bytes
+  counter      BigInt    @default(0)
+  transports   String[]
+  createdAt    DateTime  @default(now()) @db.Timestamptz(3)
+  lastUsedAt   DateTime? @db.Timestamptz(3)
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("passkey")
+}
+
+model Account {
+  id                    String    @id @default(uuid(7)) @db.Uuid
+  userId                String    @db.Uuid
+  accountId             String
+  providerId            String
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime? @db.Timestamptz(3)
+  refreshTokenExpiresAt DateTime? @db.Timestamptz(3)
+  scope                 String?
+  /// Password hash only, written by the auth library.
+  password              String?
+  createdAt             DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt             DateTime  @updatedAt @db.Timestamptz(3)
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([providerId, accountId])
+  @@index([userId])
+  @@map("account")
+}
+
+model Verification {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  identifier String
+  value      String
+  expiresAt  DateTime @db.Timestamptz(3)
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @db.Timestamptz(3)
+
+  @@index([identifier])
+  @@map("verification")
+}
+
+model TwoFactor {
+  id                      String    @id @default(uuid(7)) @db.Uuid
+  userId                  String    @unique @db.Uuid
+  secret                  String
+  backupCodes             String
+  verified                Boolean   @default(true)
+  failedVerificationCount Int       @default(0)
+  lockedUntil             DateTime? @db.Timestamptz(3)
+  user                    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([secret])
+  @@map("two_factor")
+}
+
+model Role {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  code      String   @unique
+  name      String
+  isSystem  Boolean  @default(false)
+  isActive  Boolean  @default(true)
+  version   Int      @default(1)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  rolePermissions RolePermission[]
+  userRoles       UserRole[]
+  workItems       WorkItem[]
+
+  @@map("role")
+}
+
+model Permission {
+  id       String @id @default(uuid(7)) @db.Uuid
+  resource String
+  action   String
+
+  rolePermissions RolePermission[]
+
+  @@unique([resource, action])
+  @@map("permission")
+}
+
+model RolePermission {
+  id           String          @id @default(uuid(7)) @db.Uuid
+  roleId       String          @db.Uuid
+  permissionId String          @db.Uuid
+  scope        PermissionScope
+  role         Role            @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  permission   Permission      @relation(fields: [permissionId], references: [id], onDelete: Restrict)
+
+  @@unique([roleId, permissionId])
+  @@map("role_permission")
+}
+
+model UserRole {
+  id              String      @id @default(uuid(7)) @db.Uuid
+  userId          String      @db.Uuid
+  roleId          String      @db.Uuid
+  hospitalId      String?     @db.Uuid
+  branchId        String?     @db.Uuid
+  departmentId    String?     @db.Uuid
+  validFrom       DateTime    @default(now()) @db.Timestamptz(3)
+  validTo         DateTime?   @db.Timestamptz(3)
+  revokedAt       DateTime?   @db.Timestamptz(3)
+  /// A clinical role grants nothing until a second person approves it.
+  pendingApproval Boolean     @default(false)
+  approvedById    String?     @db.Uuid
+  approvedAt      DateTime?   @db.Timestamptz(3)
+  createdAt       DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime    @updatedAt @db.Timestamptz(3)
+  createdById     String?     @db.Uuid
+  updatedById     String?     @db.Uuid
+  user            User        @relation(fields: [userId], references: [id], onDelete: Restrict)
+  role            Role        @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  hospital        Hospital?   @relation(fields: [hospitalId], references: [id], onDelete: Restrict)
+  branch          Branch?     @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  department      Department? @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+
+  // One active assignment of a role per place. Rebuilt with NULLS NOT DISTINCT by hand.
+  @@unique([userId, roleId, hospitalId, branchId, departmentId], map: "user_role_active_key", where: raw("\"revokedAt\" IS NULL"))
+  @@index([userId, revokedAt])
+  @@map("user_role")
+}
+
+model UserDepartment {
+  id           String             @id @default(uuid(7)) @db.Uuid
+  userId       String             @db.Uuid
+  departmentId String             @db.Uuid
+  position     DepartmentPosition @default(MEMBER)
+  isPrimary    Boolean            @default(false)
+  validFrom    DateTime           @default(now()) @db.Timestamptz(3)
+  validTo      DateTime?          @db.Timestamptz(3)
+  createdAt    DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime           @updatedAt @db.Timestamptz(3)
+  createdById  String?            @db.Uuid
+  updatedById  String?            @db.Uuid
+  user         User               @relation(fields: [userId], references: [id], onDelete: Restrict)
+  department   Department         @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, departmentId, validFrom])
+  @@unique([userId], map: "user_department_primary_key", where: raw("\"isPrimary\" AND \"validTo\" IS NULL"))
+  @@map("user_department")
+}

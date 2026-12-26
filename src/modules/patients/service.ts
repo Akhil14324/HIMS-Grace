@@ -234,7 +234,15 @@ export async function addAllergy(actor: Actor, patientId: string, input: { subst
     patientId, substance: text(input.substance, "Substance"), reaction: input.reaction.trim().slice(0, 200) || null,
     severity: ["MILD", "MODERATE", "SEVERE"].includes(input.severity) ? input.severity : null, recordedById: actor.userId,
   };
+  const ids = await repository.groupIds(patientId);
+  const same = (value: string) => value.replace(/\s+/g, " ").trim().toLowerCase();
   await auditedChange(actor, { action: "allergy.recorded", entityType: "patient_allergy", branchId }, async (tx) => {
+    // One at a time for a patient, so that two people cannot both add it.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"allergy:" + patientId}))`;
+    const active = await tx.patientAllergy.findMany({ where: { patientId: { in: ids }, status: "ACTIVE" }, select: { substance: true } });
+    if (active.some((a) => same(a.substance) === same(data.substance))) {
+      throw new Invalid("That allergy is already recorded. To replace it, mark the old entry as entered in error first.");
+    }
     await tx.patient.update({ where: { id: patientId }, data: { allergyStatus: "RECORDED" } });
     return tx.patientAllergy.create({ data });
   });
@@ -340,4 +348,27 @@ export async function bookedPatientLabels(actor: Actor, ids: string[]): Promise<
   const branches = actor.grants.filter((g) => g.role === "DOCTOR" && g.resource === "appointment" && g.action === "read" && g.branchId);
   if (!ids.length || !branches.length) return new Map();
   return labelled(await repository.labelsBookedWith(actor.userId, branches.map((g) => g.branchId!), [...new Set(ids)]));
+}
+
+/**
+ * For rules about new work on a record. Returns two facts and no patient data: whether the record
+ * still takes work, and whether it has insurance in force.
+ */
+export async function patientWorkState(patientId: string, on: Date, tx: Prisma.TransactionClient) {
+  const patient = await tx.patient.findUnique({
+    where: { id: patientId },
+    select: {
+      status: true,
+      patientCoverages: {
+        where: { isActive: true, AND: [
+          { OR: [{ validFrom: null }, { validFrom: { lte: on } }] }, { OR: [{ validTo: null }, { validTo: { gte: new Date(on.toISOString().slice(0, 10)) } }] },
+        ] },
+        select: { id: true }, take: 1,
+      },
+    },
+  });
+  return {
+    open: !!patient && patient.status !== "MERGED" && patient.status !== "INACTIVE" && patient.status !== "DECEASED",
+    insured: !!patient?.patientCoverages.length,
+  };
 }

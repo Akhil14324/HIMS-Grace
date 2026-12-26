@@ -2,10 +2,15 @@ import "dotenv/config";
 import { defineConfig, devices } from "@playwright/test";
 
 const port = 3100; // Not 3000, so a running dev server is left alone.
-const baseURL = `http://127.0.0.1:${port}`;
+// A passkey needs a host name; WebAuthn refuses an IP address.
+const baseURL = `http://localhost:${port}`;
+const demoURL = `http://localhost:${port + 1}`;
 // Uses the Edge already installed on Windows, so no browser download is needed.
 // Set E2E_BROWSER_CHANNEL=chrome (or another channel) to override.
-const browser = { ...devices["Desktop Chrome"], channel: process.env.E2E_BROWSER_CHANNEL ?? "msedge" };
+const browser = { ...devices["Desktop Chrome"], channel: process.env.E2E_BROWSER_CHANNEL ?? "msedge",
+  // The server listens on IPv4 only; trying ::1 first made pages time out.
+  launchOptions: { args: ["--host-resolver-rules=MAP localhost 127.0.0.1"] },
+};
 
 /** Needs the local PostgreSQL: the application under test runs against hims_test. */
 export default defineConfig({
@@ -24,20 +29,30 @@ export default defineConfig({
   },
   projects: [
     { name: "setup", testMatch: /auth\.setup\.ts/, use: browser },
+    // A second copy of the same build with two-step verification switched off, as on a demonstration site.
+    { name: "demo", testMatch: /demo-login\.spec\.ts/, use: { ...browser, baseURL: demoURL } },
     {
       name: "desktop",
+      testIgnore: /demo-login\.spec\.ts/,
       dependencies: ["setup"],
       use: { ...browser, storageState: "test-results/.auth/staff.json" },
     },
   ],
-  webServer: {
-    command: `npm run build && npm run start -- -H 127.0.0.1 -p ${port}`,
-    url: `${baseURL}/sign-in`,
-    reuseExistingServer: false,
-    timeout: 180_000,
-    env: {
-      DATABASE_URL: process.env.TEST_APP_DATABASE_URL ?? "",
-      BETTER_AUTH_URL: baseURL,
+  // Started in order, so the second one reuses the first one's build.
+  webServer: [
+    {
+      command: `npm run build && npm run start -- -H 127.0.0.1 -p ${port}`,
+      url: `${baseURL}/sign-in`,
+      reuseExistingServer: false,
+      timeout: 180_000,
+      env: { DATABASE_URL: process.env.TEST_APP_DATABASE_URL ?? "", BETTER_AUTH_URL: baseURL, HIMS_SECOND_FACTOR: "" },
     },
-  },
+    {
+      command: `npm run start -- -H 127.0.0.1 -p ${port + 1}`,
+      url: `${demoURL}/sign-in`,
+      reuseExistingServer: false,
+      timeout: 60_000,
+      env: { DATABASE_URL: process.env.TEST_APP_DATABASE_URL ?? "", BETTER_AUTH_URL: demoURL, HIMS_SECOND_FACTOR: "off-demo-only" },
+    },
+  ],
 });

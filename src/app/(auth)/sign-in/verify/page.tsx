@@ -13,6 +13,10 @@ export default async function VerifyPage() {
   return (
     <AuthCard title="Enter your code" description="From your authenticator app, or one of your backup codes.">
       <VerifyCodeForm />
+      <p className="text-sm text-muted-foreground">
+        No phone? Use a backup code, or ask an administrator to reset your two-step verification.
+        To stop using codes, sign in and choose Switch to a passkey in the profile menu.
+      </p>
       <Link href="/sign-in" className="text-center text-sm underline">Start again</Link>
     </AuthCard>
   );

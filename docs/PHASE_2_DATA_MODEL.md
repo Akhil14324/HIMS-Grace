@@ -1,7 +1,7 @@
 # Phase 2 data model
 
 **Status: approved 2026-12-24, implemented in `prisma/` (see PHASE_2B_SETUP.md).** It replaces the draft
-in `prisma/schema.prisma` once approved. Companion: [PHASE_2_PLAN.md](PHASE_2_PLAN.md).
+in `prisma/schema/` once approved. Companion: [PHASE_2_PLAN.md](PHASE_2_PLAN.md).
 
 ## 1. Architecture
 

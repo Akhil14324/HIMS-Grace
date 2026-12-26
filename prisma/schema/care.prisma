@@ -1,0 +1,190 @@
+// Scheduling and care.
+
+enum AppointmentStatus {
+  BOOKED
+  CONFIRMED
+  CHECKED_IN
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+enum VisitStatus {
+  OPEN
+  CLOSED
+  CANCELLED
+}
+
+enum EncounterStatus {
+  PLANNED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum QueueStatus {
+  WAITING
+  CALLED
+  IN_SERVICE
+  DONE
+  SKIPPED
+  LEFT
+  ON_HOLD
+  CANCELLED
+}
+
+model Appointment {
+  id             String            @id @default(uuid(7)) @db.Uuid
+  number         String            @unique
+  patientId      String            @db.Uuid
+  branchId       String            @db.Uuid
+  departmentId   String            @db.Uuid
+  providerId     String?           @db.Uuid
+  serviceId      String?           @db.Uuid
+  locationId     String?           @db.Uuid
+  scheduledStart DateTime          @db.Timestamptz(3)
+  scheduledEnd   DateTime          @db.Timestamptz(3)
+  status         AppointmentStatus @default(BOOKED)
+  cancelReason   String?
+  reason         String?
+  /// The earlier appointment this one follows up.
+  followUpOfId   String?           @db.Uuid
+  /// Sent by the booking form, so that pressing Book twice books once.
+  requestKey     String?           @unique @db.Uuid
+  version        Int               @default(1)
+  createdAt      DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime          @updatedAt @db.Timestamptz(3)
+  createdById    String?           @db.Uuid
+  updatedById    String?           @db.Uuid
+  patient        Patient           @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  department     Department        @relation(fields: [departmentId, branchId], references: [id, branchId], onDelete: Restrict, onUpdate: Restrict)
+  provider       User?             @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  service        Service?          @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  location       Location?         @relation(fields: [locationId, branchId], references: [id, branchId], onDelete: Restrict, onUpdate: Restrict)
+
+  followUpOf   Appointment?       @relation("FollowUp", fields: [followUpOfId], references: [id], onDelete: Restrict)
+  followUps    Appointment[]      @relation("FollowUp")
+  events       AppointmentEvent[]
+  visit        Visit?
+  queueEntries QueueEntry[]
+
+  @@unique([id, patientId, branchId])
+  @@index([branchId, departmentId, scheduledStart])
+  @@index([patientId, scheduledStart])
+  @@map("appointment")
+}
+
+/// One hospital visit or admission episode.
+model Visit {
+  id            String       @id @default(uuid(7)) @db.Uuid
+  visitNumber   String       @unique
+  patientId     String       @db.Uuid
+  branchId      String       @db.Uuid
+  type          VisitType
+  status        VisitStatus  @default(OPEN)
+  appointmentId String?      @unique @db.Uuid
+  /// Responsible department and doctor. Empty only on visits older than step 2g.
+  departmentId  String?      @db.Uuid
+  providerId    String?      @db.Uuid
+  walkIn        Boolean      @default(false)
+  startedAt     DateTime     @default(now()) @db.Timestamptz(3)
+  endedAt       DateTime?    @db.Timestamptz(3)
+  /// Why staff ended a visit left open from an earlier day.
+  closeReason   String?
+  version       Int          @default(1)
+  createdAt     DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime     @updatedAt @db.Timestamptz(3)
+  createdById   String?      @db.Uuid
+  updatedById   String?      @db.Uuid
+  patient       Patient      @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  branch        Branch       @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  department    Department?  @relation(fields: [departmentId, branchId], references: [id, branchId], onDelete: Restrict, onUpdate: Restrict)
+  provider      User?        @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  appointment   Appointment? @relation(fields: [appointmentId, patientId, branchId], references: [id, patientId, branchId], onDelete: Restrict, onUpdate: Restrict)
+
+  encounters      Encounter[]
+  queueEntries    QueueEntry[]
+  serviceRequests ServiceRequest[]
+  workItems       WorkItem[]
+
+  @@unique([id, patientId, branchId])
+  @@unique([appointmentId, patientId, branchId])
+  @@index([patientId, startedAt])
+  @@index([branchId, status])
+  @@map("visit")
+}
+
+/// One interaction with one department within a visit.
+model Encounter {
+  id              String          @id @default(uuid(7)) @db.Uuid
+  encounterNumber String          @unique
+  visitId         String          @db.Uuid
+  patientId       String          @db.Uuid
+  branchId        String          @db.Uuid
+  departmentId    String          @db.Uuid
+  providerId      String?         @db.Uuid
+  locationId      String?         @db.Uuid
+  status          EncounterStatus @default(PLANNED)
+  startedAt       DateTime        @default(now()) @db.Timestamptz(3)
+  endedAt         DateTime?       @db.Timestamptz(3)
+  version         Int             @default(1)
+  createdAt       DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime        @updatedAt @db.Timestamptz(3)
+  createdById     String?         @db.Uuid
+  updatedById     String?         @db.Uuid
+  visit           Visit           @relation(fields: [visitId, patientId, branchId], references: [id, patientId, branchId], onDelete: Restrict, onUpdate: Restrict)
+  department      Department      @relation(fields: [departmentId, branchId], references: [id, branchId], onDelete: Restrict, onUpdate: Restrict)
+  provider        User?           @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  location        Location?       @relation(fields: [locationId, branchId], references: [id, branchId], onDelete: Restrict, onUpdate: Restrict)
+
+  events          EncounterEvent[]
+  queueEntries    QueueEntry[]
+  serviceRequests ServiceRequest[]
+  workItems       WorkItem[]
+
+  @@unique([id, visitId])
+  @@index([visitId])
+  @@index([departmentId, startedAt])
+  @@map("encounter")
+}
+
+model QueueEntry {
+  id            String       @id @default(uuid(7)) @db.Uuid
+  visitId       String       @db.Uuid
+  patientId     String       @db.Uuid
+  branchId      String       @db.Uuid
+  departmentId  String       @db.Uuid
+  providerId    String?      @db.Uuid
+  appointmentId String?      @db.Uuid
+  locationId    String?      @db.Uuid
+  queueDate     DateTime     @db.Date
+  tokenNumber   Int
+  tokenPrefix   String       @default("T")
+  encounterId   String?      @db.Uuid
+  /// Set only by clinical staff; never worked out from a reason.
+  priority      Priority     @default(ROUTINE)
+  prioritySetById String?    @db.Uuid
+  completedAt   DateTime?    @db.Timestamptz(3)
+  cancelReason   String?
+  status        QueueStatus  @default(WAITING)
+  calledAt      DateTime?    @db.Timestamptz(3)
+  version       Int          @default(1)
+  createdAt     DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime     @updatedAt @db.Timestamptz(3)
+  createdById   String?      @db.Uuid
+  updatedById   String?      @db.Uuid
+  visit         Visit        @relation(fields: [visitId, patientId, branchId], references: [id, patientId, branchId], onDelete: Restrict, onUpdate: Restrict)
+  department    Department   @relation(fields: [departmentId, branchId], references: [id, branchId], onDelete: Restrict, onUpdate: Restrict)
+  provider      User?        @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  appointment   Appointment? @relation(fields: [appointmentId], references: [id], onDelete: Restrict)
+  encounter     Encounter?   @relation(fields: [encounterId, visitId], references: [id, visitId], onDelete: Restrict, onUpdate: Restrict)
+  location      Location?    @relation(fields: [locationId, branchId], references: [id, branchId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([branchId, departmentId, queueDate, tokenNumber])
+  // Partial: repeated check-in cannot make a second place in a queue.
+  @@unique([appointmentId], map: "queue_entry_one_per_appointment", where: raw("\"appointmentId\" IS NOT NULL AND \"status\" <> 'CANCELLED'"))
+  @@unique([departmentId, queueDate, patientId], map: "queue_entry_one_active_per_patient", where: raw("(status = ANY (ARRAY['WAITING'::\"QueueStatus\", 'CALLED'::\"QueueStatus\", 'IN_SERVICE'::\"QueueStatus\", 'ON_HOLD'::\"QueueStatus\"]))"))
+  @@index([departmentId, queueDate, status])
+  @@map("queue_entry")
+}

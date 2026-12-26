@@ -26,6 +26,7 @@ describe("module registry", () => {
     expect(claimed).toEqual({
       dashboard: "scaffolded", // Appointment and queue figures are real.
       "patient-registration": "in-progress", appointments: "in-progress", opd: "in-progress", "department-master": "in-progress", "users-access": "in-progress", "hospital-configuration": "in-progress",
+      "work-queues": "in-progress", routing: "in-progress",
     });
   });
 });

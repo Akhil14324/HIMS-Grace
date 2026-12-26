@@ -182,8 +182,13 @@ test("availability, booking, check-in, queue and consultation, reached through t
     await expect(shown).toHaveText(now);
   }
 
+  // Unfinished work from earlier days has its own screen; everything above happened today.
+  await screens(desk).getByRole("link", { name: "Earlier days" }).click();
+  await expect(desk.getByRole("heading", { level: 1, name: "Earlier days" })).toBeVisible();
+  await expect(main(desk)).not.toContainText(walker.uhid);
+
   await desk.setViewportSize({ width: 375, height: 812 });
-  for (const path of [appointment, "/appointments", "/appointments?view=week", "/appointments/queue", patient.url, "/dashboard"]) {
+  for (const path of [appointment, "/appointments", "/appointments?view=week", "/appointments/queue", "/appointments/earlier", patient.url, "/dashboard"]) {
     await desk.goto(path);
     await expect(desk.getByRole("heading", { level: 1 })).toBeVisible();
     await fitsWidth(desk);

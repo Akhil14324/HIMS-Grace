@@ -17,6 +17,10 @@ export async function resetPassword(_: ActionState, form: FormData) {
   return runAction(form, async (actor, f) => shown(await users.resetPassword(actor, f("id"))));
 }
 
+export async function resetSecondStep(_: ActionState, form: FormData) {
+  return runAction(form, async (actor, f) => void (await users.resetSecondStep(actor, f("id"))));
+}
+
 export async function setUserActive(_: ActionState, form: FormData) {
   return runAction(form, async (actor, f) => void (await users.setUserActive(actor, f("id"), f("active") === "true")));
 }
@@ -26,7 +30,7 @@ export async function assignRole(_: ActionState, form: FormData) {
     const { pendingApproval } = await users.assignRole(actor, f("userId"), {
       roleCode: f("roleCode"), hospitalId: f("hospitalId"), branchId: f("branchId"), departmentId: f("departmentId"),
     });
-    return pendingApproval ? "Requested. A second administrator has to approve this clinical role." : "Role assigned.";
+    return pendingApproval ? "Requested. A second administrator has to approve this role." : "Role assigned.";
   });
 }
 

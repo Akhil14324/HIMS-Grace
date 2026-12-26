@@ -17,6 +17,8 @@ import * as users from "@/modules/users/service";
 import { getDb } from "@/server/db/client";
 
 import { createUser } from "../../scripts/lib/create-user";
+import { resetSecondStep } from "../../scripts/lib/second-step";
+import { approveFromServer, waitingAdminRoles } from "../../scripts/lib/approve-admin";
 
 process.env.DATABASE_URL = process.env.TEST_APP_DATABASE_URL;
 const db = () => getDb();
@@ -92,6 +94,41 @@ describe("onboarding", () => {
     })).rejects.toThrow(/user_role_second_person/);
   });
 
+  it("makes an administrator role wait for a second administrator too", async () => {
+    const asked = { ...none, roleCode: "HOSPITAL_ADMIN", hospitalId: mine.hospitalId };
+    const { id } = await newAccount();
+    expect(await users.assignRole(root, id, asked)).toEqual({ pendingApproval: true });
+    expect(permits(await loadActor(id), "user", "create")).toBe(false);
+    const { id: requestId } = await roleOf(id);
+
+    const outside = await actor("HOSPITAL_ADMIN", { hospitalId: theirs.hospitalId });
+    for (const who of [root, outside, await loadActor(id)]) {
+      await expect(users.approveRole(who, requestId)).rejects.toThrow();
+    }
+    await users.approveRole(second, requestId);
+    expect(permits(await loadActor(id), "user", "create")).toBe(true);
+  }, 20_000);
+
+  it("lets only another Super Admin, or the server, approve a Super Admin", async () => {
+    const { id } = await newAccount();
+    expect(await users.assignRole(root, id, { ...none, roleCode: "SUPER_ADMIN" })).toEqual({ pendingApproval: true });
+    const { id: requestId } = await roleOf(id);
+    await expect(users.approveRole(root, requestId)).rejects.toThrow(Invalid);
+    await expect(users.approveRole(admin, requestId)).rejects.toThrow(Invalid);
+
+    expect((await waitingAdminRoles(db())).map((r) => r.id)).toContain(requestId);
+    await approveFromServer(db(), requestId);
+    expect(permits(await loadActor(id), "organisation", "create")).toBe(true);
+    expect(await db().auditLog.count({ where: { action: "role.approved", entityId: requestId, requestId: "script" } })).toBe(1);
+    await expect(approveFromServer(db(), requestId)).rejects.toThrow(/not waiting/);
+  });
+
+  it("does not let the server command approve a clinical role", async () => {
+    const { id } = await newAccount();
+    await users.assignRole(admin, id, doctorRole());
+    await expect(approveFromServer(db(), (await roleOf(id)).id)).rejects.toThrow(/not waiting/);
+  });
+
   it("assigns other roles at once", async () => {
     const { id } = await newAccount();
     await users.assignRole(admin, id, { ...none, roleCode: "RECEPTIONIST", branchId: mine.branchId });
@@ -130,6 +167,23 @@ describe("limits on administrators", () => {
     }
   });
 
+  it("leaves an account with no role to the hospital that created it", async () => {
+    const outside = await actor("HOSPITAL_ADMIN", { hospitalId: theirs.hospitalId });
+    const { id } = await newAccount();
+    await expect(users.resetPassword(outside, id)).rejects.toThrow(AccessDenied);
+    await expect(users.assignRole(outside, id, { ...none, roleCode: "RECEPTIONIST", branchId: theirs.branchId })).rejects.toThrow(AccessDenied);
+    await expect(users.resetPassword(second, id)).resolves.toBeTruthy(); // Same hospital as the creator.
+
+    const fromRoot = await users.createUser(root, { employeeId: `T-${short()}-${short()}`, name: "New Starter", email: "" });
+    await expect(users.resetPassword(admin, fromRoot.id)).rejects.toThrow(AccessDenied);
+
+    // Once it has held a role somewhere, that hospital decides, even after the role is removed.
+    await users.assignRole(root, fromRoot.id, { ...none, roleCode: "RECEPTIONIST", branchId: mine.branchId });
+    await users.revokeRole(admin, (await roleOf(fromRoot.id)).id);
+    await expect(users.resetPassword(admin, fromRoot.id)).resolves.toBeTruthy();
+    await expect(users.resetPassword(outside, fromRoot.id)).rejects.toThrow(AccessDenied);
+  });
+
   it("keeps a hospital administrator inside their own hospital", async () => {
     const outsider = await user("RECEPTIONIST", { branchId: theirs.branchId });
     expect(await users.getUser(admin, outsider)).toBeNull();
@@ -155,6 +209,34 @@ describe("limits on administrators", () => {
     await users.setUserActive(admin, id, false);
     expect(await db().session.count({ where: { userId: id } })).toBe(0);
     expect((await loadActor(id)).grants).toHaveLength(0);
+  });
+
+  it("resets a lost second step, by an administrator or the recovery script, leaving the password alone", async () => {
+    const id = await user("RECEPTIONIST", { branchId: mine.branchId });
+    const enrol = async () => {
+      await db().twoFactor.create({ data: { userId: id, secret: randomUUID(), backupCodes: randomUUID() } });
+      await db().user.update({ where: { id }, data: { twoFactorEnabled: true } });
+      await db().passkey.create({ data: { userId: id, credentialId: randomUUID(), publicKey: new Uint8Array([1]) } });
+      await db().session.create({ data: { userId: id, token: randomUUID(), expiresAt: new Date(Date.now() + 60_000) } });
+    };
+    const state = async () => ({
+      enabled: (await db().user.findUniqueOrThrow({ where: { id } })).twoFactorEnabled,
+      secrets: await db().twoFactor.count({ where: { userId: id } }),
+      passkeys: await db().passkey.count({ where: { userId: id } }),
+      sessions: await db().session.count({ where: { userId: id } }),
+      hash: (await db().account.findFirstOrThrow({ where: { userId: id } })).password,
+    });
+    const gone = { enabled: false, secrets: 0, passkeys: 0, sessions: 0, hash: (await state()).hash };
+
+    await enrol();
+    await users.resetSecondStep(admin, id);
+    expect(await state()).toEqual(gone);
+    await enrol();
+    await resetSecondStep(db(), (await db().user.findUniqueOrThrow({ where: { id } })).employeeId);
+    expect(await state()).toEqual(gone);
+    expect(await db().auditLog.count({ where: { entityId: id, action: "user.second_step_reset" } })).toBe(2);
+    await expect(resetSecondStep(db(), "T-NOBODY")).rejects.toThrow("No such account");
+    await expect(users.resetSecondStep(admin, root.userId)).rejects.toThrow(AccessDenied);
   });
 });
 

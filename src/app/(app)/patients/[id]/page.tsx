@@ -13,7 +13,7 @@ import { permits } from "@/modules/access/service";
 import { requireUser } from "@/modules/identity/service";
 import * as actions from "@/modules/patients/actions";
 
-import { AppointmentsTab, PatientTabs, VisitsTab } from "./care-tabs";
+import { AppointmentsTab, PatientTabs, RequestsTab, VisitsTab } from "./care-tabs";
 import { ConsentCard } from "@/modules/patients/components/consent-card";
 import { DemographicsFields } from "@/modules/patients/components/demographics-fields";
 import { ageOn, CHILD_UNDER, IDENTIFIER_TYPES } from "@/modules/patients/policy";
@@ -51,12 +51,14 @@ export default async function PatientPage({ params, searchParams }: PageProps<"/
       <Link className="text-sm underline" href="/patients">Back to search</Link>
     </PageHeader>
   );
-  if (tab === "appointments" || tab === "visits") {
+  if (tab === "appointments" || tab === "visits" || tab === "requests") {
     return (
       <>
         {heading}
         <PatientTabs id={id} current={tab} />
-        {tab === "appointments" ? <AppointmentsTab actor={actor} patientId={id} /> : <VisitsTab actor={actor} patientId={id} />}
+        {tab === "appointments" ? <AppointmentsTab actor={actor} patientId={id} />
+          : tab === "visits" ? <VisitsTab actor={actor} patientId={id} />
+            : <RequestsTab actor={actor} patientId={id} />}
       </>
     );
   }
