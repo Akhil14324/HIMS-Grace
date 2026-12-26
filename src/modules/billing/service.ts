@@ -394,20 +394,26 @@ export async function addCashEntry(actor: Actor, input: { branchId: string; isIn
 
 // ───── Payer ─────
 
+/** The payer an account may have, with the patient's policy. Empty means the patient pays. */
+export async function payerFor(tx: Tx, hospitalId: string, patientId: string | null, input: { payerId: string; coverageId?: string | null }) {
+  const payer = input.payerId ? await tx.payer.findFirst({ where: { id: input.payerId, hospitalId, isActive: true } }) : null;
+  if (input.payerId && !payer) throw new Invalid("Choose a payer of this hospital.");
+  if (input.coverageId && !(await tx.patientCoverage.findFirst({ where: { id: input.coverageId, isActive: true, OR: [{ patientId: patientId ?? undefined }, { patient: { mergedIntoId: patientId ?? undefined } }] } }))) {
+    throw new Invalid("That policy is not on this patient's record.");
+  }
+  if (payer?.letterRequired && !(input.coverageId && (await tx.patientCoverage.findUnique({ where: { id: input.coverageId } }))?.letterNumber)) {
+    throw new Invalid("This payer needs a letter number on the patient's policy.");
+  }
+  return payer;
+}
+
 /** From now on this payer pays. Charges already made keep the payer and price they had. */
-export async function changePayer(actor: Actor, accountId: string, input: { payerId: string; coverageId?: string | null }) {
+export async function changePayer(actor: Actor, accountId: string, input: { payerId: string; coverageId?: string | null }, given?: Tx) {
   const account = await accountFor(actor, accountId, "billing", "create");
   const branch = await getDb().branch.findUniqueOrThrow({ where: { id: account.branchId }, select: { hospitalId: true } });
-  return getDb().$transaction(async (tx) => {
+  const work = async (tx: Tx) => {
     await lockAccount(tx, accountId);
-    const payer = input.payerId ? await tx.payer.findFirst({ where: { id: input.payerId, hospitalId: branch.hospitalId, isActive: true } }) : null;
-    if (input.payerId && !payer) throw new Invalid("Choose a payer of this hospital.");
-    if (input.coverageId && !(await tx.patientCoverage.findFirst({ where: { id: input.coverageId, isActive: true, OR: [{ patientId: account.patientId ?? undefined }, { patient: { mergedIntoId: account.patientId ?? undefined } }] } }))) {
-      throw new Invalid("That policy is not on this patient's record.");
-    }
-    if (payer?.letterRequired && !(input.coverageId && (await tx.patientCoverage.findUnique({ where: { id: input.coverageId } }))?.letterNumber)) {
-      throw new Invalid("This payer needs a letter number on the patient's policy.");
-    }
+    const payer = await payerFor(tx, branch.hospitalId, account.patientId, input);
     const now = new Date();
     const current = await payerAt(accountId, now, tx);
     if ((current?.payerId ?? "") === (payer?.id ?? "") && (current?.coverageId ?? "") === (input.coverageId ?? "")) return account;
@@ -416,6 +422,22 @@ export async function changePayer(actor: Actor, accountId: string, input: { paye
     await audit(tx, actor, "account.payer_changed", "patient_account", accountId, account);
     await announce(tx, "billing", account.branchId, accountId);
     return account;
+  };
+  return given ? work(given) : getDb().$transaction(work);
+}
+
+/** How much an in-patient may owe before the bill shows a warning. Set within the person's own approval limit. */
+export async function setCreditLimit(actor: Actor, accountId: string, input: { amount: Numeric; version: number }) {
+  const account = await accountFor(actor, accountId, "approval", "approve");
+  const amount = amountOf(input.amount, "Credit limit");
+  return getDb().$transaction(async (tx) => {
+    if (!(await mayApprove(tx, actor, { branchId: account.branchId, kind: "CREDIT_LIMIT", amount, percent: null }))) throw new Invalid("This is above your approval limit.");
+    const { count } = await tx.patientAccount.updateMany({
+      where: { id: accountId, version: input.version, status: "OPEN" }, data: { creditLimit: amount, version: { increment: 1 }, updatedById: actor.userId },
+    });
+    if (!count) throw new Invalid("Someone else changed this account, or it is closed. Reload and try again.");
+    await audit(tx, actor, "account.credit_limit", "patient_account", accountId, account);
+    await announce(tx, "billing", account.branchId, accountId);
   });
 }
 
