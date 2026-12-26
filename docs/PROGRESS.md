@@ -239,6 +239,38 @@ By the project owner on the local database, with the stored rows read afterwards
 - General Medicine and General Surgery were switched off at City Centre; General Surgery was
   switched back on for the check.
 
+### Added later on 2026-12-26 (local, not pushed)
+
+- **Department queues** (My Work, `/my-work/queue`): one department at a time, by status (open,
+  completed, refused or cancelled), most urgent and oldest first. Same access rule as everywhere else.
+- Each task shows Assigned to, Pending on, when it was sent, accepted and completed, who completed it,
+  and its history. Each request shows Requested by and its priority.
+- A fifth demo service, "Medicine supply" (Pharmacy). It records that the work was done; it is not
+  dispensing or stock.
+- No schema change and no permission change.
+
+### Check by hand: departments and queues
+
+Local site, fictional patients. Under Administration, Users, create `LAB01` (Laboratory Technician,
+Pathology), `RAD01` (Radiologist, Radiology) and `PHARM01` (Pharmacist, Pharmacy) at Lakeview City
+Centre, and approve the three roles as an administrator who did not assign them (nobody can
+approve a role they assigned).
+
+Run locally by the project owner on 2026-12-26. The database showed the expected task history and
+audit entries. The run differed from the steps below: the X-ray was accepted and completed, the
+medicine task was the one refused (by `PHARM01`), and a second X-ray request was cancelled.
+
+1. `RECEPTION01` registers a fictional patient and walks them in to Paediatrics with `DOCTOR01`.
+2. `DOCTOR01` opens the encounter and requests Complete blood count (urgent), Chest X-ray and
+   Medicine supply. Expect three requests, each Under way, pending on its department.
+3. `LAB01`, My Work, Department queues: only the blood count. Accept (Assigned to and Pending on
+   become LAB01), Start, hold with a reason, Resume, Complete with an outcome.
+4. Change Status to Completed: the task is there with its accept and completion times and history.
+5. `RAD01`: refuse the X-ray with a reason. It appears under Refused or cancelled.
+6. `DOCTOR01` cancels the medicine task with a reason before anyone accepts it.
+7. `PHARM01`: that task is under Refused or cancelled; the open queue is empty.
+8. `DOCTOR01`, the patient's Service requests tab: all three outcomes, by whom and when.
+
 ### Check by hand
 
 Needs a Receptionist, and Doctors in General Medicine, Anaesthesiology and General Surgery of one

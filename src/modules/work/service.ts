@@ -14,7 +14,7 @@ import { encounterInReach } from "@/modules/care/service";
 import { patientLabels, patientWorkState } from "@/modules/patients/service";
 import { getDb } from "@/server/db/client";
 
-import { mayTake, PRIORITIES, requestStatus, STEPS, UNFINISHED, type Standing, type Step } from "./policy";
+import { mayTake, PRIORITIES, QUEUE_STATES, requestStatus, STEPS, UNFINISHED, type QueueState, type Standing, type Step } from "./policy";
 import { countUnfinished, requestDetail, stepsWithTasks, workItemsScoped, type RequestRow, type TaskRow } from "./repository";
 import { planRoute, type Plan } from "./routing";
 
@@ -440,6 +440,37 @@ export async function myTasks(actor: Actor, branchId: string) {
   const rows = await present(actor, incoming);
   await viewed(actor, rows.length);
   return { incoming: rows, raised };
+}
+
+/**
+ * One department's tasks. The departments offered are the person's own and those holding a task
+ * they may see; the rows are filtered by the same rule, so a typed ID opens nothing more.
+ */
+export async function departmentQueue(actor: Actor, branchId: string, wanted: { departmentId?: string; state?: string }) {
+  const access = await authorize(actor, "work-item", "read");
+  const visible = workItemWhere(access);
+  const own = actor.grants
+    .filter((g) => g.resource === "work-item" && g.action === "read" && g.departmentId).map((g) => g.departmentId!);
+  const departments = await getDb().department.findMany({
+    where: { branchId, OR: [{ id: { in: own } }, { workItemsAsDestinationDepartment: { some: visible } }] },
+    select: { id: true, name: true }, orderBy: { name: "asc" },
+  });
+  const departmentId = (departments.find((d) => d.id === wanted.departmentId)
+    ?? departments.find((d) => own.includes(d.id)) ?? departments[0])?.id;
+  const state: QueueState = wanted.state && Object.hasOwn(QUEUE_STATES, wanted.state) ? wanted.state as QueueState : "open";
+  const shown = departmentId
+    ? { AND: [visible, { destinationDepartmentId: departmentId, status: { in: QUEUE_STATES[state].statuses } }] }
+    : null;
+  const found = shown ? await getDb().serviceRequest.findMany({
+    where: { branchId, workItems: { some: shown } },
+    select: requestDetail(shown),
+    // Waiting work: most urgent, then oldest. Finished work: newest first.
+    orderBy: state === "open" ? [{ priority: "desc" }, { createdAt: "asc" }] : [{ createdAt: "desc" }],
+    take: 100,
+  }) : [];
+  const rows = await present(actor, found);
+  await viewed(actor, rows.length);
+  return { departments, departmentId, state, rows };
 }
 
 // ───── Requests nobody can perform yet. For administrators of the routing configuration. ─────

@@ -76,6 +76,14 @@ test("a theatre booking goes to anaesthesia first, and the theatre task opens wh
   await surgeon.reload();
   await expect(theatre.getByRole("button", { name: "Accept" })).toBeVisible();
 
+  // The finished assessment stays in the department's queue, with who did it and when.
+  await anaesthetist.getByRole("link", { name: "Department queues" }).click();
+  await anaesthetist.getByLabel("Status", { exact: true }).selectOption("completed");
+  await anaesthetist.getByRole("button", { name: "Show" }).click();
+  const done = anaesthetist.getByRole("list", { name: "Department queue" }).getByRole("listitem", { name: /^Request SR/ }).filter({ hasText: uhid });
+  await expect(done).toContainText("Pending on: no one");
+  await expect(done).toContainText("by Test ANAESDOC");
+
   // The doctor sees the progress on the patient's record.
   await doctor.goto(record + "?tab=requests");
   const history = doctor.getByRole("list", { name: "Service requests" });

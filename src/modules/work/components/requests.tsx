@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { dateTimeIn } from "@/modules/appointments/policy";
 
 import * as actions from "../actions";
-import { REQUEST_LABEL, TASK_LABEL, type Step } from "../policy";
+import { pendingOnLabel, REQUEST_LABEL, TASK_LABEL, type Step } from "../policy";
 import type { RequestView, TaskView } from "../service";
 
 const BUTTON: Record<Step, string> = {
@@ -27,8 +27,12 @@ function TaskRow({ task, zone }: { task: TaskView; zone: string }) {
         {task.overdue && <Badge variant="destructive">Overdue</Badge>}
       </div>
       <div className="text-muted-foreground">
-        {task.dueAt ? `Due ${dateTimeIn(task.dueAt, zone)}` : "No due time"}
-        {task.assignedUser && ` · ${task.assignedUser.name}`}
+        Assigned to: {task.assignedUser?.name ?? "no one yet"} · Pending on: {pendingOnLabel(task)}
+      </div>
+      <div className="text-muted-foreground">
+        Sent {dateTimeIn(task.createdAt, zone)} · {task.dueAt ? `Due ${dateTimeIn(task.dueAt, zone)}` : "No due time"}
+        {task.acceptedAt && ` · Accepted ${dateTimeIn(task.acceptedAt, zone)}`}
+        {task.completedAt && ` · Completed ${dateTimeIn(task.completedAt, zone)} by ${task.completedBy?.name}`}
       </div>
       {task.stuck && <p>A task this waits for was refused or cancelled. Someone needs to decide what happens.</p>}
       {task.holdReason && <p>On hold: {task.holdReason}</p>}
@@ -47,6 +51,16 @@ function TaskRow({ task, zone }: { task: TaskView; zone: string }) {
           {step === "complete" && <><TextField label="Outcome" name="outcome" required maxLength={200} /><TextField label="Note (optional)" name="note" maxLength={1000} /></>}
         </ActionForm>
       ))}
+      <details>
+        <summary className="cursor-pointer text-muted-foreground">History</summary>
+        <ul aria-label={`History of ${task.number}`} className="mt-1 text-muted-foreground">
+          {[...task.workItemEvents].reverse().map((e) => (
+            <li key={e.id}>
+              {dateTimeIn(e.occurredAt, zone)} · {e.actor.name} · {e.type === "assigned" ? "Assigned" : e.type === "document" ? "Document seen" : TASK_LABEL[e.toStatus!]}
+            </li>
+          ))}
+        </ul>
+      </details>
       {!!task.people.length && (
         <ActionForm action={actions.assignTask} hidden={hidden} submit="Assign" variant="outline">
           <SelectField label="Assign to" name="userId">
@@ -68,11 +82,11 @@ export function Requests({ rows, label, empty, showPatient = false }: { rows: Re
             <span className="font-mono">{r.number}</span>
             <span className="font-medium">{r.service.name}</span>
             <Badge variant="outline">{REQUEST_LABEL[r.status]}</Badge>
-            {r.priority !== "ROUTINE" && <Badge variant="destructive">{r.priority.toLowerCase()}</Badge>}
+            <Badge variant={r.priority === "ROUTINE" ? "outline" : "destructive"}>{r.priority.toLowerCase()}</Badge>
             {showPatient && r.patient && <Link className="underline" href={`/patients/${r.patient.id}?tab=requests`}>{r.patient.name} · {r.patient.uhid}</Link>}
           </div>
           <p className="text-muted-foreground">
-            From {r.sourceDepartment.name} by {r.requestedBy.name}, {dateTimeIn(r.createdAt, r.branch.timezone)}
+            Requested by {r.requestedBy.name} ({r.sourceDepartment.name}), {dateTimeIn(r.createdAt, r.branch.timezone)}
           </p>
           {r.status === "UNROUTED" && <p>No department can perform this yet. An administrator has to set that up.</p>}
           {!!r.leftOut.length && <p className="text-muted-foreground">Not included (optional or not applicable): {r.leftOut.join(", ")}</p>}

@@ -43,6 +43,7 @@ export default async function MyWorkPage() {
       {!queue && !appointments && !tasks && <p className="text-sm">Your role has no queue or appointments to show.</p>}
       {tasks && (
         <>
+          <Link className="text-sm underline" href="/my-work/queue">Department queues</Link>
           <Card>
             <CardHeader><CardTitle>My department&apos;s tasks</CardTitle></CardHeader>
             <CardContent><Requests rows={tasks.incoming} label="My department's tasks" empty="Nothing is waiting for your department." showPatient /></CardContent>

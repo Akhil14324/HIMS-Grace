@@ -44,9 +44,13 @@ async function hospital() {
   const anaes = await department("ANAES", "Anaesthesia");
   const theatre = await department("THEATRE", "Theatre");
   const fin = await department("FIN", "Finance");
+  const rad = await department("RAD", "Radiology");
+  const pharm = await department("PHARM", "Pharmacy");
   const at = (departmentId: string) => ({ branchId: b.id, departmentId });
   return {
-    hospitalId: h.id, branchId: b.id, gen, lab, anaes, theatre, fin,
+    hospitalId: h.id, branchId: b.id, gen, lab, anaes, theatre, fin, rad, pharm,
+    radiologist: await actor("RADIOLOGIST", at(rad)),
+    pharmacist: await actor("PHARMACIST", at(pharm)),
     desk: await actor("RECEPTIONIST", { branchId: b.id }),
     admin: await actor("HOSPITAL_ADMIN", { hospitalId: h.id }),
     doctor: await actor("DOCTOR", at(gen)),
@@ -327,4 +331,27 @@ describe("working on a task", () => {
     expect(lab.incoming.flatMap((r) => r.tasks.map((t) => t.id))).not.toContain(id);
     await expect(work.myTasks(root, mine.branchId)).rejects.toThrow(AccessDenied);
   });
+});
+
+describe("department queues", () => {
+  it.each([["laboratory", "lab", "tech"], ["radiology", "rad", "radiologist"], ["pharmacy", "pharm", "pharmacist"]] as const)(
+    "%s works its own queue from arrival to completion", async (_, department, role) => {
+      const who = mine[role];
+      const { encounterId } = await arrival();
+      const made = await ask(encounterId, await service("Test service", mine[department]), { priority: "URGENT" });
+      const id = (await tasks(made.id))[0].id;
+      const inQueue = async (state: string, departmentId?: string, as: Actor = who) =>
+        (await work.departmentQueue(as, mine.branchId, { state, departmentId })).rows.flatMap((r) => r.tasks).find((t) => t.id === id);
+
+      expect((await inQueue("open"))?.steps).toContain("accept");
+      // Another department does not see it, even by naming the department.
+      expect(await inQueue("open", mine[department], mine.surgeon)).toBeUndefined();
+      expect(await inQueue("open", mine[department], theirs[role])).toBeUndefined();
+      await finish(who, id);
+      expect(await inQueue("open")).toBeUndefined();
+      const done = await inQueue("completed");
+      expect(done?.completedBy).not.toBeNull();
+      expect(done?.acceptedAt).not.toBeNull();
+      expect(done?.workItemEvents).toHaveLength(4);
+    });
 });

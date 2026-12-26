@@ -11,6 +11,22 @@ export const REQUEST_LABEL: Record<ServiceRequestStatus, string> = {
 export const PRIORITIES: Priority[] = ["ROUTINE", "URGENT", "EMERGENCY"];
 export const UNFINISHED: WorkItemStatus[] = ["BLOCKED", "PENDING", "ACCEPTED", "IN_PROGRESS", "ON_HOLD"];
 
+/** Who or what a task is waiting for, in words. */
+export function pendingOnLabel(
+  task: { pendingOn: string; destinationDepartment: { name: string }; assignedUser: { name: string } | null },
+): string {
+  if (task.pendingOn === "DEPENDENCY") return "an earlier task";
+  if (task.pendingOn === "USER") return task.assignedUser?.name ?? task.destinationDepartment.name;
+  return task.pendingOn === "NONE" ? "no one" : task.destinationDepartment.name;
+}
+
+export const QUEUE_STATES = {
+  open: { label: "Open", statuses: UNFINISHED },
+  completed: { label: "Completed", statuses: ["COMPLETED"] as WorkItemStatus[] },
+  stopped: { label: "Refused or cancelled", statuses: ["REJECTED", "CANCELLED"] as WorkItemStatus[] },
+};
+export type QueueState = keyof typeof QUEUE_STATES;
+
 export type Step = "accept" | "reject" | "start" | "hold" | "resume" | "complete" | "cancel";
 
 /** What each step does, and from which states. BLOCKED becomes PENDING only by itself. */

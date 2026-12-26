@@ -21,12 +21,17 @@ export const requestDetail = (visible: Prisma.WorkItemWhereInput) => ({
       id: true, number: true, stepKey: true, status: true, version: true, dueAt: true,
       destinationDepartmentId: true, sourceDepartmentId: true, requestedById: true,
       rejectionReason: true, cancelReason: true, outcome: true, completionNote: true,
+      pendingOn: true, priority: true, createdAt: true, acceptedAt: true, completedAt: true,
+      completedBy: { select: { name: true } },
       service: { select: { name: true } },
       destinationDepartment: { select: { name: true } },
       assignedUser: { select: { name: true } },
       workItemDocuments: { select: { id: true, documentType: true, isMandatory: true, satisfiedAt: true }, orderBy: { documentType: "asc" as const } },
       workItemDependenciesAsWorkItem: { select: { dependsOn: { select: { status: true } } } },
-      workItemEvents: { select: { toStatus: true, details: true }, orderBy: { occurredAt: "desc" as const } },
+      workItemEvents: {
+        select: { id: true, occurredAt: true, type: true, toStatus: true, details: true, actor: { select: { name: true } } },
+        orderBy: { occurredAt: "desc" as const },
+      },
     },
   },
 }) satisfies Prisma.ServiceRequestSelect;
