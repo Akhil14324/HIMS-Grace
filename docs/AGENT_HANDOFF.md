@@ -35,13 +35,11 @@ checking. Keep the code able to run in either place.
 
 ## What to do next
 
-1. **Write the module data document.** Started in [MODULE_DATA_SPEC.md](MODULE_DATA_SPEC.md):
-   registration and the doctor's screen are written and wait for the owner's check; the rest are not written. For every
-   screen: each field, who enters it, whether it is required, where it is saved, where it appears next without
-   retyping, what each click opens or changes, and a loading target. Start with registration and the doctor's
-   screen.
-2. **Get the Wave 1 tables checked.** Six questions are at the top of that file. Check them against the module
-   data document first.
+1. **Check the module data document.** [MODULE_DATA_SPEC.md](MODULE_DATA_SPEC.md) covers every module and waits for the
+   owner. Part A holds starting values for the open questions; Part B lists every administrator setting. It has not
+   been checked against NABH's hospital software tests or 6th edition standard.
+2. **Get the Wave 1 tables checked.** The end of the module data document lists the changes they need.
+   Apply those, then ask the owner.
 3. **Build Wave 1**, only after the owner agrees to the tables.
 4. **Speed.** Actions in appointments, work and queues refresh the whole layout with
    `revalidatePath("/", "layout")`. Wave 1 should replace this with narrower refreshes and live updates.
