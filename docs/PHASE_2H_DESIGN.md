@@ -1,6 +1,7 @@
 # Step 2h design: service requests and department routing
 
-**Status: proposed on 2026-12-26, waiting for approval. Nothing here is built.** Based on
+**Status: approved on 2026-12-26 with every recommendation (H1-H7), and built the same day.**
+What differs from this design is listed in [PROGRESS.md](PROGRESS.md). Based on
 [PHASE_2_PLAN.md](PHASE_2_PLAN.md), [PHASE_2_DATA_MODEL.md](PHASE_2_DATA_MODEL.md) section 6 and
 handoff section 5. Fictional data only.
 

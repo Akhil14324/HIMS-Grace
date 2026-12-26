@@ -341,3 +341,26 @@ export async function bookedPatientLabels(actor: Actor, ids: string[]): Promise<
   if (!ids.length || !branches.length) return new Map();
   return labelled(await repository.labelsBookedWith(actor.userId, branches.map((g) => g.branchId!), [...new Set(ids)]));
 }
+
+/**
+ * For rules about new work on a record. Returns two facts and no patient data: whether the record
+ * still takes work, and whether it has insurance in force.
+ */
+export async function patientWorkState(patientId: string, on: Date, tx: Prisma.TransactionClient) {
+  const patient = await tx.patient.findUnique({
+    where: { id: patientId },
+    select: {
+      status: true,
+      patientCoverages: {
+        where: { isActive: true, AND: [
+          { OR: [{ validFrom: null }, { validFrom: { lte: on } }] }, { OR: [{ validTo: null }, { validTo: { gte: new Date(on.toISOString().slice(0, 10)) } }] },
+        ] },
+        select: { id: true }, take: 1,
+      },
+    },
+  });
+  return {
+    open: !!patient && patient.status !== "MERGED" && patient.status !== "INACTIVE" && patient.status !== "DECEASED",
+    insured: !!patient?.patientCoverages.length,
+  };
+}

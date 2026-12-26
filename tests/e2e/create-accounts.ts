@@ -52,6 +52,12 @@ async function main() {
       OPDDOC2: { role: { code: "DOCTOR", name: "Doctor", branchId: card.branchId, departmentId: opd.id } },
       OPDNURSE: { role: { code: "NURSE", name: "Nurse", branchId: card.branchId, departmentId: opd.id } },
     };
+    // Departments for the service request journey.
+    for (const [key, departmentCode] of [["GMDOC", "GENMED"], ["ANAESDOC", "ANAES"], ["SURGDOC", "GENSURG"]] as const) {
+      const department = await db.department.findFirstOrThrow({ where: { branchId: card.branchId, code: departmentCode } });
+      Object.assign(journey, { [key]: { role: { code: "DOCTOR", name: "Doctor", branchId: card.branchId, departmentId: department.id } } });
+      env[`E2E_${departmentCode}`] = department.id;
+    }
     env.E2E_OPD = opd.id;
     env.E2E_CARD = card.id;
     env.E2E_CARD_BRANCH = card.branchId;

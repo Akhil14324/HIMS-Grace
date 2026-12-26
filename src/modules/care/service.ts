@@ -295,3 +295,13 @@ export async function completeVisit(actor: Actor, id: string, reason?: string) {
     if (reason) await tx.visit.update({ where: { id: visit.id }, data: { closeReason: reason } });
   });
 }
+
+/** For another module acting from an encounter: only where it is, and only if the caller may read it. */
+export async function encounterInReach(actor: Actor, id: string) {
+  const access = await authorize(actor, "encounter", "read");
+  if (!uuid(id)) return null;
+  return getDb().encounter.findFirst({
+    where: { AND: [{ id }, encounterWhere(access)] },
+    select: { id: true, visitId: true, patientId: true, branchId: true, departmentId: true, status: true, visit: { select: { type: true } } },
+  });
+}

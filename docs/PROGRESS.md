@@ -192,3 +192,40 @@ PHASE_2G_VERIFICATION.md.
   the Earlier days migration) before this code is deployed, or sign-in fails**
 - Checks: 70 unit, 132 database, 34 browser tests; lint, type check and build pass. Not tried with a
   real Windows Hello, phone or security key (the browser test uses a software one)
+
+## Phase 2, step 2h — Service requests and department routing (2026-12-26, local; not yet checked by hand)
+
+Built as designed in [PHASE_2H_DESIGN.md](PHASE_2H_DESIGN.md), decisions H1-H7. No schema change and
+no change to the permission matrix.
+
+Working:
+- A request from an encounter becomes one task per step in the department configuration names:
+  branch rule, priority and visit type, insurance condition, dependencies, documents, due time.
+- Accept, refuse, start, hold, resume, complete and cancel; assignment by the Department Manager;
+  mandatory documents ticked before completion; history, audit and outbox rows.
+- Screens: the encounter page (request a service), My Work (department tasks, own requests), the
+  patient record (Service requests tab), Administration (Requests not routed).
+
+Differs from, or adds to, the design:
+- The reason for holding a task is kept in its history entry; the table has no field for it. It is
+  not copied to the audit log.
+- Administrators can also cancel a request that could not be routed. The requester cannot.
+- Requests without an encounter are supported by the service and tested, but have no screen.
+
+Not built: screens to configure services, routing rules or teams; queue filters and workload;
+notifications (outbox rows are written and nothing reads them); orders, results and billing. A
+completed laboratory or X-ray task records that work was done, not a result. Production bootstrap
+loads no services or routing, so a hosted installation cannot route a request until they are set up.
+
+### Check by hand
+
+Needs a Receptionist, and Doctors in General Medicine, Anaesthesiology and General Surgery of one
+demo branch (create them under Administration, Users). Use fictional patients.
+
+1. Reception registers a patient and walks them in to General Medicine.
+2. The General Medicine doctor opens the encounter and requests "Operation theatre booking".
+   Expect two tasks: the assessment waiting, the booking waiting on it, no insurance step.
+3. General Surgery, My Work: the booking is listed with no Accept button.
+4. Anaesthesiology, My Work: accept, start, complete the assessment with an outcome.
+5. General Surgery now has Accept. The patient record's Service requests tab shows the outcome.
+6. Refuse a task without a reason (it must not go through), then with one.

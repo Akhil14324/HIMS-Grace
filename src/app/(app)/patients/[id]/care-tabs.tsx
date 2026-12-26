@@ -9,8 +9,10 @@ import { dateTimeIn } from "@/modules/appointments/policy";
 import { listAppointments } from "@/modules/appointments/service";
 import { ENCOUNTER_LABEL, VISIT_STATUS_LABEL, VISIT_TYPE_LABEL } from "@/modules/care/policy";
 import { listEncounters, listVisits } from "@/modules/care/service";
+import { Requests } from "@/modules/work/components/requests";
+import { listPatientRequests } from "@/modules/work/service";
 
-const TABS = [["overview", "Overview"], ["appointments", "Appointments"], ["visits", "Visits"]] as const;
+const TABS = [["overview", "Overview"], ["appointments", "Appointments"], ["visits", "Visits"], ["requests", "Service requests"]] as const;
 
 export function PatientTabs({ id, current }: { id: string; current: (typeof TABS)[number][0] }) {
   return (
@@ -41,6 +43,12 @@ export async function AppointmentsTab({ actor, patientId }: { actor: Actor; pati
       <AppointmentTable rows={rows} label="Appointment history" />
     </>
   );
+}
+
+export async function RequestsTab({ actor, patientId }: { actor: Actor; patientId: string }) {
+  if (!permits(actor, "work-item", "read")) return <p className="text-sm">Your role does not show service requests.</p>;
+  const rows = await listPatientRequests(actor, patientId);
+  return <Requests rows={rows} label="Service requests" empty="No service request you can open." />;
 }
 
 export async function VisitsTab({ actor, patientId }: { actor: Actor; patientId: string }) {

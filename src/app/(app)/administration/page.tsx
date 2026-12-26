@@ -17,6 +17,7 @@ export default async function AdministrationPage() {
     { href: "/administration/organisation", title: "Hospitals, branches and departments", show: permits(actor, "organisation", "create") },
     { href: "/administration/modules", title: "Modules", show: permits(actor, "catalogue", "create") },
     { href: "/administration/services", title: "Services", show: permits(actor, "catalogue", "create") },
+    { href: "/administration/requests", title: "Requests not routed", show: permits(actor, "catalogue", "update") },
     { href: "/administration/consent", title: "Consent wording", show: permits(actor, "organisation", "create") },
   ].filter((l) => l.show);
 
