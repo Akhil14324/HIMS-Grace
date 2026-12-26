@@ -23,11 +23,16 @@ export function isSessionExpired(session: { createdAt: Date; updatedAt: Date }, 
   );
 }
 
+/** The only value of HIMS_SECOND_FACTOR that turns two-step verification off. */
+export const DEMO_PASSWORD_ONLY = "off-demo-only";
+
 /**
- * Two-step verification is skipped only by the development server (`npm run dev`) on this
- * computer. Every production build and every other address requires it, and no setting turns it off.
+ * Two-step verification is required unless this is the development server (`npm run dev`) on this
+ * computer, or a demonstration copy that says so with exactly HIMS_SECOND_FACTOR=off-demo-only.
+ * Anything else, including a missing or misspelt value, keeps it on.
  */
-export function mfaEnforced(baseUrl: string, nodeEnv: string | undefined): boolean {
+export function mfaEnforced(baseUrl: string, nodeEnv: string | undefined, setting?: string): boolean {
+  if (setting === DEMO_PASSWORD_ONLY) return false;
   const local = ["localhost", "127.0.0.1", "[::1]"].includes(new URL(baseUrl).hostname);
   return !(nodeEnv === "development" && local);
 }

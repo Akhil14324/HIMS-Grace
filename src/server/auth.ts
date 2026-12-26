@@ -54,7 +54,7 @@ function createAuth() {
     plugins: [
       username({ maxUsernameLength: 40, usernameValidator: (value) => /^[A-Za-z0-9._-]+$/.test(value) }),
       // The hooks are what ask for a code after the password.
-      mfaEnforced(env.BETTER_AUTH_URL, process.env.NODE_ENV) ? codes : { ...codes, hooks: { after: [] } },
+      mfaEnforced(env.BETTER_AUTH_URL, process.env.NODE_ENV, process.env.HIMS_SECOND_FACTOR) ? codes : { ...codes, hooks: { after: [] } },
       nextCookies(), // Must stay last.
     ],
   });

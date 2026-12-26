@@ -11,7 +11,7 @@
 | Accounts | Employee ID and password. No sign-up. Passwords 12–128 characters, stored hashed |
 | Sessions | In PostgreSQL; HttpOnly, SameSite=Lax cookie (Secure when the site is HTTPS) |
 | Limits | Ends after 15 minutes idle, and 12 hours after sign-in |
-| Two-step verification | A passkey, or any authenticator app (TOTP) with one-time backup codes. Required for administrators and clinical roles (including Clinical Reviewer), optional for others. Skipped only by `npm run dev` on this computer |
+| Two-step verification | A passkey, or any authenticator app (TOTP) with one-time backup codes. Required for administrators and clinical roles (including Clinical Reviewer), optional for others. Skipped by `npm run dev` on this computer, and on demonstration copies (see below) |
 | Wrong passwords | 5 in 15 minutes locks the account for that period. Codes: the library's limits (10 failures, 15 minutes) |
 | Deactivated accounts | Cannot sign in; open sessions end at the next request |
 | Audit | Attempts, successes, failures, sign-out, password and two-step changes. Typed IDs are not stored |
@@ -50,8 +50,15 @@ After a reset, the password alone signs in far enough to set up a new second ste
 before the person signs in. An administrator who can reset both the password and the second step can
 take over that account; both actions are audited, and nobody can reset their own.
 
-**When it is skipped:** only when the server is the development server (`npm run dev`) and
-`BETTER_AUTH_URL` is `localhost`. Production builds always require it, and no setting turns it off.
+**When it is skipped:** on the development server (`npm run dev`) with `BETTER_AUTH_URL` on
+`localhost`, or on a demonstration copy that sets `HIMS_SECOND_FACTOR=off-demo-only` (decided by the
+project owner, 2026-12-26). Any other value, or none, requires it.
+
+**Demonstration copies only.** With the setting, anyone who has an account's Employee ID and password
+is in, Super Admin included. Use it only where every patient record is fictional, and **remove it
+before real use**. Existing authenticators and passkeys are kept and are asked for again once it is
+removed. Lockout, session limits, permissions and audit logging do not change. A password that was
+issued by an administrator must still be changed at first sign-in.
 
 ## First administrator
 

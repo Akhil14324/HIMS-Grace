@@ -1,5 +1,11 @@
 # Progress
 
+## Password-only sign-in for demonstration copies (2026-12-26)
+
+Working: `HIMS_SECOND_FACTOR=off-demo-only` turns two-step verification off and shows a notice;
+without it, it is enforced as before. No migration and no permission change. **Remove it before any
+real use.** A browser test signs in as every active role with the setting on.
+
 ## Switching to a passkey, and recovery (2026-12-26)
 
 Working: an authenticator account can switch to a passkey from the profile menu; administrators can

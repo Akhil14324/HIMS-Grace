@@ -50,7 +50,7 @@ async function takeChallenge(sessionId: string): Promise<string | null> {
 export async function startPasskeyRegistration(password: string) {
   const user = await verifiedUser();
   if (user.mustChangePassword) redirect("/change-password");
-  if (!secondFactorRequired()) return fail("Two-step verification is not used on this development server.");
+  if (!secondFactorRequired()) return fail("Two-step verification is switched off on this copy.");
   const subject = subjectFor(user.employeeId);
   if (!(await allowPasswordAttempt(subject))) return fail("Too many attempts. Wait 15 minutes, or ask an administrator.");
   try {

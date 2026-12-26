@@ -50,6 +50,13 @@ describe("when two-step verification applies", () => {
     expect(mfaEnforced("http://localhost.example.test", "development")).toBe(true);
   });
 
+  it("is switched off elsewhere only by the exact demo setting", () => {
+    expect(mfaEnforced("https://hims.example.test", "production", "off-demo-only")).toBe(false);
+    for (const setting of [undefined, "", "off", "false", "OFF-DEMO-ONLY", "off-demo-only "]) {
+      expect(mfaEnforced("https://hims.example.test", "production", setting), String(setting)).toBe(true);
+    }
+  });
+
   const keyed = { mustChangePassword: true, twoFactorEnabled: false, hasPasskey: true, roleCodes: ["SUPER_ADMIN"] };
 
   it("asks for the passkey before anything else", () => {

@@ -31,7 +31,8 @@ export type Result = { ok: true } | { ok: false; error: string };
 const fail = (error: string): Result => ({ ok: false, error });
 const LOCKED = "Too many attempts. Wait 15 minutes, or ask an administrator.";
 
-export const secondFactorRequired = () => mfaEnforced(getAuthEnv().BETTER_AUTH_URL, process.env.NODE_ENV);
+export const secondFactorRequired = () =>
+  mfaEnforced(getAuthEnv().BETTER_AUTH_URL, process.env.NODE_ENV, process.env.HIMS_SECOND_FACTOR);
 
 /**
  * The signed-in user, or null. Also applies the idle limit. Cached for one request.
