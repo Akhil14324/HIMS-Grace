@@ -162,3 +162,10 @@ PHASE_2G_VERIFICATION.md.
 - The error page on Vercel matches missing `BETTER_AUTH_*` variables (reproduced locally); settings in BACKEND_SETUP.md
 - `next.config.ts` now ships `certs/` with every function, so the database certificate can be read there
 - `/sign-in` on Railway answers. Signing in on either host, and the hosted database connection, are untested
+
+## Demo data for hosted demonstrations (2026-12-26)
+
+- The project owner signed in on Railway: database, sign-in and two-step verification work there
+- Added `npm run db:demo` (BACKEND_SETUP.md, "Demo data"), at the owner's request. The local-only seed keeps its check
+- Tried locally: about 200 patients, 2,400 appointments, 1,570 visits; repeated safely; refuses other hospitals.
+  Reception, doctor, administrator and reviewer screens opened with data. Not yet run on the hosted database

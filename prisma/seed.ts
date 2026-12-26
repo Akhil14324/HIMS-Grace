@@ -11,34 +11,12 @@ import { demoPatients } from "../src/modules/patients/demo-data";
 import { createAdapter } from "../src/server/db/adapter";
 import { syncModules } from "../scripts/lib/sync-modules";
 import { syncRoles } from "../scripts/lib/sync-roles";
+import { departmentModules, services } from "./demo-setup";
 import { departmentCatalogue } from "./department-catalogue";
 import { assertLocalDatabase } from "./local-only";
 
 const url = assertLocalDatabase(process.env.MIGRATION_DATABASE_URL);
 const db = new PrismaClient({ adapter: createAdapter(url) });
-
-/** Each branch gets the whole catalogue; only these are switched on, with their modules. */
-const departmentModules: Record<string, string[]> = {
-  GENMED: ["opd", "emr"],
-  CARD: ["opd", "emr"],
-  PAED: ["opd", "emr"],
-  GENSURG: ["opd", "operation-theatre", "emr"],
-  ANAES: ["operation-theatre"],
-  EMERG: ["emergency"],
-  LAB: ["laboratory"],
-  RAD: ["radiology"],
-  PHARM: ["pharmacy"],
-  FIN: ["insurance"],
-};
-
-/** [code, name, module, category, performing department, turnaround minutes] */
-const services = [
-  ["LAB-CBC", "Complete blood count", "laboratory", "LAB_TEST", "LAB", 120],
-  ["RAD-CXR", "Chest X-ray", "radiology", "IMAGING", "RAD", 90],
-  ["OT-BOOK", "Operation theatre booking", "operation-theatre", "PROCEDURE", "GENSURG", 1440],
-  ["ANAES-PAC", "Pre-anaesthesia assessment", "operation-theatre", "ASSESSMENT", "ANAES", 480],
-  ["INS-PREAUTH", "Insurance pre-authorisation", "insurance", "ADMIN", "FIN", 1440],
-] as const;
 
 const extraPatients = [
   // A deliberate look-alike pair, for testing duplicate detection.

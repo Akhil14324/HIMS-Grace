@@ -129,6 +129,19 @@ hospitals, branches, departments, services, accounts and draft consent wording i
 The header's branch selector lists the signed-in user's branches from the database. Dashboard
 figures are not built and show as not available, and the notifications menu still shows demo items.
 
+## Demo data
+
+`npm run db:demo` fills a **demonstration** database with fictional hospitals, staff, patients,
+appointments, visits, merges and emergency access. Run it after the bootstrap, in an interactive
+terminal on the host (on Railway: the service's Console). It uses the application's own `DATABASE_URL`.
+
+- It asks for a typed phrase, and refuses a database holding any hospital that is not a demonstration
+- Audit, history and visit records cannot be deleted, so that database can never become a real one
+- It prints one-time passwords for the main demo staff once. Other demo accounts have passwords nobody knows
+- An interrupted run can be repeated; what exists is skipped. A password already printed is not shown again
+- Today's queue is made for the day it runs. Past visits cover 45 days and bookings 21 days ahead
+- The script approves the clinical roles of its own demo staff, and switches its own account off afterwards
+
 ## Upgrading to step 2g
 
 For a database already prepared with an earlier version. Take a backup first, then, **before the new

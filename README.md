@@ -81,6 +81,7 @@ deployed.
 | `npm run test:e2e` | Browser tests (needs local PostgreSQL; installed Edge; port 3100) |
 | `npm run auth:env`, `npm run auth:create-admin` | Add sign-in settings; create the first administrator |
 | `npm run db:bootstrap` | Roles, modules and first Super Admin, without demo data (hosted setup) |
+| `npm run db:demo` | Large fictional data set for a demonstration database ([details](docs/BACKEND_SETUP.md#demo-data)) |
 | `npm run db:validate` | Validate the Prisma schema |
 | `npm run db:generate` | Regenerate the Prisma client (also runs on install) |
 
