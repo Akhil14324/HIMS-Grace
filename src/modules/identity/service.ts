@@ -40,7 +40,12 @@ export const secondFactorRequired = () =>
  * The signed-in user, or null. Also applies the idle limit. Cached for one request.
  * A valid session is not enough to use the application: see `requireUser`.
  */
-export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
+export const getCurrentUser = cache(() => readSession(true));
+
+/** The same, without counting as activity: a screen asking for news by itself must not keep someone signed in. */
+export const peekCurrentUser = cache(() => readSession(false));
+
+async function readSession(touch: boolean): Promise<CurrentUser | null> {
   // Read the request first: that marks the page as per-request, so a build never needs the
   // sign-in settings.
   const requestHeaders = await headers();
@@ -59,7 +64,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     await recordAudit({ action: "auth.session_ended", outcome: "DENIED", entityType: "session", entityId: session.id, actorId: session.userId });
     return null;
   }
-  if (now.getTime() - session.updatedAt.getTime() > SESSION_TOUCH_MS) {
+  if (touch && now.getTime() - session.updatedAt.getTime() > SESSION_TOUCH_MS) {
     await db.session.updateMany({ where: { id: session.id }, data: { updatedAt: now } });
   }
 
@@ -85,7 +90,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     passkeyVerified: session.passkeyVerifiedAt !== null,
     roleCodes: roles.map((r) => r.role.code),
   };
-});
+}
 
 /**
  * The guard for every page, action and service that needs a signed-in user. It redirects when

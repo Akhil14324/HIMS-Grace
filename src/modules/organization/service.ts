@@ -8,6 +8,7 @@ import { authorize, requirePermission, type Actor } from "@/modules/access/servi
 import { auditedChange } from "@/modules/audit/service";
 import { getDb } from "@/server/db/client";
 
+import { hospitalDefaults } from "./defaults";
 import { ownBranches } from "./policy";
 
 export const LOCATION_TYPES: LocationType[] = ["BUILDING", "FLOOR", "WARD", "ROOM", "COUNTER", "OTHER"];
@@ -55,7 +56,11 @@ async function writableBranch(actor: Actor, branchId: string, action: "create" |
 export async function createHospital(actor: Actor, input: { code: string; name: string }) {
   await requirePermission(actor, "organisation", "create", {}); // Installation-wide roles only.
   const data = { code: code(input.code), name: text(input.name, "Name"), createdById: actor.userId };
-  return auditedChange(actor, { action: "hospital.created", entityType: "hospital" }, (tx) => tx.hospital.create({ data }));
+  return auditedChange(actor, { action: "hospital.created", entityType: "hospital" }, async (tx) => {
+    const row = await tx.hospital.create({ data });
+    await hospitalDefaults(tx, row.id);
+    return row;
+  });
 }
 
 export async function setHospitalActive(actor: Actor, id: string, isActive: boolean) {

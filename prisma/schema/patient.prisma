@@ -97,37 +97,37 @@ model Patient {
   workItems               WorkItem[]
   emergencyAccesses       EmergencyAccess[]
 
-  title                          String?
-  mandal                         String?
-  district                       String?
-  origin                         String?
-  preferredLanguage              String?
-  isVip                          Boolean                  @default(false)
-  deceasedAt                     DateTime?                @db.Timestamptz(3)
+  title                   String?
+  mandal                  String?
+  district                String?
+  origin                  String?
+  preferredLanguage       String?
+  isVip                   Boolean                  @default(false)
+  deceasedAt              DateTime?                @db.Timestamptz(3)
   /// Sent by the registration form, so that pressing Register twice registers once.
-  requestKey                     String?                  @unique
-  patientAccountPatients         PatientAccount[]         @relation("PatientAccountPatient")
-  estimatePatients               Estimate[]               @relation("EstimatePatient")
-  printedDocumentPatients        PrintedDocument[]        @relation("PrintedDocumentPatient")
-  medicineRequestPatients        MedicineRequest[]        @relation("MedicineRequestPatient")
-  pharmacySalePatients           PharmacySale[]           @relation("PharmacySalePatient")
-  clinicalRecordPatients         ClinicalRecord[]         @relation("ClinicalRecordPatient")
-  vitalReadingPatients           VitalReading[]           @relation("VitalReadingPatient")
-  diagnosisPatients              Diagnosis[]              @relation("DiagnosisPatient")
-  prescriptionPatients           Prescription[]           @relation("PrescriptionPatient")
-  medicineAdministrationPatients MedicineAdministration[] @relation("MedicineAdministrationPatient")
-  referralPatients               Referral[]               @relation("ReferralPatient")
-  samplePatients                 Sample[]                 @relation("SamplePatient")
-  criticalNoticePatients         CriticalNotice[]         @relation("CriticalNoticePatient")
-  imagingStudyPatients           ImagingStudy[]           @relation("ImagingStudyPatient")
-  pcpndtFormPatients             PcpndtForm[]             @relation("PcpndtFormPatient")
-  bedReservedFors                Bed[]                    @relation("BedReservedFor")
-  admissionRequestPatients       AdmissionRequest[]       @relation("AdmissionRequestPatient")
-  admissionPatients              Admission[]              @relation("AdmissionPatient")
-  incidentPatients               Incident[]               @relation("IncidentPatient")
-  medicoLegalCasePatients        MedicoLegalCase[]        @relation("MedicoLegalCasePatient")
-  surgeryBookingPatients         SurgeryBooking[]         @relation("SurgeryBookingPatient")
-  procedureConsentPatients       ProcedureConsent[]       @relation("ProcedureConsentPatient")
+  requestKey              String?                  @unique
+  patientAccounts         PatientAccount[]         @relation("PatientAccountPatient")
+  estimates               Estimate[]               @relation("EstimatePatient")
+  printedDocuments        PrintedDocument[]        @relation("PrintedDocumentPatient")
+  medicineRequests        MedicineRequest[]        @relation("MedicineRequestPatient")
+  pharmacySales           PharmacySale[]           @relation("PharmacySalePatient")
+  clinicalRecords         ClinicalRecord[]         @relation("ClinicalRecordPatient")
+  vitalReadings           VitalReading[]           @relation("VitalReadingPatient")
+  diagnoses               Diagnosis[]              @relation("DiagnosisPatient")
+  prescriptions           Prescription[]           @relation("PrescriptionPatient")
+  medicineAdministrations MedicineAdministration[] @relation("MedicineAdministrationPatient")
+  referrals               Referral[]               @relation("ReferralPatient")
+  samples                 Sample[]                 @relation("SamplePatient")
+  criticalNotices         CriticalNotice[]         @relation("CriticalNoticePatient")
+  imagingStudies          ImagingStudy[]           @relation("ImagingStudyPatient")
+  pcpndtForms             PcpndtForm[]             @relation("PcpndtFormPatient")
+  beds                    Bed[]                    @relation("BedReservedFor")
+  admissionRequests       AdmissionRequest[]       @relation("AdmissionRequestPatient")
+  admissions              Admission[]              @relation("AdmissionPatient")
+  incidents               Incident[]               @relation("IncidentPatient")
+  medicoLegalCases        MedicoLegalCase[]        @relation("MedicoLegalCasePatient")
+  surgeryBookings         SurgeryBooking[]         @relation("SurgeryBookingPatient")
+  procedureConsents       ProcedureConsent[]       @relation("ProcedureConsentPatient")
 
   @@index([mobile])
   @@index([dateOfBirth])
@@ -172,8 +172,8 @@ model PatientContact {
   patient      Patient          @relation(fields: [patientId], references: [id], onDelete: Restrict)
   consents     PatientConsent[]
 
-  isActive                 Boolean            @default(true)
-  procedureConsentContacts ProcedureConsent[] @relation("ProcedureConsentContact")
+  isActive          Boolean            @default(true)
+  procedureConsents ProcedureConsent[] @relation("ProcedureConsentContact")
 
   @@index([patientId])
   @@map("patient_contact")
@@ -325,13 +325,13 @@ model PatientCoverage {
   updatedById          String?   @db.Uuid
   patient              Patient   @relation(fields: [patientId], references: [id], onDelete: Restrict)
 
-  payerId               String?        @db.Uuid
-  letterNumber          String?
-  letterDate            DateTime?      @db.Date
-  employeeName          String?
-  employeeNumber        String?
-  payer                 Payer?         @relation("PatientCoveragePayer", fields: [payerId], references: [id], onDelete: Restrict)
-  accountPayerCoverages AccountPayer[] @relation("AccountPayerCoverage")
+  payerId        String?        @db.Uuid
+  letterNumber   String?
+  letterDate     DateTime?      @db.Date
+  employeeName   String?
+  employeeNumber String?
+  payer          Payer?         @relation("PatientCoveragePayer", fields: [payerId], references: [id], onDelete: Restrict)
+  accountPayers  AccountPayer[] @relation("AccountPayerCoverage")
 
   @@index([patientId, isActive])
   @@map("patient_coverage")

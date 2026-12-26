@@ -63,10 +63,10 @@ model BedType {
   createdById String?  @db.Uuid
   hospital    Hospital @relation("BedTypeHospital", fields: [hospitalId], references: [id], onDelete: Restrict)
 
-  payerBedTypes            Payer[]            @relation("PayerBedType")
-  bedTypeChargeBedTypes    BedTypeCharge[]    @relation("BedTypeChargeBedType")
-  bedBedTypes              Bed[]              @relation("BedBedType")
-  admissionRequestBedTypes AdmissionRequest[] @relation("AdmissionRequestBedType")
+  payers            Payer[]            @relation("PayerBedType")
+  bedTypeCharges    BedTypeCharge[]    @relation("BedTypeChargeBedType")
+  beds              Bed[]              @relation("BedBedType")
+  admissionRequests AdmissionRequest[] @relation("AdmissionRequestBedType")
 
   @@unique([hospitalId, code])
   @@map("bed_type")
@@ -108,7 +108,7 @@ model Bed {
   bedType       BedType   @relation("BedBedType", fields: [bedTypeId], references: [id], onDelete: Restrict)
   reservedFor   Patient?  @relation("BedReservedFor", fields: [reservedForId], references: [id], onDelete: Restrict)
 
-  bedStayBeds BedStay[] @relation("BedStayBed")
+  bedStays BedStay[] @relation("BedStayBed")
 
   @@unique([branchId, code])
   @@index([locationId])
@@ -142,7 +142,7 @@ model AdmissionRequest {
   doctor       User                   @relation("AdmissionRequestDoctor", fields: [doctorId], references: [id], onDelete: Restrict)
   bedType      BedType?               @relation("AdmissionRequestBedType", fields: [bedTypeId], references: [id], onDelete: Restrict)
 
-  admissionRequest Admission? @relation("AdmissionRequest")
+  admission Admission? @relation("AdmissionRequest")
 
   @@index([branchId, status])
   @@map("admission_request")
@@ -190,19 +190,19 @@ model Admission {
   mainDoctor           User              @relation("AdmissionMainDoctor", fields: [mainDoctorId], references: [id], onDelete: Restrict)
   secondDoctor         User?             @relation("AdmissionSecondDoctor", fields: [secondDoctorId], references: [id], onDelete: Restrict)
 
-  medicineRequestAdmissions        MedicineRequest[]        @relation("MedicineRequestAdmission")
-  clinicalRecordAdmissions         ClinicalRecord[]         @relation("ClinicalRecordAdmission")
-  vitalReadingAdmissions           VitalReading[]           @relation("VitalReadingAdmission")
-  diagnosisAdmissions              Diagnosis[]              @relation("DiagnosisAdmission")
-  prescriptionAdmissions           Prescription[]           @relation("PrescriptionAdmission")
-  medicineAdministrationAdmissions MedicineAdministration[] @relation("MedicineAdministrationAdmission")
-  admissionEventAdmissions         AdmissionEvent[]         @relation("AdmissionEventAdmission")
-  bedStayAdmissions                BedStay[]                @relation("BedStayAdmission")
-  careOrderAdmissions              CareOrder[]              @relation("CareOrderAdmission")
-  fluidEntryAdmissions             FluidEntry[]             @relation("FluidEntryAdmission")
-  handoverAdmissions               Handover[]               @relation("HandoverAdmission")
-  dischargeClearanceAdmissions     DischargeClearance[]     @relation("DischargeClearanceAdmission")
-  surgeryBookingAdmissions         SurgeryBooking[]         @relation("SurgeryBookingAdmission")
+  medicineRequests        MedicineRequest[]        @relation("MedicineRequestAdmission")
+  clinicalRecords         ClinicalRecord[]         @relation("ClinicalRecordAdmission")
+  vitalReadings           VitalReading[]           @relation("VitalReadingAdmission")
+  diagnoses               Diagnosis[]              @relation("DiagnosisAdmission")
+  prescriptions           Prescription[]           @relation("PrescriptionAdmission")
+  medicineAdministrations MedicineAdministration[] @relation("MedicineAdministrationAdmission")
+  admissionEvents         AdmissionEvent[]         @relation("AdmissionEventAdmission")
+  bedStays                BedStay[]                @relation("BedStayAdmission")
+  careOrders              CareOrder[]              @relation("CareOrderAdmission")
+  fluidEntries            FluidEntry[]             @relation("FluidEntryAdmission")
+  handovers               Handover[]               @relation("HandoverAdmission")
+  dischargeClearances     DischargeClearance[]     @relation("DischargeClearanceAdmission")
+  surgeryBookings         SurgeryBooking[]         @relation("SurgeryBookingAdmission")
 
   @@unique([patientId], map: "admission_one_open_per_patient", where: raw("(status = 'ADMITTED'::\"AdmissionStatus\")"))
   @@index([branchId, status])

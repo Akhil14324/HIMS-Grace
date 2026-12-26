@@ -11,7 +11,7 @@ model PrintTemplate {
   createdById String?  @db.Uuid
   hospital    Hospital @relation("PrintTemplateHospital", fields: [hospitalId], references: [id], onDelete: Restrict)
 
-  printedDocumentTemplates PrintedDocument[] @relation("PrintedDocumentTemplate")
+  printedDocuments PrintedDocument[] @relation("PrintedDocumentTemplate")
 
   @@unique([hospitalId, kind, version])
   @@map("print_template")

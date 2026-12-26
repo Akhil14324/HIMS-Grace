@@ -81,7 +81,7 @@ model ClinicalRecord {
   department       Department?     @relation("ClinicalRecordDepartment", fields: [departmentId], references: [id], onDelete: Restrict)
   branch           Branch          @relation("ClinicalRecordBranch", fields: [branchId], references: [id], onDelete: Restrict)
 
-  clinicalRecordVersionRecords ClinicalRecordVersion[] @relation("ClinicalRecordVersionRecord")
+  clinicalRecordVersions ClinicalRecordVersion[] @relation("ClinicalRecordVersionRecord")
 
   @@index([patientId, type, createdAt])
   @@index([encounterId])
@@ -110,7 +110,7 @@ model ClinicalRecordVersion {
   author      User           @relation("ClinicalRecordVersionAuthor", fields: [authorId], references: [id], onDelete: Restrict)
   signedBy    User?          @relation("ClinicalRecordVersionSignedBy", fields: [signedById], references: [id], onDelete: Restrict)
 
-  testResultRecordVersions TestResult[] @relation("TestResultRecordVersion")
+  testResults TestResult[] @relation("TestResultRecordVersion")
 
   @@unique([recordId, number])
   @@index([authorId])
@@ -215,9 +215,9 @@ model Prescription {
   doctor      User               @relation("PrescriptionDoctor", fields: [doctorId], references: [id], onDelete: Restrict)
   replaces    Prescription?      @relation("PrescriptionReplaces", fields: [replacesId], references: [id], onDelete: Restrict)
 
-  pharmacySalePrescriptions     PharmacySale[]     @relation("PharmacySalePrescription")
-  prescriptionReplacess         Prescription[]     @relation("PrescriptionReplaces")
-  prescriptionLinePrescriptions PrescriptionLine[] @relation("PrescriptionLinePrescription")
+  pharmacySales     PharmacySale[]     @relation("PharmacySalePrescription")
+  prescriptions     Prescription[]     @relation("PrescriptionReplaces")
+  prescriptionLines PrescriptionLine[] @relation("PrescriptionLinePrescription")
 
   @@index([visitId])
   @@index([patientId, issuedAt])
@@ -254,9 +254,9 @@ model PrescriptionLine {
   prescription   Prescription @relation("PrescriptionLinePrescription", fields: [prescriptionId], references: [id], onDelete: Restrict)
   item           Item?        @relation("PrescriptionLineItem", fields: [itemId], references: [id], onDelete: Restrict)
 
-  medicineRequestLinePrescriptionLines    MedicineRequestLine[]    @relation("MedicineRequestLinePrescriptionLine")
-  pharmacySaleLinePrescriptionLines       PharmacySaleLine[]       @relation("PharmacySaleLinePrescriptionLine")
-  medicineAdministrationPrescriptionLines MedicineAdministration[] @relation("MedicineAdministrationPrescriptionLine")
+  medicineRequestLines    MedicineRequestLine[]    @relation("MedicineRequestLinePrescriptionLine")
+  pharmacySaleLines       PharmacySaleLine[]       @relation("PharmacySaleLinePrescriptionLine")
+  medicineAdministrations MedicineAdministration[] @relation("MedicineAdministrationPrescriptionLine")
 
   @@index([prescriptionId])
   @@map("prescription_line")

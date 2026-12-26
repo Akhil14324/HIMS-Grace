@@ -44,7 +44,7 @@ model Surgery {
   createdById String?         @db.Uuid
   service     Service         @relation("SurgeryService", fields: [serviceId], references: [id], onDelete: Restrict)
 
-  surgeryBookingProcedureSurgerys SurgeryBookingProcedure[] @relation("SurgeryBookingProcedureSurgery")
+  surgeryBookingProcedures SurgeryBookingProcedure[] @relation("SurgeryBookingProcedureSurgery")
 
   @@map("surgery")
 }
@@ -83,13 +83,13 @@ model SurgeryBooking {
   theatre           Location        @relation("SurgeryBookingTheatre", fields: [theatreId], references: [id], onDelete: Restrict)
   patientPackage    PatientPackage? @relation("SurgeryBookingPatientPackage", fields: [patientPackageId], references: [id], onDelete: Restrict)
 
-  clinicalRecordSurgeryBookings   ClinicalRecord[]          @relation("ClinicalRecordSurgeryBooking")
-  vitalReadingSurgeryBookings     VitalReading[]            @relation("VitalReadingSurgeryBooking")
-  surgeryBookingProcedureBookings SurgeryBookingProcedure[] @relation("SurgeryBookingProcedureBooking")
-  surgeryTeamMemberBookings       SurgeryTeamMember[]       @relation("SurgeryTeamMemberBooking")
-  procedureConsentBookings        ProcedureConsent[]        @relation("ProcedureConsentBooking")
-  safetyChecklistBookings         SafetyChecklist[]         @relation("SafetyChecklistBooking")
-  anaesthesiaRecordBooking        AnaesthesiaRecord?        @relation("AnaesthesiaRecordBooking")
+  clinicalRecords          ClinicalRecord[]          @relation("ClinicalRecordSurgeryBooking")
+  vitalReadings            VitalReading[]            @relation("VitalReadingSurgeryBooking")
+  surgeryBookingProcedures SurgeryBookingProcedure[] @relation("SurgeryBookingProcedureBooking")
+  surgeryTeamMembers       SurgeryTeamMember[]       @relation("SurgeryTeamMemberBooking")
+  procedureConsents        ProcedureConsent[]        @relation("ProcedureConsentBooking")
+  safetyChecklists         SafetyChecklist[]         @relation("SafetyChecklistBooking")
+  anaesthesiaRecord        AnaesthesiaRecord?        @relation("AnaesthesiaRecordBooking")
 
   @@index([branchId, scheduledStart])
   @@index([patientId])

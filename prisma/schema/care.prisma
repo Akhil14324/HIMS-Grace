@@ -108,27 +108,27 @@ model Visit {
   serviceRequests ServiceRequest[]
   workItems       WorkItem[]
 
-  caseType               String             @default("GENERAL")
-  reason                 String?
-  origin                 String?
-  referrerId             String?            @db.Uuid
+  caseType          String             @default("GENERAL")
+  reason            String?
+  origin            String?
+  referrerId        String?            @db.Uuid
   /// Only the treating department sees a confidential visit.
-  isConfidential         Boolean            @default(false)
-  referrer               Referrer?          @relation("VisitReferrer", fields: [referrerId], references: [id], onDelete: Restrict)
-  patientAccountVisit    PatientAccount?    @relation("PatientAccountVisit")
-  estimateVisits         Estimate[]         @relation("EstimateVisit")
-  medicineRequestVisits  MedicineRequest[]  @relation("MedicineRequestVisit")
-  clinicalRecordVisits   ClinicalRecord[]   @relation("ClinicalRecordVisit")
-  vitalReadingVisits     VitalReading[]     @relation("VitalReadingVisit")
-  diagnosisVisits        Diagnosis[]        @relation("DiagnosisVisit")
-  prescriptionVisits     Prescription[]     @relation("PrescriptionVisit")
-  referralVisits         Referral[]         @relation("ReferralVisit")
-  sampleVisits           Sample[]           @relation("SampleVisit")
-  admissionRequestVisits AdmissionRequest[] @relation("AdmissionRequestVisit")
-  admissionVisit         Admission?         @relation("AdmissionVisit")
-  medicoLegalCaseVisit   MedicoLegalCase?   @relation("MedicoLegalCaseVisit")
-  surgeryBookingVisits   SurgeryBooking[]   @relation("SurgeryBookingVisit")
-  procedureConsentVisits ProcedureConsent[] @relation("ProcedureConsentVisit")
+  isConfidential    Boolean            @default(false)
+  referrer          Referrer?          @relation("VisitReferrer", fields: [referrerId], references: [id], onDelete: Restrict)
+  patientAccount    PatientAccount?    @relation("PatientAccountVisit")
+  estimates         Estimate[]         @relation("EstimateVisit")
+  medicineRequests  MedicineRequest[]  @relation("MedicineRequestVisit")
+  clinicalRecords   ClinicalRecord[]   @relation("ClinicalRecordVisit")
+  vitalReadings     VitalReading[]     @relation("VitalReadingVisit")
+  diagnoses         Diagnosis[]        @relation("DiagnosisVisit")
+  prescriptions     Prescription[]     @relation("PrescriptionVisit")
+  referrals         Referral[]         @relation("ReferralVisit")
+  samples           Sample[]           @relation("SampleVisit")
+  admissionRequests AdmissionRequest[] @relation("AdmissionRequestVisit")
+  admission         Admission?         @relation("AdmissionVisit")
+  medicoLegalCase   MedicoLegalCase?   @relation("MedicoLegalCaseVisit")
+  surgeryBookings   SurgeryBooking[]   @relation("SurgeryBookingVisit")
+  procedureConsents ProcedureConsent[] @relation("ProcedureConsentVisit")
 
   @@unique([id, patientId, branchId])
   @@unique([appointmentId, patientId, branchId])
@@ -167,14 +167,14 @@ model Encounter {
 
   consultationKind           ConsultationKind?
   followUpOn                 DateTime?          @db.Date
-  clinicalRecordEncounters   ClinicalRecord[]   @relation("ClinicalRecordEncounter")
-  vitalReadingEncounters     VitalReading[]     @relation("VitalReadingEncounter")
-  diagnosisEncounters        Diagnosis[]        @relation("DiagnosisEncounter")
-  prescriptionEncounters     Prescription[]     @relation("PrescriptionEncounter")
-  referralEncounters         Referral[]         @relation("ReferralEncounter")
-  referralResultEncounters   Referral[]         @relation("ReferralResultEncounter")
-  admissionRequestEncounters AdmissionRequest[] @relation("AdmissionRequestEncounter")
-  admissionEncounters        Admission[]        @relation("AdmissionEncounter")
+  clinicalRecords            ClinicalRecord[]   @relation("ClinicalRecordEncounter")
+  vitalReadings              VitalReading[]     @relation("VitalReadingEncounter")
+  diagnoses                  Diagnosis[]        @relation("DiagnosisEncounter")
+  prescriptions              Prescription[]     @relation("PrescriptionEncounter")
+  referralsAsEncounter       Referral[]         @relation("ReferralEncounter")
+  referralsAsResultEncounter Referral[]         @relation("ReferralResultEncounter")
+  admissionRequests          AdmissionRequest[] @relation("AdmissionRequestEncounter")
+  admissions                 Admission[]        @relation("AdmissionEncounter")
 
   @@unique([id, visitId])
   @@index([visitId])

@@ -69,7 +69,7 @@ model ItemCategory {
   createdAt   DateTime @default(now()) @db.Timestamptz(3)
   createdById String?  @db.Uuid
 
-  itemCategorys Item[] @relation("ItemCategory")
+  items Item[] @relation("ItemCategory")
 
   @@map("item_category")
 }
@@ -110,16 +110,16 @@ model Item {
   createdById      String?       @db.Uuid
   category         ItemCategory? @relation("ItemCategory", fields: [categoryId], references: [id], onDelete: Restrict)
 
-  packageItemItems          PackageItem[]          @relation("PackageItemItem")
-  chargeItems               Charge[]               @relation("ChargeItem")
-  restrictedPrescriberItems RestrictedPrescriber[] @relation("RestrictedPrescriberItem")
-  itemBatchItems            ItemBatch[]            @relation("ItemBatchItem")
-  purchaseOrderLineItems    PurchaseOrderLine[]    @relation("PurchaseOrderLineItem")
-  goodsReceiptLineItems     GoodsReceiptLine[]     @relation("GoodsReceiptLineItem")
-  stockRequestLineItems     StockRequestLine[]     @relation("StockRequestLineItem")
-  medicineRequestLineItems  MedicineRequestLine[]  @relation("MedicineRequestLineItem")
-  pharmacySaleLineItems     PharmacySaleLine[]     @relation("PharmacySaleLineItem")
-  prescriptionLineItems     PrescriptionLine[]     @relation("PrescriptionLineItem")
+  packageItems          PackageItem[]          @relation("PackageItemItem")
+  charges               Charge[]               @relation("ChargeItem")
+  restrictedPrescribers RestrictedPrescriber[] @relation("RestrictedPrescriberItem")
+  itemBatches           ItemBatch[]            @relation("ItemBatchItem")
+  purchaseOrderLines    PurchaseOrderLine[]    @relation("PurchaseOrderLineItem")
+  goodsReceiptLines     GoodsReceiptLine[]     @relation("GoodsReceiptLineItem")
+  stockRequestLines     StockRequestLine[]     @relation("StockRequestLineItem")
+  medicineRequestLines  MedicineRequestLine[]  @relation("MedicineRequestLineItem")
+  pharmacySaleLines     PharmacySaleLine[]     @relation("PharmacySaleLineItem")
+  prescriptionLines     PrescriptionLine[]     @relation("PrescriptionLineItem")
 
   @@index([genericName])
   @@map("item")
@@ -174,16 +174,16 @@ model Store {
   branch       Branch      @relation("StoreBranch", fields: [branchId], references: [id], onDelete: Restrict)
   department   Department? @relation("StoreDepartment", fields: [departmentId], references: [id], onDelete: Restrict)
 
-  stockMovementStores    StockMovement[]   @relation("StockMovementStore")
-  stockBalanceStores     StockBalance[]    @relation("StockBalanceStore")
-  purchaseOrderStores    PurchaseOrder[]   @relation("PurchaseOrderStore")
-  goodsReceiptStores     GoodsReceipt[]    @relation("GoodsReceiptStore")
-  stockRequestFromStores StockRequest[]    @relation("StockRequestFromStore")
-  stockRequestToStores   StockRequest[]    @relation("StockRequestToStore")
-  vendorReturnStores     VendorReturn[]    @relation("VendorReturnStore")
-  stockCountStores       StockCount[]      @relation("StockCountStore")
-  medicineRequestStores  MedicineRequest[] @relation("MedicineRequestStore")
-  pharmacySaleStores     PharmacySale[]    @relation("PharmacySaleStore")
+  stockMovements           StockMovement[]   @relation("StockMovementStore")
+  stockBalances            StockBalance[]    @relation("StockBalanceStore")
+  purchaseOrders           PurchaseOrder[]   @relation("PurchaseOrderStore")
+  goodsReceipts            GoodsReceipt[]    @relation("GoodsReceiptStore")
+  stockRequestsAsFromStore StockRequest[]    @relation("StockRequestFromStore")
+  stockRequestsAsToStore   StockRequest[]    @relation("StockRequestToStore")
+  vendorReturns            VendorReturn[]    @relation("VendorReturnStore")
+  stockCounts              StockCount[]      @relation("StockCountStore")
+  medicineRequests         MedicineRequest[] @relation("MedicineRequestStore")
+  pharmacySales            PharmacySale[]    @relation("PharmacySaleStore")
 
   @@unique([branchId, code])
   @@map("store")
@@ -202,13 +202,13 @@ model ItemBatch {
   createdById  String?   @db.Uuid
   item         Item      @relation("ItemBatchItem", fields: [itemId], references: [id], onDelete: Restrict)
 
-  chargeBatchs           Charge[]           @relation("ChargeBatch")
-  stockMovementBatchs    StockMovement[]    @relation("StockMovementBatch")
-  stockBalanceBatchs     StockBalance[]     @relation("StockBalanceBatch")
-  goodsReceiptLineBatchs GoodsReceiptLine[] @relation("GoodsReceiptLineBatch")
-  vendorReturnLineBatchs VendorReturnLine[] @relation("VendorReturnLineBatch")
-  stockCountLineBatchs   StockCountLine[]   @relation("StockCountLineBatch")
-  pharmacySaleLineBatchs PharmacySaleLine[] @relation("PharmacySaleLineBatch")
+  charges           Charge[]           @relation("ChargeBatch")
+  stockMovements    StockMovement[]    @relation("StockMovementBatch")
+  stockBalances     StockBalance[]     @relation("StockBalanceBatch")
+  goodsReceiptLines GoodsReceiptLine[] @relation("GoodsReceiptLineBatch")
+  vendorReturnLines VendorReturnLine[] @relation("VendorReturnLineBatch")
+  stockCountLines   StockCountLine[]   @relation("StockCountLineBatch")
+  pharmacySaleLines PharmacySaleLine[] @relation("PharmacySaleLineBatch")
 
   @@unique([itemId, batchNumber])
   @@index([expiry])
@@ -267,9 +267,9 @@ model Vendor {
   createdById String?  @db.Uuid
   hospital    Hospital @relation("VendorHospital", fields: [hospitalId], references: [id], onDelete: Restrict)
 
-  purchaseOrderVendors PurchaseOrder[] @relation("PurchaseOrderVendor")
-  goodsReceiptVendors  GoodsReceipt[]  @relation("GoodsReceiptVendor")
-  vendorReturnVendors  VendorReturn[]  @relation("VendorReturnVendor")
+  purchaseOrders PurchaseOrder[] @relation("PurchaseOrderVendor")
+  goodsReceipts  GoodsReceipt[]  @relation("GoodsReceiptVendor")
+  vendorReturns  VendorReturn[]  @relation("VendorReturnVendor")
 
   @@unique([hospitalId, name])
   @@map("vendor")
@@ -294,8 +294,8 @@ model PurchaseOrder {
   store        Store       @relation("PurchaseOrderStore", fields: [storeId], references: [id], onDelete: Restrict)
   vendor       Vendor      @relation("PurchaseOrderVendor", fields: [vendorId], references: [id], onDelete: Restrict)
 
-  purchaseOrderLineOrders PurchaseOrderLine[] @relation("PurchaseOrderLineOrder")
-  goodsReceiptOrders      GoodsReceipt[]      @relation("GoodsReceiptOrder")
+  purchaseOrderLines PurchaseOrderLine[] @relation("PurchaseOrderLineOrder")
+  goodsReceipts      GoodsReceipt[]      @relation("GoodsReceiptOrder")
 
   @@index([storeId, status])
   @@map("purchase_order")
@@ -335,7 +335,7 @@ model GoodsReceipt {
   vendor        Vendor         @relation("GoodsReceiptVendor", fields: [vendorId], references: [id], onDelete: Restrict)
   order         PurchaseOrder? @relation("GoodsReceiptOrder", fields: [orderId], references: [id], onDelete: Restrict)
 
-  goodsReceiptLineReceipts GoodsReceiptLine[] @relation("GoodsReceiptLineReceipt")
+  goodsReceiptLines GoodsReceiptLine[] @relation("GoodsReceiptLineReceipt")
 
   @@index([storeId, createdAt])
   @@map("goods_receipt")
@@ -377,7 +377,7 @@ model StockRequest {
   fromStore   Store         @relation("StockRequestFromStore", fields: [fromStoreId], references: [id], onDelete: Restrict)
   toStore     Store         @relation("StockRequestToStore", fields: [toStoreId], references: [id], onDelete: Restrict)
 
-  stockRequestLineRequests StockRequestLine[] @relation("StockRequestLineRequest")
+  stockRequestLines StockRequestLine[] @relation("StockRequestLineRequest")
 
   @@index([fromStoreId, status])
   @@map("stock_request")
@@ -409,7 +409,7 @@ model VendorReturn {
   store       Store    @relation("VendorReturnStore", fields: [storeId], references: [id], onDelete: Restrict)
   vendor      Vendor   @relation("VendorReturnVendor", fields: [vendorId], references: [id], onDelete: Restrict)
 
-  vendorReturnLineReturns VendorReturnLine[] @relation("VendorReturnLineReturn")
+  vendorReturnLines VendorReturnLine[] @relation("VendorReturnLineReturn")
 
   @@map("vendor_return")
 }
@@ -442,7 +442,7 @@ model StockCount {
   createdById  String?     @db.Uuid
   store        Store       @relation("StockCountStore", fields: [storeId], references: [id], onDelete: Restrict)
 
-  stockCountLineCounts StockCountLine[] @relation("StockCountLineCount")
+  stockCountLines StockCountLine[] @relation("StockCountLineCount")
 
   @@map("stock_count")
 }
@@ -485,8 +485,8 @@ model MedicineRequest {
   admission    Admission?    @relation("MedicineRequestAdmission", fields: [admissionId], references: [id], onDelete: Restrict)
   department   Department    @relation("MedicineRequestDepartment", fields: [departmentId], references: [id], onDelete: Restrict)
 
-  medicineRequestLineRequests  MedicineRequestLine[] @relation("MedicineRequestLineRequest")
-  pharmacySaleMedicineRequests PharmacySale[]        @relation("PharmacySaleMedicineRequest")
+  medicineRequestLines MedicineRequestLine[] @relation("MedicineRequestLineRequest")
+  pharmacySales        PharmacySale[]        @relation("PharmacySaleMedicineRequest")
 
   @@index([storeId, status])
   @@index([patientId])
@@ -533,8 +533,8 @@ model PharmacySale {
   prescription      Prescription?    @relation("PharmacySalePrescription", fields: [prescriptionId], references: [id], onDelete: Restrict)
   medicineRequest   MedicineRequest? @relation("PharmacySaleMedicineRequest", fields: [medicineRequestId], references: [id], onDelete: Restrict)
 
-  pharmacySaleLineSales PharmacySaleLine[] @relation("PharmacySaleLineSale")
-  saleReturnSales       SaleReturn[]       @relation("SaleReturnSale")
+  pharmacySaleLines PharmacySaleLine[] @relation("PharmacySaleLineSale")
+  saleReturns       SaleReturn[]       @relation("SaleReturnSale")
 
   @@index([branchId, createdAt])
   @@index([accountId])
@@ -556,7 +556,7 @@ model PharmacySaleLine {
   batch              ItemBatch         @relation("PharmacySaleLineBatch", fields: [batchId], references: [id], onDelete: Restrict)
   prescriptionLine   PrescriptionLine? @relation("PharmacySaleLinePrescriptionLine", fields: [prescriptionLineId], references: [id], onDelete: Restrict)
 
-  saleReturnLineSaleLines SaleReturnLine[] @relation("SaleReturnLineSaleLine")
+  saleReturnLines SaleReturnLine[] @relation("SaleReturnLineSaleLine")
 
   @@index([saleId])
   @@index([batchId])
@@ -573,7 +573,7 @@ model SaleReturn {
   createdById String?      @db.Uuid
   sale        PharmacySale @relation("SaleReturnSale", fields: [saleId], references: [id], onDelete: Restrict)
 
-  saleReturnLineReturns SaleReturnLine[] @relation("SaleReturnLineReturn")
+  saleReturnLines SaleReturnLine[] @relation("SaleReturnLineReturn")
 
   @@index([saleId])
   @@map("sale_return")

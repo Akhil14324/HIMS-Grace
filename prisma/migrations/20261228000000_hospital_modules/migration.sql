@@ -2356,6 +2356,9 @@ CREATE UNIQUE INDEX "safety_checklist_bookingId_stage_key" ON "safety_checklist"
 CREATE UNIQUE INDEX "anaesthesia_record_bookingId_key" ON "anaesthesia_record"("bookingId");
 
 -- CreateIndex
+CREATE INDEX "outbox_event_branchId_name_occurredAt_idx" ON "outbox_event"("branchId", "name", "occurredAt");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "patient_requestKey_key" ON "patient"("requestKey");
 
 -- AddForeignKey

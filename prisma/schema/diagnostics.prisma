@@ -64,8 +64,8 @@ model TestParameter {
   createdById  String?       @db.Uuid
   service      Service       @relation("TestParameterService", fields: [serviceId], references: [id], onDelete: Restrict)
 
-  referenceRangeParameters ReferenceRange[] @relation("ReferenceRangeParameter")
-  testResultParameters     TestResult[]     @relation("TestResultParameter")
+  referenceRanges ReferenceRange[] @relation("ReferenceRangeParameter")
+  testResults     TestResult[]     @relation("TestResultParameter")
 
   @@unique([serviceId, name])
   @@map("test_parameter")
@@ -117,8 +117,8 @@ model Sample {
   collectedBy   User         @relation("SampleCollectedBy", fields: [collectedById], references: [id], onDelete: Restrict)
   replaces      Sample?      @relation("SampleReplaces", fields: [replacesId], references: [id], onDelete: Restrict)
 
-  sampleReplacess      Sample[]        @relation("SampleReplaces")
-  sampleRequestSamples SampleRequest[] @relation("SampleRequestSample")
+  samples        Sample[]        @relation("SampleReplaces")
+  sampleRequests SampleRequest[] @relation("SampleRequestSample")
 
   @@index([branchId, status, createdAt])
   @@index([patientId])

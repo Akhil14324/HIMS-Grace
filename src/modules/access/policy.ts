@@ -104,9 +104,25 @@ function ownCare(grant: Grant, userId: string, now: Date): Prisma.PatientWhereIn
         { OR: [{ assignedUserId: userId }, ...(department ? [{ destinationDepartmentId: department }] : [])] },
         liveTask(now),
       ] } } },
+      // Surgeons, assistants and anaesthetists come from other departments than the patient's.
+      { surgeryBookings: { some: { branchId, status: { not: "CANCELLED" }, scheduledEnd: { gte: daysBefore(now, CARE_WINDOW_DAYS) }, surgeryTeamMembers: { some: { userId } } } } },
+      // A prescription or a ward's request is what brings a patient to the pharmacy.
+      ...(grant.role === "PHARMACIST" ? [
+        { prescriptions: { some: { branchId, status: "ISSUED" as const, issuedAt: { gte: daysBefore(now, CARE_WINDOW_DAYS) } } } },
+        { medicineRequests: { some: { store: { branchId }, createdAt: { gte: daysBefore(now, CARE_WINDOW_DAYS) } } } },
+      ] : []),
     ],
   };
 }
+
+/** A confidential visit is seen by its own departments and doctors only; others need emergency access. */
+const openVisit = (grant: Grant, userId: string): Prisma.VisitWhereInput => ({
+  OR: [
+    { isConfidential: false },
+    { providerId: userId },
+    { encounters: { some: { OR: [{ providerId: userId }, ...(grant.departmentId ? [{ departmentId: grant.departmentId }] : [])] } } },
+  ],
+});
 
 /** Combines the grants. `null` from `each` means unrestricted. No grants matches no rows. */
 function anyOf<T extends object>(access: Access, each: (g: Grant) => T | null, emergency: T): T | object {
@@ -135,7 +151,7 @@ export const visitWhere = (access: Access, now = new Date()): Prisma.VisitWhereI
       case "HOSPITAL": return { branch: { hospitalId: g.hospitalId! } };
       case "BRANCH": return { branchId: g.branchId! };
       // D15: history from another branch only for a patient currently under care.
-      case "ASSIGNED": return { patient: underCare(g, access.userId, now) };
+      case "ASSIGNED": return { AND: [{ patient: underCare(g, access.userId, now) }, openVisit(g, access.userId)] };
       default: return { branchId: g.branchId!, patient: underCare(g, access.userId, now) };
     }
   }, { patientId: { in: access.emergencyPatientIds } });
@@ -146,7 +162,7 @@ export const encounterWhere = (access: Access, now = new Date()): Prisma.Encount
       case "INSTALLATION": return null;
       case "HOSPITAL": return { department: { branch: { hospitalId: g.hospitalId! } } };
       case "BRANCH": return { branchId: g.branchId! };
-      case "ASSIGNED": return { visit: { patient: underCare(g, access.userId, now) } };
+      case "ASSIGNED": return { visit: { AND: [{ patient: underCare(g, access.userId, now) }, openVisit(g, access.userId)] } };
       // A department sees its own encounters, and the one that raised a request sent to it.
       default: return {
         branchId: g.branchId!,

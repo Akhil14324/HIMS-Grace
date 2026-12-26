@@ -110,7 +110,7 @@ export async function authorize(actor: Actor, resource: Resource, action: Action
 /** Records that belong to a patient. Changing one needs a relationship with that patient. */
 const PATIENT_BOUND: Resource[] = [
   "patient", "clinical-history", "coverage", "appointment", "visit", "queue", "encounter", "order", "result",
-  "dispensing", "work-item",
+  "dispensing", "work-item", "admission",
 ];
 
 /**
@@ -140,4 +140,30 @@ export async function requirePermission(
   }
   await auditDenied(actor, resource, action, target.patientId);
   throw new AccessDenied();
+}
+
+/**
+ * For work done at a branch counter, ward or store, whatever scope the role has there: a pharmacist
+ * holds billing in one department, a cashier in the whole branch. Returns the place for later use.
+ */
+export async function requireAtBranch(actor: Actor, resource: Resource, action: Action, branchId: string, patientId?: string) {
+  const branch = await getDb().branch.findUnique({ where: { id: branchId }, select: { id: true, code: true, hospitalId: true, timezone: true } });
+  const held = grantsFor(actor.grants, resource, action).find((g) => g.branchId === branchId);
+  await requirePermission(actor, resource, action, {
+    hospitalId: branch?.hospitalId, branchId: branch?.id, departmentId: held?.departmentId ?? undefined, patientId,
+  });
+  return branch!;
+}
+
+/** Branches in which the person holds a permission, for choosing one and for filtering lists. */
+export async function branchesWith(actor: Actor, resource: Resource, action: Action) {
+  const grants = grantsFor(actor.grants, resource, action);
+  const all = grants.some((g) => g.scope === "INSTALLATION");
+  return getDb().branch.findMany({
+    where: { isActive: true, ...(all ? {} : { OR: [
+      { hospitalId: { in: grants.filter((g) => g.scope === "HOSPITAL").map((g) => g.hospitalId!) } },
+      { id: { in: grants.filter((g) => g.scope !== "HOSPITAL" && g.branchId).map((g) => g.branchId!) } },
+    ] }) },
+    select: { id: true, code: true, name: true, hospitalId: true, timezone: true }, orderBy: { code: "asc" },
+  });
 }

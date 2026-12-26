@@ -10,14 +10,14 @@ export const RESOURCES = [
   "user", "organisation", "catalogue", "patient", "patient-merge", "audit-log",
   "clinical-history", "coverage", "emergency-access",
   "appointment", "visit", "queue", "encounter", "order", "result", "dispensing", "billing", "insurance",
-  "work-item",
+  "work-item", "price", "payment", "approval", "stock", "admission", "setting",
 ] as const;
 export type Resource = (typeof RESOURCES)[number];
 
 export const ACTION_LETTERS: Record<string, Action> = { R: "read", C: "create", U: "update", A: "approve" };
 
 /** Roles that reach clinical records. They need two-step verification. */
-export const CLINICAL_ROLES = ["DOCTOR", "NURSE", "LAB_TECHNICIAN", "RADIOLOGIST", "PHARMACIST", "CLINICAL_REVIEWER"];
+export const CLINICAL_ROLES = ["DOCTOR", "NURSE", "LAB_TECHNICIAN", "PATHOLOGIST", "RADIOLOGIST", "RADIOLOGY_TECHNICIAN", "PHARMACIST", "CLINICAL_REVIEWER"];
 /** Roles that manage accounts. Only the Super Admin may give them or manage their holders. */
 export const ADMIN_ROLES = ["SUPER_ADMIN", "HOSPITAL_ADMIN"];
 /** Roles that grant nothing until a second administrator approves them. */
@@ -35,32 +35,51 @@ const setup = { organisation: "R", catalogue: "R" };
 
 export const ROLES: RoleDefinition[] = [
   { code: "SUPER_ADMIN", name: "Super Admin", scope: "INSTALLATION", permissions: {
-    user: "RCU", organisation: "RCU", catalogue: "RCU", "audit-log": "R" } },
+    user: "RCU", organisation: "RCU", catalogue: "RCU", "audit-log": "R", price: "RCU", setting: "RCU" } },
   { code: "HOSPITAL_ADMIN", name: "Hospital Admin", scope: "HOSPITAL", permissions: {
     user: "RCU", organisation: "RCU", catalogue: "RCU", patient: "R", "patient-merge": "RA", "audit-log": "R",
-    coverage: "R", "emergency-access": "RA", appointment: "R", visit: "R", billing: "R", insurance: "R", "work-item": "R" } },
+    coverage: "R", "emergency-access": "RA", appointment: "R", visit: "R", billing: "R", insurance: "R", "work-item": "R",
+    price: "RCU", payment: "R", approval: "RCA", stock: "RA", admission: "RA", setting: "RCU" } },
   { code: "RECEPTIONIST", name: "Receptionist", scope: "BRANCH", permissions: {
     ...setup, patient: "RCU", "patient-merge": "C", "clinical-history": "C", coverage: "RCU",
-    appointment: "RCU", visit: "RC", queue: "U", billing: "R", insurance: "R", "work-item": "RC" } },
+    appointment: "RCU", visit: "RC", queue: "U", billing: "RC", insurance: "R", "work-item": "RC",
+    price: "R", payment: "RC", approval: "RC", admission: "RC" } },
   { code: "DOCTOR", name: "Doctor", scope: "ASSIGNED", permissions: {
     ...setup, patient: "R", "patient-merge": "C", "clinical-history": "RCUA", coverage: "R", "emergency-access": "C",
-    appointment: "R", visit: "RCU", queue: "U", encounter: "RCUA", order: "RCU", result: "R", dispensing: "R", "work-item": "RCU" } },
+    appointment: "R", visit: "RCU", queue: "U", encounter: "RCUA", order: "RCU", result: "R", dispensing: "R", "work-item": "RCU",
+    price: "R", admission: "RCU" } },
   { code: "NURSE", name: "Nurse", scope: "ASSIGNED", permissions: {
     ...setup, patient: "RU", "clinical-history": "RCUA", "emergency-access": "C",
-    appointment: "R", visit: "RU", queue: "U", encounter: "RCU", order: "R", result: "R", dispensing: "R", "work-item": "RCU" } },
+    appointment: "R", visit: "RU", queue: "U", encounter: "RCU", order: "R", result: "R", dispensing: "R", "work-item": "RCU",
+    stock: "R", admission: "RU" } },
   { code: "LAB_TECHNICIAN", name: "Laboratory Technician", scope: "DEPARTMENT", permissions: {
+    ...setup, patient: "R", visit: "R", order: "R", result: "RCU", "work-item": "RU" } },
+  // Signs laboratory reports.
+  { code: "PATHOLOGIST", name: "Pathologist", scope: "DEPARTMENT", permissions: {
+    ...setup, patient: "R", visit: "R", order: "R", result: "RCUA", "work-item": "RU" } },
+  { code: "RADIOLOGY_TECHNICIAN", name: "Radiology Technician", scope: "DEPARTMENT", permissions: {
     ...setup, patient: "R", visit: "R", order: "R", result: "RCU", "work-item": "RU" } },
   { code: "RADIOLOGIST", name: "Radiologist", scope: "DEPARTMENT", permissions: {
     ...setup, patient: "R", visit: "R", encounter: "R", order: "R", result: "RCUA", "work-item": "RU" } },
   { code: "PHARMACIST", name: "Pharmacist", scope: "DEPARTMENT", permissions: {
     ...setup, patient: "R", "clinical-history": "R", visit: "R", order: "R", result: "R", dispensing: "RCU",
-    billing: "R", "work-item": "RU" } },
+    billing: "RC", "work-item": "RU",
+    price: "R", payment: "RC", approval: "RC", stock: "RCU", admission: "R" } },
   { code: "BILLING_EXECUTIVE", name: "Billing Executive", scope: "BRANCH", permissions: {
     ...setup, patient: "R", coverage: "R", appointment: "R", visit: "R", order: "R", dispensing: "R",
-    billing: "RCU", insurance: "R", "work-item": "RU" } },
+    billing: "RCU", insurance: "R", "work-item": "RU",
+    price: "R", payment: "RC", approval: "RC", admission: "R" } },
+  { code: "BILLING_HEAD", name: "Billing Head", scope: "BRANCH", permissions: {
+    ...setup, patient: "R", coverage: "R", appointment: "R", visit: "R", order: "R", dispensing: "R",
+    billing: "RCUA", insurance: "R", "work-item": "RU",
+    price: "RCU", payment: "RCUA", approval: "RCA", admission: "R" } },
+  { code: "CASHIER", name: "Cashier", scope: "BRANCH", permissions: {
+    ...setup, patient: "R", coverage: "R", appointment: "R", visit: "R", billing: "RC", insurance: "R",
+    price: "R", payment: "RC", approval: "RC", admission: "R" } },
+  { code: "STORE_KEEPER", name: "Store Keeper", scope: "BRANCH", permissions: { ...setup, stock: "RCU" } },
   { code: "INSURANCE_EXECUTIVE", name: "Insurance Executive", scope: "BRANCH", permissions: {
     ...setup, patient: "R", coverage: "RCU", visit: "R", billing: "R",
-    insurance: "RCU", "work-item": "RCU" } },
+    insurance: "RCU", "work-item": "RCU", price: "R", admission: "R" } },
   { code: "DEPARTMENT_MANAGER", name: "Department Manager", scope: "DEPARTMENT", permissions: {
     ...setup, user: "R", patient: "R", "audit-log": "R", appointment: "R", visit: "R", order: "R", "work-item": "RCUA" } },
   // A clinician who checks emergency access, alongside the Hospital Admin (D17). Nothing else.

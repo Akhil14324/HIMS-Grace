@@ -61,17 +61,17 @@ model ServiceRequest {
   workItems WorkItem[]
 
   /// Reason or question for the department.
-  clinicalNote                  String?
-  quantity                      Decimal          @default(1) @db.Decimal(14, 3)
+  clinicalNote    String?
+  quantity        Decimal          @default(1) @db.Decimal(14, 3)
   /// The doctor, when a nurse entered the request.
-  orderedById                   String?          @db.Uuid
-  confirmedAt                   DateTime?        @db.Timestamptz(3)
-  orderedBy                     User?            @relation("ServiceRequestOrderedBy", fields: [orderedById], references: [id], onDelete: Restrict)
-  clinicalRecordServiceRequests ClinicalRecord[] @relation("ClinicalRecordServiceRequest")
-  sampleRequestServiceRequests  SampleRequest[]  @relation("SampleRequestServiceRequest")
-  criticalNoticeServiceRequests CriticalNotice[] @relation("CriticalNoticeServiceRequest")
-  imagingStudyServiceRequest    ImagingStudy?    @relation("ImagingStudyServiceRequest")
-  pcpndtFormServiceRequest      PcpndtForm?      @relation("PcpndtFormServiceRequest")
+  orderedById     String?          @db.Uuid
+  confirmedAt     DateTime?        @db.Timestamptz(3)
+  orderedBy       User?            @relation("ServiceRequestOrderedBy", fields: [orderedById], references: [id], onDelete: Restrict)
+  clinicalRecords ClinicalRecord[] @relation("ClinicalRecordServiceRequest")
+  sampleRequests  SampleRequest[]  @relation("SampleRequestServiceRequest")
+  criticalNotices CriticalNotice[] @relation("CriticalNoticeServiceRequest")
+  imagingStudy    ImagingStudy?    @relation("ImagingStudyServiceRequest")
+  pcpndtForm      PcpndtForm?      @relation("PcpndtFormServiceRequest")
 
   @@unique([id, patientId, branchId])
   @@index([status])
@@ -199,6 +199,7 @@ model OutboxEvent {
   nextAttemptAt DateTime? @db.Timestamptz(3)
   claimedAt     DateTime? @db.Timestamptz(3)
 
+  @@index([branchId, name, occurredAt])
   @@index([occurredAt], map: "outbox_event_unprocessed_idx", where: raw("\"processedAt\" IS NULL"))
   @@map("outbox_event")
 }

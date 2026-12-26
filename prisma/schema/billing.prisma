@@ -105,11 +105,11 @@ model Payer {
   priceList         PriceList? @relation("PayerPriceList", fields: [priceListId], references: [id], onDelete: Restrict)
   bedType           BedType?   @relation("PayerBedType", fields: [bedTypeId], references: [id], onDelete: Restrict)
 
-  accountPayerPayers   AccountPayer[]    @relation("AccountPayerPayer")
-  chargePayers         Charge[]          @relation("ChargePayer")
-  paymentPayers        Payment[]         @relation("PaymentPayer")
-  insuranceClaimPayers InsuranceClaim[]  @relation("InsuranceClaimPayer")
-  patientCoverages     PatientCoverage[] @relation("PatientCoveragePayer")
+  accountPayers    AccountPayer[]    @relation("AccountPayerPayer")
+  charges          Charge[]          @relation("ChargePayer")
+  payments         Payment[]         @relation("PaymentPayer")
+  insuranceClaims  InsuranceClaim[]  @relation("InsuranceClaimPayer")
+  patientCoverages PatientCoverage[] @relation("PatientCoveragePayer")
 
   @@unique([hospitalId, code])
   @@map("payer")
@@ -129,9 +129,9 @@ model PriceList {
   createdById String?  @db.Uuid
   hospital    Hospital @relation("PriceListHospital", fields: [hospitalId], references: [id], onDelete: Restrict)
 
-  payerPriceLists     Payer[]     @relation("PayerPriceList")
-  pricePriceLists     Price[]     @relation("PricePriceList")
-  doctorFeePriceLists DoctorFee[] @relation("DoctorFeePriceList")
+  payers     Payer[]     @relation("PayerPriceList")
+  prices     Price[]     @relation("PricePriceList")
+  doctorFees DoctorFee[] @relation("DoctorFeePriceList")
 
   @@unique([hospitalId, code])
   @@unique([hospitalId], map: "price_list_one_standard", where: raw("\"isStandard\""))
@@ -196,11 +196,11 @@ model Package {
   createdById String?      @db.Uuid
   hospital    Hospital     @relation("PackageHospital", fields: [hospitalId], references: [id], onDelete: Restrict)
 
-  pricePackages          Price[]          @relation("PricePackage")
-  packageItemPackages    PackageItem[]    @relation("PackageItemPackage")
-  patientPackagePackages PatientPackage[] @relation("PatientPackagePackage")
-  chargePackages         Charge[]         @relation("ChargePackage")
-  estimatePackages       Estimate[]       @relation("EstimatePackage")
+  prices          Price[]          @relation("PricePackage")
+  packageItems    PackageItem[]    @relation("PackageItemPackage")
+  patientPackages PatientPackage[] @relation("PatientPackagePackage")
+  charges         Charge[]         @relation("ChargePackage")
+  estimates       Estimate[]       @relation("EstimatePackage")
 
   @@unique([hospitalId, code])
   @@map("package")
@@ -239,8 +239,8 @@ model PatientPackage {
   account     PatientAccount @relation("PatientPackageAccount", fields: [accountId], references: [id], onDelete: Restrict)
   package     Package        @relation("PatientPackagePackage", fields: [packageId], references: [id], onDelete: Restrict)
 
-  chargePatientPackages         Charge[]         @relation("ChargePatientPackage")
-  surgeryBookingPatientPackages SurgeryBooking[] @relation("SurgeryBookingPatientPackage")
+  charges         Charge[]         @relation("ChargePatientPackage")
+  surgeryBookings SurgeryBooking[] @relation("SurgeryBookingPatientPackage")
 
   @@index([accountId])
   @@map("patient_package")
@@ -279,15 +279,15 @@ model PatientAccount {
   patient        Patient?      @relation("PatientAccountPatient", fields: [patientId], references: [id], onDelete: Restrict)
   visit          Visit?        @relation("PatientAccountVisit", fields: [visitId], references: [id], onDelete: Restrict)
 
-  patientPackageAccounts  PatientPackage[]  @relation("PatientPackageAccount")
-  accountPayerAccounts    AccountPayer[]    @relation("AccountPayerAccount")
-  chargeAccounts          Charge[]          @relation("ChargeAccount")
-  billAccounts            Bill[]            @relation("BillAccount")
-  paymentAccounts         Payment[]         @relation("PaymentAccount")
-  approvalRequestAccounts ApprovalRequest[] @relation("ApprovalRequestAccount")
-  insuranceClaimAccounts  InsuranceClaim[]  @relation("InsuranceClaimAccount")
-  pharmacySaleAccounts    PharmacySale[]    @relation("PharmacySaleAccount")
-  admissionAccount        Admission?        @relation("AdmissionAccount")
+  patientPackages  PatientPackage[]  @relation("PatientPackageAccount")
+  accountPayers    AccountPayer[]    @relation("AccountPayerAccount")
+  charges          Charge[]          @relation("ChargeAccount")
+  bills            Bill[]            @relation("BillAccount")
+  payments         Payment[]         @relation("PaymentAccount")
+  approvalRequests ApprovalRequest[] @relation("ApprovalRequestAccount")
+  insuranceClaims  InsuranceClaim[]  @relation("InsuranceClaimAccount")
+  pharmacySales    PharmacySale[]    @relation("PharmacySaleAccount")
+  admission        Admission?        @relation("AdmissionAccount")
 
   @@index([patientId])
   @@index([branchId, status])
@@ -360,9 +360,9 @@ model Charge {
   doctor           User?           @relation("ChargeDoctor", fields: [doctorId], references: [id], onDelete: Restrict)
   reverses         Charge?         @relation("ChargeReverses", fields: [reversesId], references: [id], onDelete: Restrict)
 
-  chargeReversess      Charge[]        @relation("ChargeReverses")
-  billLineCharge       BillLine?       @relation("BillLineCharge")
-  creditNoteLineCharge CreditNoteLine? @relation("CreditNoteLineCharge")
+  reversals      Charge[]        @relation("ChargeReverses")
+  billLine       BillLine?       @relation("BillLineCharge")
+  creditNoteLine CreditNoteLine? @relation("CreditNoteLineCharge")
 
   @@unique([sourceType, sourceId, sourceLine], map: "charge_one_per_source", where: raw("(\"reversesId\" IS NULL)"))
   @@index([accountId, occurredAt])
@@ -390,10 +390,10 @@ model Bill {
   account       PatientAccount @relation("BillAccount", fields: [accountId], references: [id], onDelete: Restrict)
   branch        Branch         @relation("BillBranch", fields: [branchId], references: [id], onDelete: Restrict)
 
-  billLineBills          BillLine[]          @relation("BillLineBill")
-  creditNoteBills        CreditNote[]        @relation("CreditNoteBill")
-  paymentAllocationBills PaymentAllocation[] @relation("PaymentAllocationBill")
-  approvalRequestBills   ApprovalRequest[]   @relation("ApprovalRequestBill")
+  billLines          BillLine[]          @relation("BillLineBill")
+  creditNotes        CreditNote[]        @relation("CreditNoteBill")
+  paymentAllocations PaymentAllocation[] @relation("PaymentAllocationBill")
+  approvalRequests   ApprovalRequest[]   @relation("ApprovalRequestBill")
 
   @@index([accountId])
   @@index([branchId, createdAt])
@@ -424,7 +424,7 @@ model CreditNote {
   bill        Bill             @relation("CreditNoteBill", fields: [billId], references: [id], onDelete: Restrict)
   approval    ApprovalRequest? @relation("CreditNoteApproval", fields: [approvalId], references: [id], onDelete: Restrict)
 
-  creditNoteLineCreditNotes CreditNoteLine[] @relation("CreditNoteLineCreditNote")
+  creditNoteLines CreditNoteLine[] @relation("CreditNoteLineCreditNote")
 
   @@index([billId])
   @@map("credit_note")
@@ -465,8 +465,8 @@ model Payment {
   refundOf    Payment?         @relation("PaymentRefundOf", fields: [refundOfId], references: [id], onDelete: Restrict)
   approval    ApprovalRequest? @relation("PaymentApproval", fields: [approvalId], references: [id], onDelete: Restrict)
 
-  paymentRefundOfs          Payment[]           @relation("PaymentRefundOf")
-  paymentAllocationPayments PaymentAllocation[] @relation("PaymentAllocationPayment")
+  payments           Payment[]           @relation("PaymentRefundOf")
+  paymentAllocations PaymentAllocation[] @relation("PaymentAllocationPayment")
 
   @@index([accountId])
   @@index([branchId, createdAt])
@@ -516,8 +516,8 @@ model ApprovalRequest {
   requestedBy   User            @relation("ApprovalRequestRequestedBy", fields: [requestedById], references: [id], onDelete: Restrict)
   decidedBy     User?           @relation("ApprovalRequestDecidedBy", fields: [decidedById], references: [id], onDelete: Restrict)
 
-  creditNoteApprovals CreditNote[] @relation("CreditNoteApproval")
-  paymentApprovals    Payment[]    @relation("PaymentApproval")
+  creditNotes CreditNote[] @relation("CreditNoteApproval")
+  payments    Payment[]    @relation("PaymentApproval")
 
   @@index([branchId, status])
   @@index([accountId])
@@ -559,8 +559,8 @@ model CashierSession {
   cashier      User      @relation("CashierSessionCashier", fields: [cashierId], references: [id], onDelete: Restrict)
   branch       Branch    @relation("CashierSessionBranch", fields: [branchId], references: [id], onDelete: Restrict)
 
-  paymentSessions   Payment[]   @relation("PaymentSession")
-  cashEntrySessions CashEntry[] @relation("CashEntrySession")
+  payments    Payment[]   @relation("PaymentSession")
+  cashEntries CashEntry[] @relation("CashEntrySession")
 
   @@unique([cashierId, branchId], map: "cashier_session_one_open", where: raw("(\"closedAt\" IS NULL)"))
   @@index([branchId, createdAt])

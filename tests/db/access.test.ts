@@ -80,6 +80,7 @@ function documentedMatrix() {
     "Allergies and history": "clinical-history", "Insurance details": "coverage", "Emergency access": "emergency-access",
     Appointments: "appointment", Visits: "visit", Queue: "queue", "Encounters and notes": "encounter", Orders: "order",
     "Results and reports": "result", Dispensing: "dispensing", Billing: "billing", Insurance: "insurance", "Work items": "work-item",
+    Prices: "price", Payments: "payment", Approvals: "approval", Stock: "stock", Admissions: "admission", Settings: "setting",
   };
   const names: Record<string, string> = { "Lab Technician": "LAB_TECHNICIAN" };
   const expected: Record<string, Set<string>> = {};
@@ -106,9 +107,9 @@ describe("every role, against the matrix in the plan", () => {
   const expected = documentedMatrix();
   const actions = Object.values(ACTION_LETTERS) as Action[];
 
-  it("reads all twelve working roles from the document", () => {
-    expect(Object.keys(expected)).toHaveLength(12);
-    expect(ROLES.filter((r) => r.isActive !== false)).toHaveLength(12);
+  it("reads all seventeen working roles from the document", () => {
+    expect(Object.keys(expected)).toHaveLength(17);
+    expect(ROLES.filter((r) => r.isActive !== false)).toHaveLength(17);
   });
 
   it.each(ROLES.filter((r) => r.isActive !== false).map((r) => r.code))("%s: allows exactly its cells", async (code) => {
