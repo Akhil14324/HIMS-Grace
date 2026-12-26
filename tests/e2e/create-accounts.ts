@@ -12,6 +12,7 @@ const accounts = {
   LOCKME: {},
   IDLE: {},
   KEYADMIN: { role: { code: "SUPER_ADMIN", name: "Super Admin" } },
+  SWITCHADMIN: { role: { code: "SUPER_ADMIN", name: "Super Admin" } },
   NEWADMIN: { mustChangePassword: true, role: { code: "SUPER_ADMIN", name: "Super Admin" } },
 };
 

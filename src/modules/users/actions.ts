@@ -17,8 +17,8 @@ export async function resetPassword(_: ActionState, form: FormData) {
   return runAction(form, async (actor, f) => shown(await users.resetPassword(actor, f("id"))));
 }
 
-export async function removePasskeys(_: ActionState, form: FormData) {
-  return runAction(form, async (actor, f) => void (await users.removePasskeys(actor, f("id"))));
+export async function resetSecondStep(_: ActionState, form: FormData) {
+  return runAction(form, async (actor, f) => void (await users.resetSecondStep(actor, f("id"))));
 }
 
 export async function setUserActive(_: ActionState, form: FormData) {

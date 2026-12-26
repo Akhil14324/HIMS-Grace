@@ -31,7 +31,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           branchId={branchId}
           patientSearch={permits(actor, "patient", "read")}
           user={{ name: user.name, employeeId: user.employeeId, emergencyAccess,
-            twoStep: !secondFactorRequired() || user.twoFactorEnabled ? undefined : user.hasPasskey ? "Add another passkey" : "Set up two-step verification" }}
+            twoStep: !secondFactorRequired() ? undefined : user.twoFactorEnabled ? "Switch to a passkey" : user.hasPasskey ? "Add another passkey" : "Set up two-step verification" }}
           signOut={signOutAction}
         />
         <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">{children}</div>

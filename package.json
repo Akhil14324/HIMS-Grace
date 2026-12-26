@@ -20,6 +20,7 @@
     "db:demo": "tsx --conditions=react-server scripts/load-demo.ts",
     "db:bootstrap": "tsx scripts/bootstrap-production.ts",
     "auth:env": "tsx scripts/setup-auth-env.ts",
+    "auth:reset-second-step": "tsx scripts/reset-second-step.ts",
     "auth:create-admin": "tsx scripts/create-admin.ts"
   },
   "dependencies": {

@@ -92,7 +92,7 @@ export default async function UserPage({ params }: PageProps<"/administration/us
                 <TextField label="Full name" name="name" required maxLength={120} defaultValue={user.name} />
               </ActionForm>
               <ActionForm action={actions.resetPassword} hidden={{ id }} submit="Reset password" variant="outline" />
-              {user._count.passkeys > 0 && <ActionForm action={actions.removePasskeys} hidden={{ id }} submit="Remove passkeys" variant="outline" />}
+              {(user.twoFactorEnabled || user._count.passkeys > 0) && <ActionForm action={actions.resetSecondStep} hidden={{ id }} submit="Reset two-step verification" variant="outline" />}
               <ActionForm action={actions.setUserActive} hidden={{ id, active: String(user.status !== "ACTIVE") }} submit={user.status === "ACTIVE" ? "Deactivate account" : "Reactivate account"} variant="outline" />
             </CardContent>
           </Card>

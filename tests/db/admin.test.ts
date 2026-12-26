@@ -17,6 +17,7 @@ import * as users from "@/modules/users/service";
 import { getDb } from "@/server/db/client";
 
 import { createUser } from "../../scripts/lib/create-user";
+import { resetSecondStep } from "../../scripts/lib/second-step";
 
 process.env.DATABASE_URL = process.env.TEST_APP_DATABASE_URL;
 const db = () => getDb();
@@ -155,6 +156,34 @@ describe("limits on administrators", () => {
     await users.setUserActive(admin, id, false);
     expect(await db().session.count({ where: { userId: id } })).toBe(0);
     expect((await loadActor(id)).grants).toHaveLength(0);
+  });
+
+  it("resets a lost second step, by an administrator or the recovery script, leaving the password alone", async () => {
+    const id = await user("RECEPTIONIST", { branchId: mine.branchId });
+    const enrol = async () => {
+      await db().twoFactor.create({ data: { userId: id, secret: randomUUID(), backupCodes: randomUUID() } });
+      await db().user.update({ where: { id }, data: { twoFactorEnabled: true } });
+      await db().passkey.create({ data: { userId: id, credentialId: randomUUID(), publicKey: new Uint8Array([1]) } });
+      await db().session.create({ data: { userId: id, token: randomUUID(), expiresAt: new Date(Date.now() + 60_000) } });
+    };
+    const state = async () => ({
+      enabled: (await db().user.findUniqueOrThrow({ where: { id } })).twoFactorEnabled,
+      secrets: await db().twoFactor.count({ where: { userId: id } }),
+      passkeys: await db().passkey.count({ where: { userId: id } }),
+      sessions: await db().session.count({ where: { userId: id } }),
+      hash: (await db().account.findFirstOrThrow({ where: { userId: id } })).password,
+    });
+    const gone = { enabled: false, secrets: 0, passkeys: 0, sessions: 0, hash: (await state()).hash };
+
+    await enrol();
+    await users.resetSecondStep(admin, id);
+    expect(await state()).toEqual(gone);
+    await enrol();
+    await resetSecondStep(db(), (await db().user.findUniqueOrThrow({ where: { id } })).employeeId);
+    expect(await state()).toEqual(gone);
+    expect(await db().auditLog.count({ where: { entityId: id, action: "user.second_step_reset" } })).toBe(2);
+    await expect(resetSecondStep(db(), "T-NOBODY")).rejects.toThrow("No such account");
+    await expect(users.resetSecondStep(admin, root.userId)).rejects.toThrow(AccessDenied);
   });
 });
 

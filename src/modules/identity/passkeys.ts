@@ -91,6 +91,7 @@ export async function finishPasskeyRegistration(response: RegistrationResponseJS
   if (!checked.verified) return fail("The passkey could not be added.");
   const { credential } = checked.registrationInfo;
   const db = getDb();
+  const audit = { outcome: "SUCCESS" as const, entityType: "user", entityId: user.id, actorId: user.id };
   await db.$transaction(async (tx) => {
     await tx.passkey.create({
       data: {
@@ -101,7 +102,13 @@ export async function finishPasskeyRegistration(response: RegistrationResponseJS
     await tx.session.update({ where: { id: user.sessionId }, data: { passkeyVerifiedAt: new Date() } });
     // Sessions that started without a second factor must not outlive this.
     await tx.session.deleteMany({ where: { userId: user.id, id: { not: user.sessionId } } });
-    await recordAudit({ action: "auth.passkey_added", outcome: "SUCCESS", entityType: "user", entityId: user.id, actorId: user.id }, tx);
+    await recordAudit({ action: "auth.passkey_added", ...audit }, tx);
+    // A passkey replaces the authenticator app. In one transaction, so the account always has one of them.
+    if (user.twoFactorEnabled) {
+      await tx.twoFactor.deleteMany({ where: { userId: user.id } });
+      await tx.user.update({ where: { id: user.id }, data: { twoFactorEnabled: false } });
+      await recordAudit({ action: "auth.authenticator_removed", ...audit }, tx);
+    }
   });
   return { ok: true };
 }

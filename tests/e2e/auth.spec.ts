@@ -2,7 +2,7 @@ import "dotenv/config";
 import { expect, test } from "@playwright/test";
 import { Client } from "pg";
 
-import { account, password, signIn, submitSignIn, totp } from "./helpers";
+import { account, password, signIn, signInAndEnrol, submitSignIn, totp } from "./helpers";
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -142,6 +142,39 @@ test("a passkey replaces the authenticator app, and a password alone is not enou
   await submitSignIn(page, account("KEYADMIN"));
   await page.getByRole("button", { name: "Use your passkey" }).click();
   await expect(page).toHaveURL(/\/dashboard$/);
+});
+
+test("an authenticator account switches to a passkey and is not asked for a code again", async ({ page, context }) => {
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("WebAuthn.enable");
+  await cdp.send("WebAuthn.addVirtualAuthenticator", {
+    options: {
+      protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true,
+      isUserVerified: true, automaticPresenceSimulation: true,
+    },
+  });
+  await signInAndEnrol(page, account("SWITCHADMIN"));
+
+  await page.getByRole("button", { name: "User profile" }).click();
+  await page.getByRole("menuitem", { name: "Switch to a passkey" }).click();
+  await page.getByLabel("Password to add a passkey").fill(password());
+  await page.getByRole("button", { name: "Add a passkey" }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+
+  await page.getByRole("button", { name: "User profile" }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/sign-in$/);
+  await submitSignIn(page, account("SWITCHADMIN"));
+  await expect(page).toHaveURL(/\/verify-passkey$/);
+  await page.getByRole("button", { name: "Use your passkey" }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+
+  const [left] = await sql(
+    `SELECT u."twoFactorEnabled" AS on, (SELECT count(*)::int FROM two_factor t WHERE t."userId" = u.id) AS secrets
+     FROM "user" u WHERE u."employeeId" = $1`,
+    [account("SWITCHADMIN")],
+  );
+  expect(left).toEqual({ on: false, secrets: 0 });
 });
 
 test("signing out ends the session on the server", async ({ page, context }) => {

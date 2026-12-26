@@ -157,13 +157,14 @@ export async function resetPassword(actor: Actor, userId: string) {
   return password;
 }
 
-/** For a lost device. The account must set up a second step again at its next sign-in. */
-export async function removePasskeys(actor: Actor, userId: string) {
+/** For a lost device. Removes passkeys and authenticator; the account sets one up again at its next sign-in. */
+export async function resetSecondStep(actor: Actor, userId: string) {
   await manageable(actor, userId);
-  await auditedChange(actor, { action: "user.passkeys_removed", entityType: "user" }, async (tx) => {
+  await auditedChange(actor, { action: "user.second_step_reset", entityType: "user" }, async (tx) => {
     await tx.passkey.deleteMany({ where: { userId } });
+    await tx.twoFactor.deleteMany({ where: { userId } });
     await tx.session.deleteMany({ where: { userId } });
-    return tx.user.findUniqueOrThrow({ where: { id: userId } });
+    return tx.user.update({ where: { id: userId }, data: { twoFactorEnabled: false } });
   });
 }
 

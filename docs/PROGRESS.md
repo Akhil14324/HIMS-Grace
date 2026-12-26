@@ -1,5 +1,11 @@
 # Progress
 
+## Switching to a passkey, and recovery (2026-12-26)
+
+Working: an authenticator account can switch to a passkey from the profile menu; administrators can
+reset another account's two-step verification; `npm run auth:reset-second-step` recovers a locked-out
+Super Admin. No migration and no permission change. Not yet tried by hand on the live site.
+
 ## Phase 1 — Foundation (2026-12-24)
 
 Done:

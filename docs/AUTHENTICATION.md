@@ -28,7 +28,27 @@ second step. A passkey belongs to one address: one added on the Railway address 
 different address, so choose the final address before people enrol.
 
 Adding one needs the password again. To have a spare, use **Add another passkey** in the profile menu.
-For a lost device, another administrator uses **Remove passkeys** on the account page.
+
+**From an authenticator app to a passkey:** sign in with a code (or a backup code) once more, choose
+**Switch to a passkey** in the profile menu, and give the password. Adding the passkey removes the
+authenticator and its backup codes in the same transaction, and signs out other sessions.
+
+**Lost device:**
+
+1. An authenticator user can sign in with a backup code.
+2. Otherwise another administrator uses **Reset two-step verification** on the account page. It removes
+   passkeys and authenticator and signs the account out. The password is unchanged.
+3. A Super Admin with no second Super Admin: someone with the database connection runs the command
+   below in their own terminal, with `DATABASE_URL` set to that database (the `hims_app` login).
+   It is audited as `user.second_step_reset`.
+
+```powershell
+npm run auth:reset-second-step
+```
+
+After a reset, the password alone signs in far enough to set up a new second step, so do it just
+before the person signs in. An administrator who can reset both the password and the second step can
+take over that account; both actions are audited, and nobody can reset their own.
 
 **When it is skipped:** only when the server is the development server (`npm run dev`) and
 `BETTER_AUTH_URL` is `localhost`. Production builds always require it, and no setting turns it off.
@@ -47,9 +67,6 @@ development server does not. `npm run auth:env` adds `BETTER_AUTH_SECRET` and `B
 
 ## Not built yet
 
-- Recovery for the only administrator who loses their second step (another administrator can remove
-  passkeys; nobody can remove an authenticator app)
-- Switching an account from an authenticator app to a passkey
 - Emailed or texted codes (they need a mail or SMS provider)
 - Limiting attempts by network address; only the account is limited
 - Anyone can lock a known employee ID out for 15 minutes by guessing wrongly
