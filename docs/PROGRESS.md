@@ -193,7 +193,7 @@ PHASE_2G_VERIFICATION.md.
 - Checks: 70 unit, 132 database, 34 browser tests; lint, type check and build pass. Not tried with a
   real Windows Hello, phone or security key (the browser test uses a software one)
 
-## Phase 2, step 2h — Service requests and department routing (2026-12-26, local; not yet checked by hand)
+## Phase 2, step 2h — Service requests and department routing (2026-12-26, local; checked by hand the same day)
 
 Built as designed in [PHASE_2H_DESIGN.md](PHASE_2H_DESIGN.md), decisions H1-H7. No schema change and
 no change to the permission matrix.
@@ -216,6 +216,16 @@ Not built: screens to configure services, routing rules or teams; queue filters 
 notifications (outbox rows are written and nothing reads them); orders, results and billing. A
 completed laboratory or X-ray task records that work was done, not a result. Production bootstrap
 loads no services or routing, so a hosted installation cannot route a request until they are set up.
+
+### Checked by hand (2026-12-26)
+
+By the project owner on the local database, with the stored rows read afterwards:
+- A theatre booking raised by a Paediatrics doctor made the assessment (Anaesthesiology) and a
+  blocked booking (General Surgery), with no insurance step.
+- Accepting, starting and completing the assessment opened the booking; refusing it with a reason
+  was recorded and audited, and the request stayed under way.
+- General Medicine and General Surgery were switched off at City Centre; General Surgery was
+  switched back on for the check.
 
 ### Check by hand
 
