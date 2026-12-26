@@ -151,3 +151,8 @@ PHASE_2G_VERIFICATION.md.
   now writes in batches in one transaction. 128 database tests
 - Added Supabase's public root certificate in `certs/`; settings in BACKEND_SETUP.md
 - Not done: Railway variables and region, redeploy, sign-in and MFA test on the hosted site
+
+## CLAUDE.md expanded (2026-12-26)
+
+- Added commands, the request flow and data rules that span files; the owner's rules are unchanged
+- Documentation only. `npm run check` passes (66 unit tests); database and browser tests not run
