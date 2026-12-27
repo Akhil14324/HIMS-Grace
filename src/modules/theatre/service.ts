@@ -647,7 +647,7 @@ export async function recordItemsUsed(actor: Actor, id: string, input: { storeId
     if (!store) throw new Invalid("Choose a store of this theatre.");
     const sale = await consumeItems(tx, actor, {
       storeId: store.id, accountId, patientId: b.patientId,
-      requestKey: `theatre:${id}:${input.requestKey}`, items: input.items.map((i) => ({ itemId: i.itemId, quantity: i.quantity.trim() })),
+      origin: `theatre:${id}`, requestKey: input.requestKey, items: input.items.map((i) => ({ itemId: i.itemId, quantity: i.quantity.trim() })),
     });
     await recordAudit(auditOf(actor, "surgery_booking.items_used", b, { saleId: sale.id }), tx);
     return sale;

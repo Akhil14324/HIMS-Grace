@@ -243,6 +243,8 @@ export interface Consumption {
   /** Without a batch, the soonest to expire is taken. */
   items: { itemId: string; quantity: string | number; batchId?: string }[];
   requestKey: string;
+  /** What it was for, such as "theatre:<booking>": kept before the key, so that the module can find its own again. */
+  origin?: string;
 }
 
 /**
@@ -257,7 +259,8 @@ export async function consumeItems(tx: Tx, actor: Actor, input: Consumption) {
   if (!store || store.kind === "QUARANTINE") throw new Invalid("Choose the store it was taken from.");
   if (!account || account.branchId !== store.branchId || !account.patientId || !person.ids.includes(account.patientId)) throw new Invalid("That account is not this patient's.");
   await requireAtBranch(actor, "admission", "update", store.branchId, input.patientId);
-  const repeated = await once(tx, input.requestKey, () => tx.pharmacySale.findUnique({ where: { requestKey: input.requestKey } }));
+  const requestKey = input.origin ? `${input.origin}:${input.requestKey}` : input.requestKey;
+  const repeated = await once(tx, input.requestKey, () => tx.pharmacySale.findUnique({ where: { requestKey } }));
   if (repeated) return repeated;
   // One at a time for each item, so that two nurses are never offered the same last piece.
   for (const itemId of [...new Set(input.items.map((i) => i.itemId))].sort()) await lock(tx, `use:${store.id}:${itemId}`);
@@ -278,7 +281,7 @@ export async function consumeItems(tx: Tx, actor: Actor, input: Consumption) {
       throw new Invalid(`${item ? itemText(item) : "That item"}: there is not enough usable stock in ${store.name}.`);
     }
   }
-  const { sale } = await give(tx, actor, { store, accountId: account.id, patientId: person.id, patientIds: person.ids, isConsumption: true, requestKey: input.requestKey, lines });
+  const { sale } = await give(tx, actor, { store, accountId: account.id, patientId: person.id, patientIds: person.ids, isConsumption: true, requestKey, lines });
   await audit(tx, actor, "items.consumed", "pharmacy_sale", sale.id, { branchId: store.branchId, patientId: person.id });
   return sale;
 }
