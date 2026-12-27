@@ -1,7 +1,7 @@
 /** What a signed laboratory or radiology report holds. Pure. */
 import type { ResultFlag } from "@/generated/prisma/client";
 
-export interface Signer { name: string; qualification: string | null; registrationNumber: string | null }
+export interface Signer { name: string; qualification: string | null; registrationNumber: string | null; signatureId?: string | null }
 
 export interface LabLine {
   parameterId: string;

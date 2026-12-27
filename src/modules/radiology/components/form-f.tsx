@@ -6,14 +6,15 @@ import { SelectField, TextField } from "@/components/shared/fields";
 import { dateTimeIn } from "@/modules/appointments/policy";
 
 import * as actions from "../actions";
-import { DOCTOR_DECLARATION, FORM_F_INDICATIONS, FORM_F_LABELS as L, FORM_F_PROCEDURES, missingInFormF, PATIENT_DECLARATION, type FormF } from "../policy";
+import { FORM_F_LABELS as L, FORM_F_PROCEDURES, missingInFormF, type FormF } from "../policy";
 
-export function FormFSection({ requestId, form, start, maySign, zone }: {
+export function FormFSection({ requestId, form, start, maySign, zone, words }: {
   requestId: string;
   form: { id: string; number: string; version: number; signedAt: Date | null; content: FormF } | null;
   start: FormF;
   maySign: boolean;
   zone: string;
+  words: { indications: string[]; patient: string; doctor: string };
 }) {
   if (form?.signedAt) {
     return <p className="text-sm">{form.number} · signed {dateTimeIn(form.signedAt, zone)} · <Link className="underline" prefetch={false} href={`/print/form-f/${form.id}`}>Print Form F</Link></p>;
@@ -35,13 +36,13 @@ export function FormFSection({ requestId, form, start, maySign, zone }: {
         <label className="flex min-w-0 max-w-full flex-col gap-1 font-medium">{L.indication}
           <select name="indication" defaultValue={v.indication} className="h-9 w-96 max-w-full rounded-md border border-input bg-background px-2 font-normal">
             <option value="">Choose…</option>
-            {FORM_F_INDICATIONS.map((i) => <option key={i} value={i}>{i}</option>)}
+            {words.indications.map((i) => <option key={i} value={i}>{i}</option>)}
           </select>
         </label>
         <TextField label={L.date} name="date" type="date" defaultValue={v.date < start.date ? start.date : v.date} />
         <TextField label={L.resultTo} name="resultTo" defaultValue={v.resultTo} maxLength={120} />
-        <label className="flex basis-full items-start gap-2"><input type="checkbox" name="patientDeclared" defaultChecked={v.patientDeclared} className="mt-1" /><span><strong>The patient signed:</strong> {PATIENT_DECLARATION}</span></label>
-        <label className="flex basis-full items-start gap-2"><input type="checkbox" name="doctorDeclared" defaultChecked={v.doctorDeclared} className="mt-1" /><span><strong>The doctor declares:</strong> {DOCTOR_DECLARATION}</span></label>
+        <label className="flex basis-full items-start gap-2"><input type="checkbox" name="patientDeclared" defaultChecked={v.patientDeclared} className="mt-1" /><span><strong>The patient signed:</strong> {words.patient}</span></label>
+        <label className="flex basis-full items-start gap-2"><input type="checkbox" name="doctorDeclared" defaultChecked={v.doctorDeclared} className="mt-1" /><span><strong>The doctor declares:</strong> {words.doctor}</span></label>
       </ActionForm>
       {form && !!missing.length && <p>Still empty: {missing.join(", ")}.</p>}
       {form && !missing.length && (maySign

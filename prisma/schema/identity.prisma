@@ -104,6 +104,7 @@ model User {
   procedureConsents                ProcedureConsent[]       @relation("ProcedureConsentObtainedBy")
   anaesthesiaRecords               AnaesthesiaRecord[]      @relation("AnaesthesiaRecordAnaesthetist")
   serviceRequestsAsOrderedBy       ServiceRequest[]         @relation("ServiceRequestOrderedBy")
+  storedImages                     StoredImage[]            @relation("StoredImageUser")
 
   @@map("user")
 }

@@ -6,6 +6,7 @@ import { AccessDenied as Refused, permits } from "@/modules/access/service";
 import { dateTimeIn } from "@/modules/appointments/policy";
 import { dayText } from "@/modules/consultation/policy";
 import { prescriptionPaper } from "@/modules/consultation/service";
+import { Signature } from "@/modules/images/components/signature";
 import { requireUser } from "@/modules/identity/service";
 import { FOOD_LABEL } from "@/modules/prescribing/policy";
 import { Paper } from "@/modules/printing/components/paper";
@@ -69,6 +70,7 @@ export default async function PrescriptionPrint({ params }: PageProps<"/print/en
       {note?.advice && <div><p className="font-medium">Advice</p><p className="whitespace-pre-wrap">{note.advice}</p></div>}
       {note?.followUpOn && <p><span className="font-medium">Come again on:</span> {dayText(note.followUpOn)}</p>}
       <div className="pt-12 text-right">
+        <Signature id={doctor.signatureId} />
         <p className="font-medium">{doctor.name}</p>
         {doctor.qualification && <p>{doctor.qualification}</p>}
         <p>Registration number: {doctor.registrationNumber ?? "not entered"}</p>

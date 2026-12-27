@@ -113,3 +113,7 @@ export async function saveMedicoLegalCase(_: ActionState, form: FormData) {
     return `Saved as ${saved.number}.`;
   });
 }
+
+export async function cancelAdmission(_: ActionState, form: FormData) {
+  return change(form, async (actor, f) => { await ipd.cancelAdmission(actor, f("id"), { reason: f("reason"), version: Number(f("version")) }); return "Admission cancelled. The bed is being cleaned."; });
+}

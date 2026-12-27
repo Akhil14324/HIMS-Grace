@@ -14,8 +14,8 @@ import { getDb } from "@/server/db/client";
 import { nextNumber } from "@/server/db/number";
 
 import { balanceOf, lockAccount, payerAt } from "./accounts";
-import { sum, ZERO } from "./money";
-import { amountOf, takePayment } from "./service";
+import { D, sum, ZERO } from "./money";
+import { amountOf, issueBill, takePayment } from "./service";
 
 type Tx = Prisma.TransactionClient;
 const uuid = (value: string) => /^[0-9a-f-]{36}$/i.test(value);
@@ -32,7 +32,7 @@ export async function listInsured(actor: Actor, branchId: string) {
   const accounts = await getDb().patientAccount.findMany({
     where: { branchId, OR: [{ accountPayers: { some: live } }, { insuranceClaims: { some: {} } }] },
     select: {
-      id: true, number: true, patientId: true, createdAt: true, accountPayers: { where: live, select: { payer: { select: { name: true } }, coverage: { select: { policyNumber: true, letterNumber: true } } }, take: 1 },
+      id: true, number: true, patientId: true, createdAt: true, accountPayers: { where: live, select: { payer: { select: { id: true, name: true } }, coverage: { select: { policyNumber: true, letterNumber: true } } }, take: 1 },
       insuranceClaims: { include: { payer: { select: { name: true } } }, orderBy: { createdAt: "desc" } },
     },
     orderBy: { createdAt: "desc" }, take: 50,
@@ -122,5 +122,45 @@ export async function postSettlement(actor: Actor, id: string, input: { mode: st
     const posted = await tx.payment.count({ where: { requestKey: `${claim.id}:0` } });
     if (!posted && claim.settledAmount!.gt((await balanceOf(claim.accountId, tx)).payerOwes)) throw new Invalid("The payer no longer owes that much on this account.");
     return takePayment(tx, actor, claim.accountId, { tenders: [{ mode: input.mode, amount: claim.settledAmount!, reference: input.reference }], payerId: claim.payerId, requestKey: claim.id });
+  });
+}
+
+/**
+ * What the payer refused becomes the patient's to pay. Nothing that was billed changes: a line of
+ * nothing in total moves the amount from the payer's side to the patient's, on a bill of its own, so
+ * that it shows among the dues. It also works after the discharge, when most refusals arrive.
+ */
+export async function moveToPatient(actor: Actor, accountId: string, input: { payerId: string; amount: string; reason: string; requestKey: string }) {
+  const account = uuid(accountId) ? await getDb().patientAccount.findUnique({ where: { id: accountId } }) : null;
+  if (!account) throw new Invalid("No such account.");
+  await requireAtBranch(actor, "billing", "create", account.branchId);
+  if (!uuid(input.requestKey) || !uuid(input.payerId)) throw new Invalid("Reload the page and try again.");
+  const amount = amountOf(input.amount), reason = text(input.reason, "Reason", 300);
+  if (amount.lte(0)) throw new Invalid("Enter the amount.");
+  return getDb().$transaction(async (tx) => {
+    await lockAccount(tx, accountId);
+    const source = { sourceType: "payer_refusal", sourceId: input.requestKey, sourceLine: "" };
+    const repeated = await tx.charge.findFirst({ where: source });
+    if (repeated) return repeated;
+    if (await tx.insuranceClaim.count({ where: { accountId, payerId: input.payerId, status: { in: OPEN } } })) throw new Invalid("A claim with this payer is still under way. Settle or reject it first.");
+    const payer = await tx.payer.findUnique({ where: { id: input.payerId }, select: { name: true } });
+    const [charged, paid] = await Promise.all([
+      tx.charge.aggregate({ where: { accountId, payerId: input.payerId }, _sum: { payerAmount: true } }),
+      tx.payment.findMany({ where: { accountId, payerId: input.payerId }, select: { amount: true, kind: true } }),
+    ]);
+    const owes = D(charged._sum.payerAmount ?? 0).minus(sum(paid.map((p) => (p.kind === "REFUND" ? p.amount.negated() : p.amount))));
+    // A settlement the insurance desk recorded, whose money billing has not entered yet, is still coming.
+    const coming = await tx.insuranceClaim.findMany({ where: { accountId, payerId: input.payerId, status: "SETTLED" }, select: { id: true, settledAmount: true } });
+    const entered = await tx.payment.findMany({ where: { requestKey: { in: coming.map((c) => `${c.id}:0`) } }, select: { requestKey: true } });
+    const left = owes.minus(sum(coming.filter((c) => !entered.some((e) => e.requestKey === `${c.id}:0`)).map((c) => c.settledAmount ?? ZERO)));
+    if (!payer || amount.gt(left)) throw new Invalid(`The payer owes ₹${left.lt(0) ? "0.00" : left.toFixed(2)} that can be moved.`);
+    const charge = await tx.charge.create({ data: {
+      ...source, accountId, kind: "OTHER", heading: "OTHER", description: `Not paid by ${payer.name}: now the patient's part (${amount.toFixed(2)})`.slice(0, 200), quantity: 1, unitPrice: 0, total: 0,
+      patientAmount: amount, payerAmount: amount.negated(), payerId: input.payerId, reason, createdById: actor.userId,
+    } });
+    await issueBill(tx, actor, accountId, { chargeIds: [charge.id], requestKey: input.requestKey });
+    await recordAudit({ actorId: actor.userId, sessionId: actor.sessionId, requestId: actor.requestId, action: "account.payer_refused", outcome: "SUCCESS", entityType: "patient_account", entityId: accountId, patientId: account.patientId, branchId: account.branchId }, tx);
+    await announce(tx, "billing", account.branchId, accountId);
+    return charge;
   });
 }

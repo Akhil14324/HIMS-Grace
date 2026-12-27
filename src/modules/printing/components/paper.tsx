@@ -27,6 +27,8 @@ export function Paper({ letterhead, title, copy = 1, mark, back, wide = false, c
       {wide && <style>{"@page { size: A4 landscape; margin: 10mm; }"}</style>}
       <article aria-label={title} className={`relative mx-auto space-y-4 text-sm ${wide ? "max-w-[277mm]" : "max-w-[190mm]"}`}>
         <header className="border-b border-black pb-3 text-center">
+          {/* eslint-disable-next-line @next/next/no-img-element -- served to this person only */}
+          {letterhead.logoId && <img src={`/api/images/${letterhead.logoId}`} alt="" className="mx-auto mb-1 h-16 max-w-60 object-contain" />}
           <p className="text-lg font-semibold">{letterhead.hospital}</p>
           <p>{[letterhead.branch, letterhead.address, letterhead.phone].filter(Boolean).join(" · ")}</p>
           {letterhead.gstin && <p>GSTIN {letterhead.gstin}</p>}

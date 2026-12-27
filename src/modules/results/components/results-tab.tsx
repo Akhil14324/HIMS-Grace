@@ -9,6 +9,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { permits, type Actor } from "@/modules/access/service";
 import { dateTimeIn } from "@/modules/appointments/policy";
 
+import { ScanImages } from "@/modules/images/components/scan-images";
+import { scanIds } from "@/modules/images/service";
 import { resultsOf, trendOf } from "../service";
 import { FlagBadge } from "./badges";
 import { LabTable } from "./lab-table";
@@ -17,6 +19,7 @@ import { ReportText } from "./report-text";
 export async function ResultsTab({ actor, patientId, parameterId }: { actor: Actor; patientId: string; parameterId?: string }) {
   if (!permits(actor, "result", "read")) return <p className="text-sm">Your role does not show results.</p>;
   const [reports, trend] = await Promise.all([resultsOf(actor, patientId), parameterId ? trendOf(actor, patientId, parameterId) : []]);
+  const pictures = await scanIds(reports.filter((r) => r.kind === "radiology").map((r) => r.requestId));
   if (!reports.length) return <p className="text-sm text-muted-foreground">No signed report you can open.</p>;
   const values = new Map(reports.flatMap((r) => (r.kind === "laboratory" ? r.content.lines.map((l) => [l.parameterId, `${l.name} (${r.content.test})`] as const) : [])));
   return (
@@ -60,6 +63,7 @@ export async function ResultsTab({ actor, patientId, parameterId }: { actor: Act
                   </summary>
                   <div className="mt-2 flex flex-col gap-2">
                     {r.kind === "laboratory" ? <LabTable content={r.content} /> : <ReportText content={r.content} />}
+                    <ScanImages ids={(pictures.get(r.requestId) ?? [])} />
                     {r.kind === "laboratory" && r.content.comment && <p className="whitespace-pre-wrap">{r.content.comment}</p>}
                     {r.corrected && <p>Corrected because: {r.reason}</p>}
                     <p className="text-muted-foreground">Signed by {r.content.signer?.name} · <Link className="underline" prefetch={false} href={`/print/results/${r.recordId}`}>Print</Link></p>

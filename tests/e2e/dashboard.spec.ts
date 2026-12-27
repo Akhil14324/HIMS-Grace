@@ -72,11 +72,13 @@ test("patient search opens with Ctrl+K, and refuses a role without patient acces
   await expect(dialog.getByRole("option")).toHaveCount(0);
 });
 
-test("notifications can be marked read; the profile shows who is signed in", async ({ page }) => {
+test("the bell shows only real work; the profile shows who is signed in", async ({ page }) => {
   await page.goto("/dashboard");
-  await page.getByRole("button", { name: "Notifications, 3 unread" }).click();
-  await page.getByRole("menuitem", { name: "Mark all as read" }).click();
-  await expect(page.getByRole("button", { name: "Notifications, 0 unread" })).toBeVisible();
+  // This account holds no role, so nothing can wait for it.
+  await page.getByRole("button", { name: "Notifications, 0 waiting" }).click();
+  await expect(page.getByRole("menu")).toContainText("Waiting for you");
+  await expect(page.getByRole("menu").getByRole("menuitem")).toHaveCount(0);
+  await page.keyboard.press("Escape");
 
   await page.getByRole("button", { name: "User profile" }).click();
   await expect(page.getByRole("menu")).toContainText("Test STAFF");

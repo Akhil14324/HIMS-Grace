@@ -19,7 +19,7 @@ export function AppHeader({ branches, branchId, user, signOut, patientSearch }: 
       <PatientSearch allowed={patientSearch} />
       <div className="ml-auto flex items-center gap-1 sm:gap-2">
         <BranchSelector branches={branches} branchId={branchId} />
-        <NotificationsMenu />
+        <NotificationsMenu key={branchId} branchId={branchId} />
         <UserMenu user={user} signOut={signOut} />
       </div>
     </header>

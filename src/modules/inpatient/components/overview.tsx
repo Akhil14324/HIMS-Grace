@@ -57,6 +57,15 @@ export async function Overview({ actor, admission: a }: { actor: Actor; admissio
               </details>
             </div>
           )}
+          {a.mayCancel && (
+            <details className="border-t pt-3">
+              <summary className="cursor-pointer font-medium">Cancel an admission made by mistake</summary>
+              <p className="mt-2 text-muted-foreground">Only while nothing was done, ordered, billed or paid. Bed days are taken back. Otherwise discharge the patient.</p>
+              <ActionForm action={actions.cancelAdmission} hidden={hidden} submit="Cancel admission" variant="outline" className="mt-2 flex flex-wrap items-end gap-2">
+                <TextField label="Reason" name="reason" required maxLength={300} className="w-72 max-w-full" />
+              </ActionForm>
+            </details>
+          )}
         </CardContent>
       </Card>
       <div className="grid gap-4 lg:grid-cols-2">

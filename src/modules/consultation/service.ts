@@ -22,6 +22,7 @@ import { hasUnansweredReferral } from "@/modules/referrals/service";
 import { settingOf } from "@/modules/settings/service";
 import { VITAL_KEYS, vitalsText, type VitalKey } from "@/modules/vitals/policy";
 import { vitalsOf } from "@/modules/vitals/service";
+import { imageOf } from "@/modules/images/service";
 import { getDb } from "@/server/db/client";
 import { lock } from "@/server/db/lock";
 
@@ -322,7 +323,7 @@ export async function prescriptionPaper(actor: Actor, encounterId: string) {
     where: { id: encounterId, status: "COMPLETED" },
     select: { branchId: true, patientId: true, encounterNumber: true, startedAt: true, endedAt: true, department: { select: { name: true, branch: { select: { timezone: true } } } }, visit: { select: { id: true, visitNumber: true, isConfidential: true, patient: { select: patientRow } } },
       clinicalRecords: { where: { type: "OP_NOTE" }, select: { clinicalRecordVersions: { where: { status: "SIGNED" }, orderBy: { number: "desc" }, take: 1 } } },
-      provider: { select: { name: true, doctorProfile: { select: { registrationNumber: true, qualification: true } } } } },
+      provider: { select: { id: true, name: true, doctorProfile: { select: { registrationNumber: true, qualification: true } } } } },
   }) : null;
   if (!encounter) {
     await auditDenied(actor, "encounter", "read");
@@ -345,7 +346,8 @@ export async function prescriptionPaper(actor: Actor, encounterId: string) {
   return {
     branchId: encounter.branchId, patientId: encounter.patientId, zone: encounter.department.branch.timezone, department: encounter.department.name, visitNumber: encounter.visit.visitNumber,
     at: encounter.endedAt ?? encounter.startedAt, patient: personOf(encounter.visit.patient), prescriptions, vitals, note: signed ? asNote(signed.content) : null, corrected: (signed?.number ?? 1) > 1,
-    doctor: { name: encounter.provider?.name ?? "—", registrationNumber: encounter.provider?.doctorProfile?.registrationNumber ?? null, qualification: encounter.provider?.doctorProfile?.qualification ?? null },
+    doctor: { name: encounter.provider?.name ?? "—", registrationNumber: encounter.provider?.doctorProfile?.registrationNumber ?? null, qualification: encounter.provider?.doctorProfile?.qualification ?? null,
+      signatureId: encounter.provider ? await imageOf({ userId: encounter.provider.id }, encounter.endedAt) : null },
     copyOnly: !clinical,
   };
 }

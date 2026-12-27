@@ -12,9 +12,11 @@ import { requireActor } from "@/modules/access/current";
 import { clock, dateTimeIn, localParts } from "@/modules/appointments/policy";
 import { requireUser } from "@/modules/identity/service";
 import * as actions from "@/modules/radiology/actions";
+import { ScanImages } from "@/modules/images/components/scan-images";
+import { UploadField } from "@/modules/images/components/upload-field";
 import { FormFSection } from "@/modules/radiology/components/form-f";
 import { ReportEditor } from "@/modules/radiology/components/report-editor";
-import { formFDefaults, openScan } from "@/modules/radiology/service";
+import { formFDefaults, formFWords, openScan } from "@/modules/radiology/service";
 import { Due, PriorityBadge, StateBadge } from "@/modules/results/components/badges";
 import { Notices } from "@/modules/results/components/notices";
 import { ReportText } from "@/modules/results/components/report-text";
@@ -66,7 +68,7 @@ export default async function ScanPage({ params }: PageProps<"/radiology/orders/
       {scan.pregnancy && (waiting || scan.formF) && (
         <Card>
           <CardHeader><CardTitle>Form F</CardTitle><CardDescription>Required by law before an ultrasound in pregnancy. Never record the sex of the foetus anywhere.</CardDescription></CardHeader>
-          <CardContent><FormFSection requestId={request.id} form={scan.formF} start={formFDefaults(scan)} maySign={scan.maySign} zone={zone} /></CardContent>
+          <CardContent><FormFSection requestId={request.id} form={scan.formF} start={formFDefaults(scan)} maySign={scan.maySign} zone={zone} words={await formFWords(request.branch.hospitalId)} /></CardContent>
         </Card>
       )}
 
@@ -108,6 +110,25 @@ export default async function ScanPage({ params }: PageProps<"/radiology/orders/
           <CardHeader><CardTitle>Finish the scan</CardTitle></CardHeader>
           <CardContent>
             <ActionForm action={actions.finish} hidden={hidden} submit="Scan done"><TextField label="Films used" name="films" type="number" min={0} max={50} required defaultValue={0} className="w-24" /></ActionForm>
+          </CardContent>
+        </Card>
+      )}
+
+      {study?.performedAt && !scan.pregnancy && (
+        <Card>
+          <CardHeader><CardTitle>Pictures ({scan.images.length})</CardTitle><CardDescription>Saved from the machine as JPEG or PNG. Doctors see them with the signed report.</CardDescription></CardHeader>
+          <CardContent className="flex flex-col gap-3 text-sm">
+            <ScanImages ids={scan.images.map((i) => i.id)} />
+            <ActionForm action={actions.addImage} hidden={{ id: request.id }} submit="Add picture" variant="outline"><UploadField label="Picture" hint="JPEG or PNG, up to 2.5 MB" /></ActionForm>
+            {!!scan.images.length && (
+              <details>
+                <summary className="cursor-pointer underline">Remove a picture</summary>
+                <ActionForm action={actions.removeImage} hidden={{ id: request.id }} submit="Remove" variant="outline" className="mt-2 flex flex-wrap items-end gap-2">
+                  <SelectField label="Picture" name="imageId">{scan.images.map((i, n) => <option key={i.id} value={i.id}>Picture {n + 1}, {dateTimeIn(i.createdAt, zone)}</option>)}</SelectField>
+                  <TextField label="Reason" name="reason" required maxLength={300} />
+                </ActionForm>
+              </details>
+            )}
           </CardContent>
         </Card>
       )}

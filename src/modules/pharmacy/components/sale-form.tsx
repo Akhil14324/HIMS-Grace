@@ -13,6 +13,7 @@ import { share } from "@/modules/stores/policy";
 
 import { itemForSale, sell } from "../actions";
 import type { SaleItem, SaleLine } from "../counter";
+import type { AllergyGroup } from "@/modules/prescribing/allergy-groups";
 import { allergyTo } from "../policy";
 
 interface Row { key: number; rx: string | null; item: SaleItem; batchId: string; quantity: string; reason: string; checkedById: string }
@@ -22,6 +23,7 @@ export interface SaleFormProps {
   patient: { id: string } | null;
   prescriptionId: string | null;
   lines: SaleLine[];
+  allergyFamilies: AllergyGroup[];
   allergies: { substance: string; genericName: string | null; reaction: string | null }[];
   checkers: { id: string; name: string }[];
   secondCheck: boolean;
@@ -33,7 +35,7 @@ export interface SaleFormProps {
 const paise = (row: Row) => Math.round((Number(row.quantity) || 0) * Math.round((row.item.batches.find((b) => b.batchId === row.batchId)?.mrp ?? 0) * 100));
 
 /** What is given, batch by batch. A prescription fills it in; nothing about the prescription itself can be changed. */
-export function SaleForm({ storeId, requestKey, patient, prescriptionId, lines, allergies, checkers, secondCheck, onRunningBill }: SaleFormProps) {
+export function SaleForm({ storeId, requestKey, patient, prescriptionId, lines, allergies, allergyFamilies, checkers, secondCheck, onRunningBill }: SaleFormProps) {
   const [state, run, pending] = useActionState(sell, {});
   const [rows, setRows] = useState<Row[]>(() => lines.flatMap((l) => (l.item && l.left ? share(l.item.batches, l.left).map((p) => ({ rx: l.prescriptionLineId, item: l.item!, batchId: p.batch.batchId, quantity: String(p.quantity), reason: "", checkedById: "" })) : [])).map((r, key) => ({ ...r, key })));
   const next = useRef(rows.length), [choosing, setChoosing] = useState<string | null>(null), [note, setNote] = useState("");
@@ -54,7 +56,7 @@ export function SaleForm({ storeId, requestKey, patient, prescriptionId, lines, 
   };
 
   const total = rows.reduce((t, r) => t + paise(r), 0), due = (total / 100).toFixed(2);
-  const allergic = rows.flatMap((r) => { const a = allergyTo(allergies, { name: r.item.name, genericName: r.item.genericName }); return a ? [`${r.item.name}: allergy to ${a.substance}${a.reaction ? ` (${a.reaction})` : ""}`] : []; });
+  const allergic = rows.flatMap((r) => { const a = allergyTo(allergies, { name: r.item.name, genericName: r.item.genericName }, allergyFamilies); return a ? [`${r.item.name}: allergy to ${a.substance}${a.reaction ? ` (${a.reaction})` : ""}`] : []; });
   const outside = rows.some((r) => r.item.prescriptionOnly && !r.rx);
   const asked = (rx: string | null) => lines.find((l) => l.prescriptionLineId === rx);
 

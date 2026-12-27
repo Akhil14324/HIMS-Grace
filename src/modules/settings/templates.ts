@@ -5,6 +5,7 @@ import type { RecordType } from "@/generated/prisma/client";
 import { Invalid, text } from "@/modules/access/errors";
 import { requireHospital, type Actor } from "@/modules/access/service";
 import { auditedChange } from "@/modules/audit/service";
+import { keepImage, readImage } from "@/modules/images/service";
 import { PRINT_KINDS, type PrintKind } from "@/modules/printing/service";
 import { getDb } from "@/server/db/client";
 import { lock } from "@/server/db/lock";
@@ -101,4 +102,12 @@ export async function savePrintTemplate(actor: Actor, hospitalId: string, kindTe
     if (before.header === layout.header && before.footer === layout.footer) throw new Invalid("Nothing was changed.");
     return tx.printTemplate.create({ data: { hospitalId, kind: kindText, version: (last?.version ?? 0) + 1, layout, createdById: actor.userId } });
   });
+}
+
+// ───── Logo ─────
+
+export async function setLogo(actor: Actor, hospitalId: string, file: unknown) {
+  await requireHospital(actor, "setting", "update", hospitalId);
+  const image = await readImage(file, "LOGO");
+  await getDb().$transaction((tx) => keepImage(tx, actor, "LOGO", { hospitalId }, image));
 }

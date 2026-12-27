@@ -11,6 +11,8 @@ import { requireActor } from "@/modules/access/current";
 import { hospitalsWith, permits } from "@/modules/access/service";
 import { requireUser } from "@/modules/identity/service";
 import { dateTimeIn } from "@/modules/appointments/policy";
+import { UploadField } from "@/modules/images/components/upload-field";
+import { imageOf } from "@/modules/images/service";
 import * as actions from "@/modules/settings/actions";
 import { listPrintTemplates, listReportTemplates, TEMPLATE_PARTS, templateType, type TemplateType } from "@/modules/settings/templates";
 
@@ -28,12 +30,20 @@ export default async function TemplatesPage({ searchParams }: PageProps<"/admini
   const hospitals = await hospitalsWith(actor, "setting", "update");
   const hospital = hospitals.find((h) => h.id === param(raw, "hospital")) ?? hospitals[0];
   if (!hospital) return <AccessDenied title="Report and print templates" needs="No hospital you administer is switched on." />;
-  const [reports, papers] = await Promise.all([listReportTemplates(actor, hospital.id), listPrintTemplates(actor, hospital.id)]);
+  const [reports, papers, logoId] = await Promise.all([listReportTemplates(actor, hospital.id), listPrintTemplates(actor, hospital.id), imageOf({ hospitalId: hospital.id })]);
   const newType = templateType(param(raw, "type")) ?? "RADIOLOGY_REPORT";
   return (
     <>
       <PageHeader title="Report and print templates" description="Reports already signed and papers already printed do not change."><Back /></PageHeader>
       {hospitals.length > 1 && <ChooseForm><HospitalField hospitals={hospitals} value={hospital.id} /></ChooseForm>}
+      <Card>
+        <CardHeader><CardTitle>Logo</CardTitle><CardDescription>Shown at the top of every printed paper of {hospital.name}.</CardDescription></CardHeader>
+        <CardContent className="flex flex-wrap items-center gap-4">
+          {/* eslint-disable-next-line @next/next/no-img-element -- served to this person only */}
+          {logoId ? <img src={`/api/images/${logoId}`} alt={`Logo of ${hospital.name}`} className="h-16 max-w-60 object-contain" /> : <p className="text-sm text-muted-foreground">No logo yet.</p>}
+          <ActionForm action={actions.setLogo} hidden={{ hospitalId: hospital.id }} submit={logoId ? "Replace logo" : "Add logo"} variant="outline"><UploadField label="Picture" hint="PNG or JPEG, up to 0.5 MB" /></ActionForm>
+        </CardContent>
+      </Card>
       <Card>
         <CardHeader>
           <CardTitle>Printed papers</CardTitle>

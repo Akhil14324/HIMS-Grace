@@ -23,31 +23,7 @@ export const tellsSex = (text: string) => /\b(male|female|boy|girl|son|daughter|
 
 /** From Form F of the PCPNDT Rules. The person responsible for the clinic must check the wording before real use. */
 export const FORM_F_PROCEDURES = ["Ultrasound", "Ultrasound with Doppler", "Transvaginal ultrasound", "Foetal echocardiography"];
-export const FORM_F_INDICATIONS = [
-  "To diagnose intra-uterine or ectopic pregnancy and confirm viability",
-  "Estimation of gestational age (dating)",
-  "Number of foetuses and their chorionicity",
-  "Suspected pregnancy with a contraceptive device in place, or after contraceptive or abortion failure",
-  "Vaginal bleeding or leaking",
-  "Follow-up of abortion",
-  "Assessment of the cervical canal and internal os",
-  "Uterine size does not match the period of amenorrhoea",
-  "Suspected adnexal or uterine abnormality",
-  "Chromosomal abnormalities, structural defects and other abnormalities, and their follow-up",
-  "Foetal presentation and position",
-  "Assessment of liquor amnii",
-  "Preterm labour or preterm premature rupture of membranes",
-  "Placental position, thickness, grading and abnormalities",
-  "Umbilical cord: presentation, insertion, number of vessels, nuchal encirclement or knot",
-  "Evaluation of previous caesarean section scars",
-  "Foetal growth, weight and well-being",
-  "Colour flow mapping and duplex Doppler studies",
-  "Ultrasound-guided procedures and their follow-up",
-  "Adjunct to invasive diagnostic or therapeutic procedures",
-  "Observation of intra-partum events",
-  "Medical or surgical conditions complicating pregnancy",
-  "Research in a recognised institution",
-];
+export { DOCTOR_DECLARATION, FORM_F_INDICATIONS, PATIENT_DECLARATION } from "./form-f-words";
 
 export interface FormF {
   patientName: string;
@@ -66,19 +42,20 @@ export interface FormF {
   doctorDeclared: boolean;
   /** The day of the procedure, in the branch. */
   date: string;
+  /** The words that were declared, kept with the form. */
+  patientWords?: string;
+  doctorWords?: string;
 }
 
-export const FORM_F_LABELS: Record<keyof FormF, string> = {
+export const FORM_F_LABELS: Record<Exclude<keyof FormF, "patientWords" | "doctorWords">, string> = {
   patientName: "Patient's name", age: "Age", relativeName: "Husband's or father's name", address: "Full address", livingSons: "Living sons", livingDaughters: "Living daughters",
   referredBy: "Referred by", lastPeriod: "First day of last period", weeks: "Weeks of pregnancy", procedure: "Procedure", indication: "Indication", resultTo: "Result to be told to",
   patientDeclared: "Patient's declaration", doctorDeclared: "Doctor's declaration", date: "Date of procedure",
 };
-export const PATIENT_DECLARATION = "I declare that by undergoing ultrasonography I do not want to know the sex of my foetus.";
-export const DOCTOR_DECLARATION = "I declare that while conducting ultrasonography on this patient I have neither detected nor disclosed the sex of her foetus to anybody in any manner.";
 
 /** What still has to be filled in. The law allows no blank. The last period or the weeks is enough. */
 export function missingInFormF(form: FormF): string[] {
-  const missing = (Object.keys(FORM_F_LABELS) as (keyof FormF)[]).filter((k) => k !== "lastPeriod" && k !== "weeks" && !form[k]);
+  const missing = (Object.keys(FORM_F_LABELS) as (keyof typeof FORM_F_LABELS)[]).filter((k) => k !== "lastPeriod" && k !== "weeks" && !form[k]);
   return [...missing.map((k) => FORM_F_LABELS[k]), ...(form.lastPeriod || form.weeks ? [] : ["Last period or weeks of pregnancy"])];
 }
 

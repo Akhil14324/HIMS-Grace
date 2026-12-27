@@ -62,3 +62,7 @@ export async function approveRole(_: ActionState, form: FormData) {
 export async function updateUser(_: ActionState, form: FormData) {
   return runAction(form, async (actor, f) => void (await users.updateUser(actor, f("id"), { name: f("name") })));
 }
+
+export async function setSignature(_: ActionState, form: FormData) {
+  return runAction(form, async (actor, f) => { await users.setSignature(actor, f("id"), form.get("file")); return "Signature saved. Papers signed from now on show it."; });
+}

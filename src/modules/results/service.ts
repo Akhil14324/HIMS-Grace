@@ -13,6 +13,7 @@ import { isDate, localParts, parseClock, zonedTime } from "@/modules/appointment
 import { recordAudit } from "@/modules/audit/service";
 import { announce } from "@/modules/events/service";
 import { patientLabels } from "@/modules/patients/service";
+import { imageOf } from "@/modules/images/service";
 import { countCopy, letterheadOf } from "@/modules/printing/service";
 import { saveDraft, signDraft, type Content } from "@/modules/records/service";
 import { advanceRequest } from "@/modules/work/service";
@@ -122,7 +123,7 @@ export async function requireNotice(tx: Tx, requestId: string, since: string, wh
 /** The name and registration number as they are today, kept in the report. */
 async function signerOf(tx: Tx, userId: string): Promise<Signer> {
   const user = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { name: true, doctorProfile: { select: { qualification: true, registrationNumber: true } } } });
-  return { name: user.name, qualification: user.doctorProfile?.qualification ?? null, registrationNumber: user.doctorProfile?.registrationNumber ?? null };
+  return { name: user.name, qualification: user.doctorProfile?.qualification ?? null, registrationNumber: user.doctorProfile?.registrationNumber ?? null, signatureId: await imageOf({ userId }) };
 }
 
 /** Freezes the draft, completes the order when it was its first report, and tells other screens. */
@@ -161,6 +162,11 @@ function resultWhere(access: Access): Prisma.ClinicalRecordWhereInput {
     ] }],
   };
 }
+/** The signed report of an order, when the person may open it. */
+export const reportOfRequest = async (actor: Actor, serviceRequestId: string) => getDb().clinicalRecord.findFirst({
+  where: { AND: [resultWhere(await authorize(actor, "result", "read")), { serviceRequestId }] }, select: { id: true },
+});
+
 /** A merged record's history belongs to the survivor. */
 const ofPatient = (patientId: string): Prisma.ClinicalRecordWhereInput => ({ patient: { OR: [{ id: patientId }, { mergedIntoId: patientId }] } });
 

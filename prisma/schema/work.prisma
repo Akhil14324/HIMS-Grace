@@ -72,6 +72,7 @@ model ServiceRequest {
   criticalNotices CriticalNotice[] @relation("CriticalNoticeServiceRequest")
   imagingStudy    ImagingStudy?    @relation("ImagingStudyServiceRequest")
   pcpndtForm      PcpndtForm?      @relation("PcpndtFormServiceRequest")
+  storedImages    StoredImage[]    @relation("StoredImageServiceRequest")
 
   @@unique([id, patientId, branchId])
   @@index([status])

@@ -1,3 +1,6 @@
+import { DOCTOR_DECLARATION, FORM_F_INDICATIONS, PATIENT_DECLARATION } from "@/modules/radiology/form-f-words";
+import { ALLERGY_GROUPS } from "@/modules/prescribing/allergy-groups";
+
 /**
  * Every rule a hospital may want different: its type, limits and starting value. The value in force
  * is the newest row of the `setting` table, a branch's before its hospital's. Pure. Where each
@@ -47,6 +50,7 @@ export const SETTINGS = define({
 
   "clinical.completeNeeds": { group: "Clinical", label: "Needed to complete a consultation", type: "list", allowed: ["complaint", "diagnosis"], default: ["complaint", "diagnosis"], scope: "hospital" },
   "clinical.medicineWarnings": { group: "Clinical", label: "Warn about allergies and interactions", help: "A senior doctor must check the interaction list before real use.", type: "boolean", default: true, scope: "hospital" },
+  "clinical.allergyGroups": { group: "Clinical", label: "Medicines that share an allergy", help: "One family a line, for example penicillin: amoxicillin; ampicillin. A senior doctor must check this list before real use.", type: "list", default: ALLERGY_GROUPS, scope: "hospital" },
   "clinical.doctorsSeePrices": { group: "Clinical", label: "Doctors see prices", type: "boolean", default: true, scope: "hospital" },
   "clinical.scanNeedsReason": { group: "Clinical", label: "A scan needs a reason", type: "boolean", default: true, scope: "hospital" },
   "clinical.routes": { group: "Clinical", label: "Medicine routes", type: "list", default: ["Oral", "Intravenous", "Intramuscular", "Subcutaneous", "Inhalation", "Topical", "Eye drops", "Ear drops", "Nasal", "Rectal", "Sublingual"], scope: "hospital" },
@@ -60,6 +64,10 @@ export const SETTINGS = define({
   "theatre.safetyTimeOut": { group: "Theatre", label: "Checklist before the first cut", type: "list", default: ["Team introduced", "Patient, site and procedure confirmed aloud", "Antibiotic given if needed", "Images available if needed"], scope: "hospital" },
   "theatre.safetySignOut": { group: "Theatre", label: "Checklist before leaving", type: "list", default: ["Procedure recorded", "Instrument and swab count correct", "Specimen labelled", "Recovery concerns told to the ward"], scope: "hospital" },
   "radiology.safetyQuestions": { group: "Radiology", label: "Questions before a scan", type: "list", default: ["Could the patient be pregnant?", "Any reaction to contrast before?", "Any metal implant or pacemaker?"], scope: "hospital" },
+
+  "radiology.formFIndications": { group: "Radiology", label: "Form F: indications", help: "Check against the form of the appropriate authority before real use.", type: "list", default: FORM_F_INDICATIONS, scope: "hospital" },
+  "radiology.formFPatient": { group: "Radiology", label: "Form F: the patient's declaration", help: "Forms already signed keep the words they were signed with.", type: "text", default: PATIENT_DECLARATION, scope: "hospital" },
+  "radiology.formFDoctor": { group: "Radiology", label: "Form F: the doctor's declaration", help: "Forms already signed keep the words they were signed with.", type: "text", default: DOCTOR_DECLARATION, scope: "hospital" },
 
   "pharmacy.returnDays": { group: "Pharmacy and stores", label: "Medicine returns accepted for (days)", type: "integer", default: 30, min: 0, max: 365, scope: "hospital" },
   "pharmacy.highRiskSecondCheck": { group: "Pharmacy and stores", label: "A second person checks high-risk medicines", type: "boolean", default: true, scope: "hospital" },

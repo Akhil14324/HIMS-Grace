@@ -33,6 +33,7 @@ model Hospital {
   vendors         Vendor[]         @relation("VendorHospital")
   reportTemplates ReportTemplate[] @relation("ReportTemplateHospital")
   bedTypes        BedType[]        @relation("BedTypeHospital")
+  storedImages    StoredImage[]    @relation("StoredImageHospital")
 
   @@map("hospital")
 }

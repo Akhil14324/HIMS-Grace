@@ -10,6 +10,7 @@ import { reachOf, type Reach } from "@/modules/access/reach";
 import { AccessDenied, auditDenied, authorize, type Actor } from "@/modules/access/service";
 import { auditActor, auditedChange } from "@/modules/audit/service";
 import { newPasswordProblem } from "@/modules/identity/policy";
+import { keepImage, readImage } from "@/modules/images/service";
 import { getDb } from "@/server/db/client";
 
 import { canGrant, canManage, type HeldRole } from "./policy";
@@ -198,6 +199,12 @@ export async function updateDoctorProfile(actor: Actor, userId: string, input: {
     }
     return { id: userId };
   });
+}
+
+export async function setSignature(actor: Actor, userId: string, file: unknown) {
+  await manageable(actor, userId);
+  const image = await readImage(file, "SIGNATURE");
+  await getDb().$transaction((tx) => keepImage(tx, actor, "SIGNATURE", { userId }, image));
 }
 
 /** A random one-time password, or the temporary one the administrator typed. Either is changed at the next sign-in. */

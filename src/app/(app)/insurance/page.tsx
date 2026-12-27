@@ -73,6 +73,15 @@ export default async function InsurancePage() {
                 ) : <p>Billing has to record the payment now.</p>)}
               </div>
             ))}
+            {permits(actor, "billing", "create", { branchId: branch.id }) && a.payer && a.payerOwes.gt(0) && a.claims.length > 0 && !a.claims.some((c) => claimSteps(c.status).length) && (
+              <details>
+                <summary className="cursor-pointer font-medium">The payer will not pay all of it</summary>
+                <ActionForm action={actions.moveToPatient} hidden={{ accountId: a.id, payerId: a.payer.payer.id, requestKey: randomUUID() }} submit="Move to the patient" variant="outline" className="mt-2 flex flex-wrap items-end gap-2">
+                  <TextField label="Amount the patient now pays (₹)" name="amount" inputMode="decimal" required className="w-36" />
+                  <TextField label="Reason" name="reason" required maxLength={300} className="w-64 max-w-full" />
+                </ActionForm>
+              </details>
+            )}
             {mayClaim && a.payer && !a.claims.some((c) => claimSteps(c.status).length) && (
               <details>
                 <summary className="cursor-pointer font-medium">Start a claim</summary>

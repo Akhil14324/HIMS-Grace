@@ -5,6 +5,7 @@ import { Invalid } from "@/modules/access/errors";
 import type { Actor } from "@/modules/access/service";
 import { recordAudit } from "@/modules/audit/service";
 import { settingOf } from "@/modules/settings/service";
+import { imageOf } from "@/modules/images/service";
 import { getDb } from "@/server/db/client";
 import { lock } from "@/server/db/lock";
 
@@ -46,11 +47,12 @@ export interface Letterhead {
   /** Lines an administrator put above and below. */
   header: string | null;
   footer: string | null;
+  logoId: string | null;
 }
 
 export async function letterheadOf(branchId: string, kind: PrintKind): Promise<Letterhead> {
   const branch = await getDb().branch.findUniqueOrThrow({ where: { id: branchId }, select: { name: true, address: true, phone: true, gstin: true, hospital: { select: { id: true, name: true } } } });
   const template = await getDb().printTemplate.findFirst({ where: { hospitalId: branch.hospital.id, kind, isActive: true }, orderBy: { version: "desc" } });
   const layout = (template?.layout ?? {}) as { header?: string; footer?: string };
-  return { hospital: branch.hospital.name, branch: branch.name, address: branch.address, phone: branch.phone, gstin: branch.gstin, header: layout.header ?? null, footer: layout.footer ?? null };
+  return { hospital: branch.hospital.name, branch: branch.name, address: branch.address, phone: branch.phone, gstin: branch.gstin, header: layout.header ?? null, footer: layout.footer ?? null, logoId: await imageOf({ hospitalId: branch.hospital.id }) };
 }

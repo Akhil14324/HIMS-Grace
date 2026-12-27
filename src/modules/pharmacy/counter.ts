@@ -16,6 +16,7 @@ import { requireCounter, requireDispenser, saleWhere } from "./access";
 import { otherPharmacists } from "./giving";
 import { doseText } from "./policy";
 import { givenOf, prescriptionById, prescriptionByNumber, prescriptionsOf, requireInForce, waitingPrescriptions } from "./prescriptions";
+import { allergyGroups, type AllergyGroup } from "@/modules/prescribing/allergy-groups";
 import { allergiesOf, audit, nameOf, personOf, stayOf } from "./sales";
 import { waitingRequests, wardReturns } from "./wards";
 
@@ -99,7 +100,7 @@ export async function startSale(actor: Actor, storeId: string, about: { prescrip
   const place = { branchId: store.branchId };
   const [checkers, secondCheck, warnings, counter] = await Promise.all([otherPharmacists(store.branchId, actor.userId), settingOf("pharmacy.highRiskSecondCheck", place), settingOf("clinical.medicineWarnings", place), openCounter(actor, store.branchId)]);
   const base = { store: { id: store.id, name: store.name, branchId: store.branchId }, checkers: checkers.map((c) => ({ id: c.id, name: c.name })), secondCheck, counterOpen: !!counter };
-  if (!asked) return { ...base, patient: null, prescription: null, lines: [] as SaleLine[], stay: null, allergies: [] };
+  if (!asked) return { ...base, patient: null, prescription: null, lines: [] as SaleLine[], stay: null, allergies: [], allergyFamilies: [] as AllergyGroup[] };
 
   const person = await personOf(asked);
   const lines = prescription?.prescriptionLines ?? [];
@@ -109,7 +110,7 @@ export async function startSale(actor: Actor, storeId: string, about: { prescrip
   ]);
   if (prescription) await getDb().$transaction((tx) => audit(tx, actor, "prescription.opened_at_pharmacy", "prescription", prescription.id, { branchId: store.branchId, patientId: person.id }));
   return {
-    ...base, stay: stay && { number: stay.number }, allergies: warnings ? allergies : [],
+    ...base, stay: stay && { number: stay.number }, allergies: warnings ? allergies : [], allergyFamilies: allergyGroups(await settingOf("clinical.allergyGroups", place)),
     patient: { id: patient.id, name: nameOf(patient), uhid: patient.uhid, allergiesAsked: patient.allergyStatus !== "NOT_ASKED" },
     prescription: prescription && { id: prescription.id, number: prescription.number, doctor: prescription.doctor.name, issuedAt: prescription.issuedAt },
     stopped: lines.filter((l) => l.stoppedAt).map((l) => l.medicineName),

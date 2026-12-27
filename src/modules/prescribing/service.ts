@@ -11,6 +11,7 @@ import { visitWhere } from "@/modules/access/policy";
 import { auditDenied, authorize, permits, requireAtBranch, type Actor } from "@/modules/access/service";
 import { recordAudit } from "@/modules/audit/service";
 import { clinicalVisits, writableEncounter } from "@/modules/care/service";
+import { allergyGroups, sharedGroup } from "./allergy-groups";
 import { announce } from "@/modules/events/service";
 import { knownAllergies } from "@/modules/patients/service";
 import { mustBeMine } from "@/modules/queue/service";
@@ -194,10 +195,12 @@ async function warningsFor(db: Tx, where: Prescribing, lines: Checked[], replaci
   // Whether a hospital wants these is a setting; the two above are not warnings but rules.
   if (!lines.length || !(await settingOf("clinical.medicineWarnings", { branchId: where.branchId }, db))) return warnings;
 
+  const groups = allergyGroups(await settingOf("clinical.allergyGroups", { branchId: where.branchId }, db));
   for (const allergy of await knownAllergies(where.patientId, db)) {
     lines.forEach((l, line) => {
       const match = [...names[line], l.medicineName].some((n) => sameSubstance(allergy.genericName ?? allergy.substance, n) || sameSubstance(allergy.substance, n));
-      if (match) warnings.push({ line, kind: "ALLERGY", weight: "REASON", text: `Recorded allergy: ${allergy.substance}${allergy.reaction ? ` (${allergy.reaction})` : ""}.` });
+      const family = match ? null : sharedGroup([allergy.genericName, allergy.substance], [...names[line], l.medicineName], groups);
+      if (match || family) warnings.push({ line, kind: "ALLERGY", weight: "REASON", text: `Recorded allergy: ${allergy.substance}${allergy.reaction ? ` (${allergy.reaction})` : ""}.${family ? ` ${l.medicineName} is of the same family (${family}).` : ""}` });
     });
   }
 

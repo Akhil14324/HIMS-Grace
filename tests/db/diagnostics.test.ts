@@ -378,7 +378,9 @@ describe("radiology", () => {
     await expect(rad.saveFormF(h.radiologist, made.id, form, 3)).rejects.toThrow(/signed and cannot/);
     await expect(db().pcpndtForm.update({ where: { id: signed.id }, data: { content: {} } })).rejects.toThrow(/signed form/);
     expect((await rad.formFRegister(h.radTech, branch())).rows.map((r) => r.id)).toContain(signed.id);
-    expect((await rad.printFormF(h.radTech, signed.id)).form.content.relativeName).toBe("Test Relative");
+    await saveSetting(h.admin, "radiology.formFDoctor", { hospitalId: h.hospitalId }, "Changed later.");
+    const printed = (await rad.printFormF(h.radTech, signed.id)).form.content;
+    expect([printed.relativeName, printed.doctorWords?.startsWith("I declare")]).toEqual(["Test Relative", true]);
     await expect(rad.printFormF(other.radTech, signed.id)).rejects.toThrow(/permission/);
     await expect(rad.formFRegister(h.desk, branch())).rejects.toThrow(/permission/);
     await start();

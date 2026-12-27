@@ -8,9 +8,9 @@ import { authorize, permits, requireAtBranch, requirePermission, type Actor } fr
 import { requireDoctor } from "@/modules/appointments/availability";
 import { addDays, isDate, localParts } from "@/modules/appointments/policy";
 import { recordAudit } from "@/modules/audit/service";
-import { lockAccount, openAccount, payerAt, postCharge } from "@/modules/billing/accounts";
+import { lockAccount, openAccount, payerAt, postCharge, takeBack } from "@/modules/billing/accounts";
 import { amountOf, changePayer, openCounter, payerFor, takePayment, type Tender } from "@/modules/billing/service";
-import { changeInpatientDoctor, joinDepartment, openInpatientVisit, writableEncounter } from "@/modules/care/service";
+import { changeEncounter, changeInpatientDoctor, endVisit, joinDepartment, openInpatientVisit, writableEncounter } from "@/modules/care/service";
 import { announce } from "@/modules/events/service";
 import { openDepartments } from "@/modules/organization/service";
 import { attendingPatient, patientLabels, patientWorkState } from "@/modules/patients/service";
@@ -403,11 +403,11 @@ export async function getAdmission(actor: Actor, id: string) {
     payerAt(admission.accountId),
     recordAudit({ ...by(actor), action: "admission.view", outcome: "SUCCESS", entityType: "admission", entityId: id, patientId: admission.patientId, branchId: admission.branchId }),
   ]);
-  const may = (action: "update" | "create") => permits(actor, "admission", action, { hospitalId: admission.branch.hospitalId, branchId: admission.branchId });
+  const may = (action: "update" | "create" | "approve") => permits(actor, "admission", action, { hospitalId: admission.branch.hospitalId, branchId: admission.branchId });
   return {
     ...admission, bed: admission.bedStays.find((s) => !s.toAt)?.bed ?? null, payer: payer ? { id: payer.payerId, name: payer.payer.name, coverageId: payer.coverageId, policy: payer.coverage?.policyNumber ?? null } : null,
     /** Only shows forms; each action checks again. */
-    mayUpdate: admission.status === "ADMITTED" && may("update"),
+    mayUpdate: admission.status === "ADMITTED" && may("update"), mayCancel: admission.status === "ADMITTED" && may("approve"),
   };
 }
 export type AdmissionDetail = NonNullable<Awaited<ReturnType<typeof getAdmission>>>;
@@ -472,4 +472,52 @@ export async function listAdmissions(actor: Actor, input: { branchId: string; al
   await recordAudit({ ...by(actor), action: "admission.list", outcome: "SUCCESS", entityType: "admission", branchId: input.branchId, metadata: { results: rows.length } });
   const labels = await patientLabels(actor, rows.map((r) => r.patientId));
   return rows.map((r) => ({ ...r, bed: r.bedStays[0]?.bed ?? null, patient: labels.get(r.patientId) ?? null }));
+}
+
+/** What has been done for an admission that a cancellation would hide. Empty when it may be cancelled. */
+async function doneFor(tx: Tx, a: { id: string; visitId: string; accountId: string }): Promise<string[]> {
+  const [bills, paid, orders, doses, medicines, surgeries, records] = await Promise.all([
+    tx.bill.count({ where: { accountId: a.accountId } }),
+    tx.payment.groupBy({ by: ["kind"], where: { accountId: a.accountId }, _sum: { amount: true } }),
+    tx.serviceRequest.count({ where: { visitId: a.visitId, status: { not: "CANCELLED" } } }),
+    tx.medicineAdministration.count({ where: { admissionId: a.id } }),
+    tx.pharmacySale.count({ where: { accountId: a.accountId } }),
+    tx.surgeryBooking.count({ where: { visitId: a.visitId, status: { not: "CANCELLED" } } }),
+    tx.clinicalRecord.count({ where: { visitId: a.visitId, clinicalRecordVersions: { some: { status: "SIGNED" } } } }),
+  ]);
+  const held = paid.reduce((t, p) => t + Number(p._sum.amount ?? 0) * (p.kind === "REFUND" ? -1 : 1), 0);
+  return [
+    ...(bills ? ["a bill was issued"] : []), ...(held > 0 ? ["money was taken and has to be refunded first"] : []), ...(orders ? ["tests or services were ordered"] : []),
+    ...(doses || medicines ? ["medicines were given"] : []), ...(surgeries ? ["a surgery is booked"] : []), ...(records ? ["a note was signed"] : []),
+  ];
+}
+
+/**
+ * An admission made by mistake: the wrong patient, or one who never came to the ward. Its bed days are
+ * taken back and it stays in the records as cancelled. Once anything was done it ends by discharge.
+ */
+export async function cancelAdmission(actor: Actor, id: string, input: { reason: string; version: number }) {
+  const a = await admissionInReach(actor, id);
+  await requirePermission(actor, "admission", "approve", { hospitalId: a.branch.hospitalId, branchId: a.branchId, patientId: a.patientId });
+  const reason = text(input.reason, "Reason", 300);
+  await getDb().$transaction(async (tx) => {
+    await lockAdmission(tx, id);
+    await lockAccount(tx, a.accountId);
+    const done = await doneFor(tx, a);
+    if (done.length) throw new Invalid(`This admission cannot be cancelled: ${done.join("; ")}. Discharge the patient instead.`);
+    await touchAdmission(tx, actor, id, input.version, { status: "CANCELLED" });
+    const charges = await tx.charge.findMany({ where: { accountId: a.accountId, reversesId: null, reversals: { none: {} } }, select: { id: true } });
+    if (charges.length) await takeBack(tx, actor.userId, a.accountId, charges.map((c) => ({ chargeId: c.id })), { reason, source: { type: "admission_cancelled", id } });
+    const stay = await vacateBed(tx, actor, id, new Date());
+    for (const e of await tx.encounter.findMany({ where: { visitId: a.visitId, status: { in: ["PLANNED", "IN_PROGRESS"] } } })) {
+      await changeEncounter(tx, actor, e, e.status === "PLANNED" ? "CANCELLED" : "COMPLETED", "Admission cancelled");
+    }
+    await endVisit(tx, actor, a.visitId);
+    await tx.prescription.updateMany({ where: { admissionId: id, status: "DRAFT" }, data: { status: "CANCELLED", version: { increment: 1 }, updatedById: actor.userId } });
+    await tx.admissionRequest.updateMany({ where: { admission: { id } }, data: { status: "CANCELLED", cancelReason: reason, version: { increment: 1 }, updatedById: actor.userId } });
+    await tx.patientAccount.update({ where: { id: a.accountId }, data: { status: "CLOSED", version: { increment: 1 }, updatedById: actor.userId } });
+    await addEvent(tx, actor, id, "admission_cancelled", { bedId: stay?.bedId ?? null }, reason);
+    await auditAdmission(tx, actor, "admission.cancelled", a);
+    for (const topic of ["bed", "ward", "billing"] as const) await announce(tx, topic, a.branchId, id);
+  }, { timeout: 20_000 });
 }

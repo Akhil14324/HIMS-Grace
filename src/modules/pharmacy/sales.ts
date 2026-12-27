@@ -21,6 +21,7 @@ import { nextNumber } from "@/server/db/number";
 
 import { requireCounter, requireDispenser, saleWhere } from "./access";
 import { give, type GiveLine } from "./giving";
+import { allergyGroups } from "@/modules/prescribing/allergy-groups";
 import { allergyTo, neverReturned } from "./policy";
 import { prescriptionById, requireInForce } from "./prescriptions";
 
@@ -75,8 +76,9 @@ export async function sell(actor: Actor, input: SaleInput) {
 
   if (person && !input.allergyChecked && await settingOf("clinical.medicineWarnings", { branchId: store.branchId })) {
     const [allergies, batches] = await Promise.all([allergiesOf(person.ids), getDb().itemBatch.findMany({ where: { id: { in: input.lines.map((l) => l.batchId).filter(isId) } }, select: { item: true } })]);
-    const match = batches.find((b) => allergyTo(allergies, b.item));
-    if (match) throw new Invalid(`The patient has an allergy recorded to ${allergyTo(allergies, match.item)!.substance}. Check with the patient or the doctor, then tick that you have.`);
+    const groups = allergyGroups(await settingOf("clinical.allergyGroups", { branchId: store.branchId }));
+    const match = batches.find((b) => allergyTo(allergies, b.item, groups));
+    if (match) throw new Invalid(`The patient has an allergy recorded to ${allergyTo(allergies, match.item, groups)!.substance}. Check with the patient or the doctor, then tick that you have.`);
   }
 
   return saving(async (tx) => {

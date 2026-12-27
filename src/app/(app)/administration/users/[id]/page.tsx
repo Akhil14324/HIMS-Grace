@@ -13,6 +13,8 @@ import { PASSWORD_MIN } from "@/modules/identity/policy";
 import { requireUser } from "@/modules/identity/service";
 import { listBranches, listDepartments } from "@/modules/organization/service";
 import * as actions from "@/modules/users/actions";
+import { UploadField } from "@/modules/images/components/upload-field";
+import { imageOf } from "@/modules/images/service";
 import { getUser } from "@/modules/users/service";
 
 export const metadata: Metadata = { title: "User" };
@@ -27,6 +29,7 @@ export default async function UserPage({ params }: PageProps<"/administration/us
 
   const installation = permits(actor, "user", "update", {});
   const branches = user.manageable ? await listBranches(actor) : [];
+  const signatureId = await imageOf({ userId: id });
   const departments = (await Promise.all(branches.map(async (b) =>
     (await listDepartments(actor, b.id)).filter((d) => d.isActive).map((d) => ({ id: d.id, label: `${b.name}: ${d.name}` })),
   ))).flat();
@@ -118,6 +121,11 @@ export default async function UserPage({ params }: PageProps<"/administration/us
                   <TextField label="Qualification" name="qualification" maxLength={120} defaultValue={user.doctorProfile?.qualification ?? ""} />
                   <TextField label="Speciality" name="speciality" maxLength={120} defaultValue={user.doctorProfile?.speciality ?? ""} />
                 </ActionForm>
+                <div className="mt-4 flex flex-wrap items-center gap-4 border-t pt-4">
+                  {/* eslint-disable-next-line @next/next/no-img-element -- served to this person only */}
+                  {signatureId ? <img src={`/api/images/${signatureId}`} alt="Signature" className="h-14 max-w-48 object-contain" /> : <p className="text-sm text-muted-foreground">No signature picture yet.</p>}
+                  <ActionForm action={actions.setSignature} hidden={{ id }} submit={signatureId ? "Replace signature" : "Add signature"} variant="outline"><UploadField label="Signature" hint="PNG or JPEG, up to 0.3 MB. Papers already signed do not change." /></ActionForm>
+                </div>
               </CardContent>
             </Card>
           )}

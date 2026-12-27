@@ -80,3 +80,11 @@ export async function saveReport(_: ActionState, form: FormData) {
 export async function tell(_: ActionState, form: FormData) {
   return change(form, async (actor, f) => void (await recordNotice(actor, "radiology", f("id"), { toldName: f("toldName"), toldAt: f("toldAt"), readBack: f("readBack") === "on" })));
 }
+
+export async function addImage(_: ActionState, form: FormData) {
+  return change(form, async (actor, f) => { await radiology.addScanImage(actor, f("id"), form.get("file")); return "Picture added."; });
+}
+
+export async function removeImage(_: ActionState, form: FormData) {
+  return change(form, async (actor, f) => { await radiology.removeScanImage(actor, f("id"), f("imageId"), f("reason")); return "Picture removed."; });
+}

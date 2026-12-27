@@ -1,4 +1,5 @@
 /** Words and arithmetic of the pharmacy. Pure: the screens use it too. */
+import { sharedGroup, type AllergyGroup } from "@/modules/prescribing/allergy-groups";
 import { amount } from "@/modules/stores/policy";
 
 export const FOOD = { BEFORE: "before food", AFTER: "after food", WITH: "with food", ANY: "" } as const;
@@ -27,8 +28,9 @@ export function neverReturned(item: { keepCold: boolean; form: string | null }):
   return null;
 }
 
-/** An allergy to the medicine's generic name, or to one of the substances in a mixture. */
-export function allergyTo<T extends { substance: string; genericName: string | null }>(allergies: T[], item: { name: string; genericName: string | null }): T | undefined {
+/** An allergy to the medicine's generic name, to one of the substances in a mixture, or to its family. */
+export function allergyTo<T extends { substance: string; genericName: string | null }>(allergies: T[], item: { name: string; genericName: string | null }, groups: AllergyGroup[] = []): T | undefined {
   const about = `${item.genericName ?? ""} ${item.name}`.toLowerCase();
-  return allergies.find((a) => [a.genericName, a.substance].some((s) => s && s.trim().length > 2 && about.includes(s.trim().toLowerCase())));
+  return allergies.find((a) => [a.genericName, a.substance].some((s) => s && s.trim().length > 2 && about.includes(s.trim().toLowerCase()))
+    || !!sharedGroup([a.genericName, a.substance], [about], groups));
 }

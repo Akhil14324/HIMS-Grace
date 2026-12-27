@@ -8,6 +8,7 @@ import { Paper } from "@/modules/printing/components/paper";
 import { LabTable } from "@/modules/results/components/lab-table";
 import { ReportText } from "@/modules/results/components/report-text";
 import { orRefused } from "@/modules/results/refused";
+import { Signature } from "@/modules/images/components/signature";
 import { printReport } from "@/modules/results/service";
 
 /** The title becomes the PDF's file name, so it carries no patient name. */
@@ -52,6 +53,7 @@ export default async function PrintReportPage({ params, searchParams }: PageProp
         </>
       ) : <ReportText content={report.content} />}
       <div className="break-inside-avoid pt-8 text-right">
+        <Signature id={signer?.signatureId} />
         <p className="font-semibold">{signer?.name}</p>
         {signer?.qualification && <p>{signer.qualification}</p>}
         <p>Registration number: {signer?.registrationNumber ?? "not recorded"}</p>

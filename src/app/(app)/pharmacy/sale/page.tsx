@@ -40,6 +40,7 @@ export default async function SalePage({ searchParams }: PageProps<"/pharmacy/sa
       <Section title="Give" note="The batch that expires first is filled in.">
         <SaleForm
           key={prescription?.id ?? patient?.id ?? store.id} storeId={store.id} requestKey={randomUUID()} patient={patient} prescriptionId={prescription?.id ?? null} lines={start.lines} checkers={start.checkers} secondCheck={start.secondCheck} onRunningBill={!!start.stay}
+          allergyFamilies={start.allergyFamilies}
           allergies={start.allergies.map((a) => ({ substance: a.substance, genericName: a.genericName, reaction: a.reaction }))}
         />
       </Section>

@@ -202,3 +202,10 @@ export async function moveClaim(_: ActionState, form: FormData) {
 export async function postSettlement(_: ActionState, form: FormData) {
   return change(form, async (actor, f) => { await claims.postSettlement(actor, f("id"), { mode: f("mode"), reference: f("reference") }); return "The payer's payment is recorded."; });
 }
+
+export async function moveToPatient(_: ActionState, form: FormData) {
+  return change(form, async (actor, f) => {
+    await claims.moveToPatient(actor, f("accountId"), { payerId: f("payerId"), amount: f("amount"), reason: f("reason"), requestKey: f("requestKey") });
+    return "The patient owes it now. It is on a bill of its own and among the dues.";
+  });
+}

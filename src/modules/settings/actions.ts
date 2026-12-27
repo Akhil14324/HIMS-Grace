@@ -48,3 +48,7 @@ export async function savePrintTemplate(_: ActionState, form: FormData) {
     return `Saved as version ${version}. Papers printed from now on use it.`;
   });
 }
+
+export async function setLogo(_: ActionState, form: FormData) {
+  return runAction(form, async (actor, f) => { await templates.setLogo(actor, f("hospitalId"), form.get("file")); return "Logo saved. Printed papers show it from now."; });
+}

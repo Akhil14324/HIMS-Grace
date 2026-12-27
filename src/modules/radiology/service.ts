@@ -13,11 +13,13 @@ import { orderPaid, ordersPaid } from "@/modules/billing/gates";
 import { announce } from "@/modules/events/service";
 import { OPEN_TASK } from "@/modules/laboratory/policy";
 import { patientLabels, searchPatients } from "@/modules/patients/service";
+import { SCANS_PER_ORDER } from "@/modules/images/policy";
+import { keepImage, readImage, scansOf, withdrawImage } from "@/modules/images/service";
 import { countCopy, letterheadOf } from "@/modules/printing/service";
 import { currentOf, recordFor, saveDraft, type Content } from "@/modules/records/service";
 import { ageText, type RadiologyContent } from "@/modules/results/policy";
 import {
-  by, departmentsOf, findOrders, lockOrder, orderOf, requireNotice, requireOpen, resultsOf, saved, SERVICE, signReport, uuid, type Hit, type Order,
+  by, departmentsOf, findOrders, lockOrder, orderOf, requireNotice, requireOpen, reportOfRequest, resultsOf, saved, SERVICE, signReport, uuid, type Hit, type Order,
 } from "@/modules/results/service";
 import { settingOf } from "@/modules/settings/service";
 import { advanceRequest } from "@/modules/work/service";
@@ -26,7 +28,7 @@ import { refusedBy } from "@/server/db/lock";
 import { nextNumber } from "@/server/db/number";
 
 import {
-  FORM_F_INDICATIONS, FORM_F_LABELS, FORM_F_PROCEDURES, missingInFormF, PREGNANCY_SCAN, SCAN_STATES, scanStateOf, starterTemplates, tellsSex, type FormF, type ScanState, type Template,
+  FORM_F_LABELS, FORM_F_PROCEDURES, missingInFormF, PREGNANCY_SCAN, SCAN_STATES, scanStateOf, starterTemplates, tellsSex, type FormF, type ScanState, type Template,
 } from "./policy";
 
 type Tx = Prisma.TransactionClient;
@@ -162,10 +164,40 @@ export async function openScan(actor: Actor, requestId: string) {
     draft: current.draft, signed: current.signed, versions: current.versions, content: (reported?.content ?? null) as unknown as RadiologyContent | null,
     templates: own.length ? own : starterTemplates(order.service.name), pregnancy: order.service.category === PREGNANCY_SCAN,
     formF: request.pcpndtForm ? { ...request.pcpndtForm, content: request.pcpndtForm.content as unknown as FormF } : null,
+    images: await scansOf(requestId),
     earlier: earlier.filter((r) => r.kind === "radiology" && r.requestId !== requestId),
     state: scanStateOf({ status: order.status, study: study?.status ?? null, versions: current.versions.map((v) => v.status) }),
     history: [diagnoses.map((d) => d.description).join("; "), request.clinicalNote].filter(Boolean).join("\n"),
   };
+}
+
+// ───── Pictures ─────
+
+/** Radiology sees the pictures of its own orders; others with a signed report they may open. */
+export async function mayOpenScan(actor: Actor, requestId: string): Promise<boolean> {
+  const departments = (await departmentsOf(actor, "radiology")).map((d) => d.id);
+  if (departments.length && await getDb().workItem.count({ where: { requestId, destinationDepartmentId: { in: departments }, service: SERVICE.radiology } })) return true;
+  return !!(await reportOfRequest(actor, requestId));
+}
+
+export async function addScanImage(actor: Actor, requestId: string, file: unknown) {
+  const order = await orderOf(actor, "radiology", requestId);
+  // A picture of a foetus may show its sex, which the law forbids telling.
+  if (order.service.category === PREGNANCY_SCAN) throw new Invalid("Pictures of pregnancy scans are not kept here.");
+  if (!order.request.imagingStudy?.performedAt) throw new Invalid("The scan is not done yet.");
+  const image = await readImage(file, "SCAN");
+  await getDb().$transaction(async (tx) => {
+    await lockOrder(tx, requestId);
+    if (await tx.storedImage.count({ where: { serviceRequestId: requestId, withdrawnAt: null } }) >= SCANS_PER_ORDER) throw new Invalid(`Up to ${SCANS_PER_ORDER} pictures for one scan.`);
+    await keepImage(tx, actor, "SCAN", { serviceRequestId: requestId }, image, { patientId: order.patientId, branchId: order.branchId });
+    await announce(tx, "order", order.branchId, requestId);
+  });
+}
+
+export async function removeScanImage(actor: Actor, requestId: string, imageId: string, reason: string) {
+  const order = await orderOf(actor, "radiology", requestId);
+  if (!uuid(imageId)) throw new Invalid("No such picture.");
+  await getDb().$transaction((tx) => withdrawImage(tx, actor, imageId, { serviceRequestId: requestId }, reason, { patientId: order.patientId, branchId: order.branchId }));
 }
 
 // ───── Booking and doing the scan ─────
@@ -280,6 +312,14 @@ export const formFDefaults = (scan: Awaited<ReturnType<typeof openScan>>): FormF
   };
 };
 
+/** The hospital's present indications and declarations. A saved form keeps the declarations it was saved with. */
+export async function formFWords(hospitalId: string) {
+  const [indications, patient, doctor] = await Promise.all([
+    settingOf("radiology.formFIndications", { hospitalId }), settingOf("radiology.formFPatient", { hospitalId }), settingOf("radiology.formFDoctor", { hospitalId }),
+  ]);
+  return { indications, patient, doctor };
+}
+
 export async function saveFormF(actor: Actor, requestId: string, input: Omit<FormF, "patientName" | "age">, version: number) {
   const order = await orderOf(actor, "radiology", requestId);
   requirePregnancyScan(order);
@@ -298,12 +338,13 @@ export async function saveFormF(actor: Actor, requestId: string, input: Omit<For
   if (input.lastPeriod && (!isDate(input.lastPeriod) || input.lastPeriod > today || input.lastPeriod < addDays(today, -320))) throw new Invalid("First day of last period: enter a date in the last 320 days.");
   if (!isDate(input.date) || input.date < today) throw new Invalid("Date of procedure: today or later.");
   if (input.procedure && !FORM_F_PROCEDURES.includes(input.procedure)) throw new Invalid("Choose a procedure from the list.");
-  if (input.indication && !FORM_F_INDICATIONS.includes(input.indication)) throw new Invalid("Choose an indication from the list.");
+  const words = await formFWords(order.request.branch.hospitalId);
+  if (input.indication && !words.indications.includes(input.indication)) throw new Invalid("Choose an indication from the list.");
   // Name and age come from the record and cannot be typed.
   const content: FormF = {
     patientName: `${order.patient.givenName} ${order.patient.familyName ?? ""}`.trim(), age: ageOf(order, new Date()), relativeName: short("relativeName"), address: short("address"),
     livingSons: children("livingSons"), livingDaughters: children("livingDaughters"), referredBy: short("referredBy"), lastPeriod: input.lastPeriod, weeks: input.weeks,
-    procedure: input.procedure, indication: input.indication, resultTo: short("resultTo"), patientDeclared: input.patientDeclared, doctorDeclared: input.doctorDeclared, date: input.date,
+    procedure: input.procedure, indication: input.indication, resultTo: short("resultTo"), patientDeclared: input.patientDeclared, doctorDeclared: input.doctorDeclared, date: input.date, patientWords: words.patient, doctorWords: words.doctor,
   };
   return getDb().$transaction(async (tx) => {
     await lockOrder(tx, requestId);
