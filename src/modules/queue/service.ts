@@ -99,7 +99,8 @@ export interface ArrivalExtras {
 /** The visit, its consultation charge and a token. */
 async function arrive(tx: Prisma.TransactionClient, actor: Actor, input: Arrival & { queueDate: Date }, extras: ArrivalExtras) {
   const { queueDate, ...arrival } = input;
-  const { type: _type, since: _since, ...place } = arrival;
+  const { patientId, branchId, departmentId, providerId, appointmentId } = arrival;
+  const place = { patientId, branchId, departmentId, providerId, appointmentId };
   const about = { ...extras.about, caseType: extras.about?.caseType === "GENERAL" ? undefined : extras.about?.caseType };
   const { visit, encounter } = await recordArrival(tx, actor, { ...arrival, consultationKind: extras.consultationKind, about });
   if (extras.payer) {

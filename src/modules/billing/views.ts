@@ -14,7 +14,6 @@ import { balanceOf, payerAt, UNBILLED } from "./accounts";
 import { D, sum, ZERO, type Amount } from "./money";
 import { approvalLimits, cashInHand, openCounter } from "./service";
 
-type Tx = Prisma.TransactionClient;
 const uuid = (value: string) => /^[0-9a-f-]{36}$/i.test(value);
 const by = (actor: Actor) => ({ actorId: actor.userId, sessionId: actor.sessionId, requestId: actor.requestId });
 const person = { select: { name: true } } as const;
@@ -70,14 +69,13 @@ export async function getAccount(actor: Actor, id: string, heading?: string) {
       visit: { select: { id: true, visitNumber: true, type: true, status: true, startedAt: true, caseType: true, isConfidential: true, department: person, provider: person } },
     },
   });
-  const [labels, balance, payer, groups, unbilled, bills, payments, credits, approvals] = await Promise.all([
+  const [labels, balance, payer, groups, unbilled, bills, payments, credits] = await Promise.all([
     labelsFor(actor, [account]), balanceOf(id), payerAt(id),
     db.charge.groupBy({ by: ["heading"], where: { accountId: id }, _sum: { total: true, patientAmount: true, payerAmount: true } }),
     db.charge.findMany({ where: { accountId: id, reversesId: null, ...UNBILLED }, select: lineSelect, orderBy: { occurredAt: "asc" }, take: 500 }),
     db.bill.findMany({ where: { accountId: id }, include: { creditNotes: { select: { amount: true } } }, orderBy: { createdAt: "desc" }, take: 100 }),
     db.payment.findMany({ where: { accountId: id }, include: { payer: person }, orderBy: { createdAt: "desc" }, take: 100 }),
     db.creditNote.findMany({ where: { bill: { accountId: id } }, include: { bill: { select: { number: true } } }, orderBy: { createdAt: "desc" }, take: 100 }),
-    db.approvalRequest.findMany({ where: { accountId: id }, include: { requestedBy: person, decidedBy: person }, orderBy: { createdAt: "desc" }, take: 50 }),
   ]);
   const counts = await db.charge.groupBy({ by: ["heading"], where: { accountId: id, reversesId: null }, _count: true });
   // A short account shows its lines at once; a long one waits for a click.
@@ -90,7 +88,7 @@ export async function getAccount(actor: Actor, id: string, heading?: string) {
   return {
     ...account, name: nameOf(labels, account), balance, payer: payer && { id: payer.payerId, name: payer.payer.name, policy: payer.coverage?.policyNumber ?? null, coverageId: payer.coverageId },
     groups: groups.map((g) => ({ heading: g.heading, count: counts.find((c) => c.heading === g.heading)?._count ?? 0, total: g._sum.total ?? ZERO, patient: g._sum.patientAmount ?? ZERO, payer: g._sum.payerAmount ?? ZERO })),
-    unbilled: unbilled.map(leftOf).filter((c) => c.left.gt(0)), lines: lines.map(leftOf), shown, all, bills, payments, credits, approvals,
+    unbilled: unbilled.map(leftOf).filter((c) => c.left.gt(0)), lines: lines.map(leftOf), shown, all, bills, payments, credits,
   };
 }
 export type AccountView = Awaited<ReturnType<typeof getAccount>>;
@@ -172,27 +170,37 @@ export async function listApprovals(actor: Actor, branchId: string, list: Approv
   const wanted: Record<ApprovalList, Prisma.ApprovalRequestWhereInput> = {
     waiting: { status: "PENDING" }, pay: { kind: "REFUND", status: "APPROVED" }, mine: { requestedById: actor.userId }, done: { status: { notIn: ["PENDING"] } },
   };
+  const waiting = list === "waiting" || list === "pay";
+  return approvalRows(actor, branch, { AND: [{ branchId }, wanted[list], everyone ? {} : { requestedById: actor.userId }] }, waiting ? "asc" : "desc", take);
+}
+
+export async function accountApprovals(actor: Actor, accountId: string) {
+  const account = await accountInReach(actor, accountId);
+  const branch = await requireAtBranch(actor, "approval", "read", account.branchId);
+  return approvalRows(actor, branch, { accountId }, "desc", 50);
+}
+
+async function approvalRows(actor: Actor, branch: { id: string; hospitalId: string }, where: Prisma.ApprovalRequestWhereInput, order: "asc" | "desc", take: number) {
   const rows = await getDb().approvalRequest.findMany({
-    where: { AND: [{ branchId }, wanted[list], everyone ? {} : { requestedById: actor.userId }] },
-    include: { requestedBy: person, decidedBy: person, bill: { select: { number: true } }, account: { select: { id: true, number: true, patientId: true, customerName: true } } },
-    orderBy: { createdAt: list === "waiting" || list === "pay" ? "asc" : "desc" }, take,
+    where, include: { requestedBy: person, decidedBy: person, bill: { select: { number: true } }, account: { select: { id: true, number: true, patientId: true, customerName: true } } },
+    orderBy: { createdAt: order }, take,
   });
   const labels = await labelsFor(actor, rows.map((r) => r.account));
   // What a cancellation would take back, in words.
   const detail = (r: (typeof rows)[number]) => (r.details ?? {}) as { charges?: Record<string, string>; started?: string[] };
   const charges = await getDb().charge.findMany({ where: { id: { in: rows.flatMap((r) => Object.keys(detail(r).charges ?? {})) } }, select: { id: true, description: true, quantity: true } });
-  const mayDecide = permits(actor, "approval", "approve", { branchId, hospitalId: branch.hospitalId });
-  const within = list === "waiting" && mayDecide ? await approvalLimits(getDb(), actor, branchId) : null;
+  const mayDecide = permits(actor, "approval", "approve", { branchId: branch.id, hospitalId: branch.hospitalId });
+  const within = mayDecide ? await approvalLimits(getDb(), actor, branch.id) : null;
   return rows.map((r) => {
     const { charges: asked = {}, started = [] } = detail(r);
     return {
       ...r, details: undefined, name: nameOf(labels, r.account), own: r.requestedById === actor.userId,
       lines: charges.filter((c) => asked[c.id]).map((c) => ({ text: `${asked[c.id]} of ${c.quantity} × ${c.description}`, started: started.includes(c.id) })),
-      withinLimit: r.requestedById !== actor.userId && !!within?.(r),
+      withinLimit: r.status === "PENDING" && r.requestedById !== actor.userId && !!within?.(r),
     };
   });
 }
-export type ApprovalRow = Awaited<ReturnType<typeof listApprovals>>[number];
+export type ApprovalRow = Awaited<ReturnType<typeof approvalRows>>[number];
 
 /** How many requests this person could decide, for the home screen. */
 export async function approvalsForMe(actor: Actor, branchId: string) {
@@ -362,7 +370,7 @@ export async function opCard(actor: Actor, visitId: string) {
   const place = uuid(visitId) ? await getDb().queueEntry.findFirst({
     where: { visitId, status: { not: "CANCELLED" }, visit: { patientAccount: accountWhere(access) } }, orderBy: { createdAt: "desc" },
     select: {
-      encounterId: true, tokenNumber: true, tokenPrefix: true, createdAt: true, patientId: true, branchId: true, department: person, provider: { select: { name: true, doctorProfile: { select: { qualification: true, registrationNumber: true } } } },
+      encounterId: true, tokenNumber: true, tokenPrefix: true, createdAt: true, patientId: true, branchId: true, department: { select: { name: true, branch: { select: { timezone: true } } } }, provider: { select: { name: true, doctorProfile: { select: { qualification: true, registrationNumber: true } } } },
       encounter: { select: { encounterNumber: true, consultationKind: true } }, visit: { select: { visitNumber: true, patient: { select: { sex: true, dateOfBirth: true, mobile: true } } } },
     },
   }) : null;
