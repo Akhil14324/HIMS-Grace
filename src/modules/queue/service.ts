@@ -12,6 +12,7 @@ import { departmentAt, requireDoctor } from "@/modules/appointments/availability
 import { localParts, UPCOMING, zonedTime } from "@/modules/appointments/policy";
 import { moveAppointment, writableAppointment } from "@/modules/appointments/service";
 import { recordAudit } from "@/modules/audit/service";
+import { announce } from "@/modules/events/service";
 import { changeEncounter, endVisit, reassignEncounter, recordArrival, writableEncounter } from "@/modules/care/service";
 import { attendingPatient, patientLabels } from "@/modules/patients/service";
 import { getDb } from "@/server/db/client";
@@ -76,6 +77,7 @@ async function issue(
     ...by(actor), action: "queue.token_issued", outcome: "SUCCESS", entityType: "queue_entry", entityId: entry.id,
     patientId: input.patientId, branchId: input.branchId,
   }, tx);
+  await announce(tx, "queue", input.branchId, entry.id);
   return entry;
 }
 
@@ -248,6 +250,7 @@ async function updateEntry(
     ...by(actor), action, outcome: "SUCCESS", entityType: "queue_entry", entityId: entry.id,
     patientId: entry.patientId, branchId: entry.branchId,
   }, tx);
+  await announce(tx, "queue", entry.branchId, entry.id);
 }
 
 export async function queueAction(actor: Actor, id: string, action: string, version: number, reason = "") {
@@ -333,7 +336,7 @@ const consultationParts = async (tx: Prisma.TransactionClient, encounterId: stri
 };
 
 /** Another doctor's encounter is run only after taking it over, so that the record names who saw the patient. */
-function mustBeMine(actor: Actor, encounter: { providerId: string | null; provider: { name: string } | null }) {
+export function mustBeMine(actor: Actor, encounter: { providerId: string | null; provider: { name: string } | null }) {
   if (encounter.providerId && encounter.providerId !== actor.userId) {
     throw new Invalid(`This encounter is assigned to ${encounter.provider?.name}. Take it over first.`);
   }
@@ -365,11 +368,20 @@ export async function startConsultation(actor: Actor, encounterId: string) {
   });
 }
 
-export async function completeConsultation(actor: Actor, encounterId: string, finishVisit: boolean, note?: string) {
+/**
+ * Ends an encounter with its queue place, appointment and visit. The doctor's screen calls it through
+ * the consultation module, which signs the note and issues the prescription in `first`, before the
+ * encounter is frozen. Without `first` it only closes one left open from an earlier day.
+ */
+export async function completeConsultation(
+  actor: Actor, encounterId: string, finishVisit: boolean, note?: string,
+  first?: (tx: Prisma.TransactionClient) => Promise<void>,
+) {
   const encounter = await writableEncounter(actor, encounterId, "approve");
   mustBeMine(actor, encounter);
   await getDb().$transaction(async (tx) => {
     await lock(tx, "attend:" + encounter.patientId);
+    if (encounter.status === "IN_PROGRESS") await first?.(tx);
     await changeEncounter(tx, actor, encounter, "COMPLETED", note);
     const { entry, appointment } = await consultationParts(tx, encounter.id);
     if (entry) await updateEntry(tx, actor, entry, { status: "DONE", completedAt: new Date() }, "queue.completed");

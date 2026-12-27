@@ -1,11 +1,13 @@
 "use server";
 
+import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 
 import { runAction, type ActionState } from "@/modules/access/action";
+import { requireActor } from "@/modules/access/current";
+import { Invalid } from "@/modules/access/errors";
 import type { Actor } from "@/modules/access/service";
 
-import { REQUEST_LABEL } from "./policy";
 import * as work from "./service";
 
 type Work = (actor: Actor, field: (name: string) => string) => Promise<string | void>;
@@ -16,14 +18,57 @@ async function change(form: FormData, run: Work) {
   return state;
 }
 
-export async function requestService(_: ActionState, form: FormData) {
-  return change(form, async (actor, f) => {
-    const request = await work.raiseRequest(actor, {
-      serviceId: f("serviceId"), priority: f("priority"), key: f("key"), encounterId: f("encounterId"),
-    });
-    return request.status === "UNROUTED"
-      ? `Request ${request.number} saved, but no department can perform it yet. An administrator has to set that up.`
-      : `Request ${request.number} raised: ${REQUEST_LABEL[request.status].toLowerCase()}.`;
+export interface OrderState extends ActionState {
+  /** For the next order, once this one is sent. */
+  nextKey?: string;
+  /** The same test was asked for lately: the person may send it anyway. */
+  repeated?: boolean;
+}
+
+/** Sends the tests chosen on the order form, all at once. `items` is a JSON list. */
+export async function sendOrders(form: FormData): Promise<OrderState> {
+  let nextKey: string | undefined;
+  let repeated = false;
+  const state = await runAction(form, async (actor, f) => {
+    let items: unknown;
+    try {
+      items = JSON.parse(f("items"));
+    } catch { /* Said below. */ }
+    if (!Array.isArray(items)) throw new Invalid("Reload the page and try again.");
+    try {
+      const sent = await work.raiseRequests(actor, {
+        encounterId: f("encounterId"), key: f("key"), orderedById: f("orderedById") || undefined, repeatAnyway: f("repeatAnyway") === "on",
+        items: items.map((i: Record<string, unknown>) => ({ serviceId: String(i.serviceId ?? ""), priority: f("priority"), note: f("note"), quantity: Number(i.quantity) })),
+      });
+      nextKey = randomUUID();
+      const waiting = sent.filter((r) => r.status === "UNROUTED").map((r) => r.number);
+      const said = sent.length === 1 ? `Request ${sent[0].number} raised.` : `${sent.length} requests raised: ${sent.map((r) => r.number).join(", ")}.`;
+      return waiting.length ? `${said} No department can perform ${waiting.join(", ")} yet. An administrator has to set that up.` : said;
+    } catch (error) {
+      repeated = error instanceof work.AskedBefore;
+      throw error;
+    }
+  });
+  const id = form.get("encounterId");
+  if (typeof id === "string" && /^[0-9a-f-]{36}$/i.test(id)) revalidatePath(`/opd/encounters/${id}`);
+  return { ...state, nextKey, repeated };
+}
+
+/** For the order form, while typing. */
+export async function findTests(input: { encounterId: string; query: string; group: string }) {
+  const actor = await requireActor();
+  return typeof input?.query === "string" ? work.findTests(actor, { ...input, query: input.query.slice(0, 80) }) : [];
+}
+export type TestHit = Awaited<ReturnType<typeof findTests>>[number];
+
+export async function cancelRequest(_: ActionState, form: FormData) {
+  return change(form, async (actor, f) => { await work.cancelRequest(actor, f("id"), f("reason")); return "Cancelled."; });
+}
+
+export async function confirmOrders(_: ActionState, form: FormData) {
+  return change(form, async (actor) => {
+    const count = await work.confirmOrders(actor, form.getAll("id").filter((v): v is string => typeof v === "string"));
+    return `${count} confirmed.`;
   });
 }
 
