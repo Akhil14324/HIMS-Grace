@@ -91,7 +91,7 @@ export async function restrictedMedicines(actor: Actor) {
   const [items, doctors] = await Promise.all([
     getDb().item.findMany({
       where: { isRestricted: true, isActive: true }, orderBy: { name: "asc" }, take: 200,
-      select: { id: true, code: true, name: true, restrictedPrescribers: { where: { isActive: true, user }, select: { id: true, user: { select: { name: true, employeeId: true } } } } },
+      select: { id: true, code: true, name: true, restrictedPrescribers: { where: { isActive: true, user }, select: { id: true, user: { select: { id: true, name: true, employeeId: true } } } } },
     }),
     getDb().user.findMany({ where: user, select: { id: true, name: true, employeeId: true }, orderBy: { name: "asc" }, take: 500 }),
   ]);

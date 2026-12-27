@@ -10,7 +10,7 @@ import { requireActor } from "@/modules/access/current";
 import { permits } from "@/modules/access/service";
 import { ADMIN_LINKS, found } from "@/modules/administration/links";
 import { requireUser } from "@/modules/identity/service";
-import { SETTINGS, type SettingKey } from "@/modules/settings/catalogue";
+import { SETTINGS, type SettingDefinition, type SettingKey } from "@/modules/settings/catalogue";
 
 export const metadata: Metadata = { title: "Administration" };
 
@@ -24,7 +24,7 @@ export default async function AdministrationPage({ searchParams }: PageProps<"/a
   const groups = q ? allowed.map((g) => ({ ...g, links: g.links.filter((l) => found(q, g.group, l.title, l.about, l.words)) })).filter((g) => g.links.length) : allowed;
   const installation = permits(actor, "setting", "update", {});
   const settings = q && permits(actor, "setting", "update")
-    ? (Object.keys(SETTINGS) as SettingKey[]).filter((k) => (installation || SETTINGS[k].scope !== "installation") && found(q, SETTINGS[k].group, SETTINGS[k].label, "help" in SETTINGS[k] ? SETTINGS[k].help : "", k))
+    ? (Object.keys(SETTINGS) as SettingKey[]).filter((k) => (installation || SETTINGS[k].scope !== "installation") && found(q, SETTINGS[k].group, SETTINGS[k].label, (SETTINGS[k] as SettingDefinition).help, k))
     : [];
 
   return (

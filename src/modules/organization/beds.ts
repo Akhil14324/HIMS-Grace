@@ -108,3 +108,7 @@ export async function updateBed(actor: Actor, id: string, input: { locationId: s
     return { id };
   });
 }
+
+/** For choosing a bed type on another screen. Names only; the caller has checked the hospital. */
+export const bedTypeNames = (hospitalId: string) =>
+  getDb().bedType.findMany({ where: { hospitalId, isActive: true }, select: { id: true, name: true }, orderBy: { name: "asc" } });
