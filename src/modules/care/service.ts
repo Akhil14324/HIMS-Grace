@@ -356,6 +356,12 @@ export async function endVisit(tx: Prisma.TransactionClient, actor: Actor, visit
   return true;
 }
 
+/** Opens an ended in-patient visit again, when its discharge is undone. A completed encounter stays closed; `joinDepartment` starts a new one. */
+export async function reopenVisit(tx: Prisma.TransactionClient, actor: Actor, visit: InpatientVisit) {
+  await tx.visit.update({ where: { id: visit.id }, data: { status: "OPEN", endedAt: null, version: { increment: 1 }, updatedById: actor.userId } });
+  await recordAudit({ ...by(actor), action: "visit.reopened", outcome: "SUCCESS", entityType: "visit", entityId: visit.id, patientId: visit.patientId, branchId: visit.branchId }, tx);
+}
+
 export async function completeVisit(actor: Actor, id: string, reason?: string) {
   const access = await authorize(actor, "visit", "update");
   const visit = uuid(id)
