@@ -90,7 +90,7 @@ async function prefill(actor: Actor, a: AdmissionRow, reports: Report[]): Promis
     outcome: "", causeOfDeath: "", diedAt: "", results: reports, noMedicines: false,
     earlier: before.map((b) => ({ name: b.description, decision: "", note: "" })),
     // Written down again as they are. Warnings are asked and answered afresh.
-    takeHome: current.filter((p) => p.status === "ISSUED").flatMap((p) => p.lines.filter((l) => !l.stoppedAt).map((l) => ({ ...l.form, quantity: "", quantityTyped: false, overrideReason: "", acknowledged: false }))),
+    takeHome: current.filter((p) => p.status === "ISSUED").flatMap((p) => p.lines.filter((l) => !l.stoppedAt).map((l) => ({ ...l.form, ...(l.form.quantityTyped ? { quantity: "", quantityTyped: false } : {}), overrideReason: "", acknowledged: false }))),
   };
 }
 
