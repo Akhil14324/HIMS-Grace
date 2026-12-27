@@ -17,8 +17,9 @@ import { getDb } from "@/server/db/client";
 import { lock } from "@/server/db/lock";
 
 import { balanceOf, lockAccount, openAccount, payerAt, postCharge } from "./accounts";
-import { consultationFee, COUNTER_KINDS } from "./consultation";
+import { consultationFee } from "./consultation";
 import { D, lineAmounts, paise, reversalAmounts, sum, ZERO, type Amount } from "./money";
+import { COUNTER_KINDS } from "./policy";
 import { amountOf, billAndPay, requestApproval, startedCharges, takePayment, type Tender } from "./service";
 import { accountInReach } from "./views";
 

@@ -20,9 +20,6 @@ import { amountOf, takePayment } from "./service";
 type Tx = Prisma.TransactionClient;
 const uuid = (value: string) => /^[0-9a-f-]{36}$/i.test(value);
 
-export const CLAIM_LABEL: Record<ClaimStatus, string> = {
-  PREAUTH_REQUESTED: "Pre-authorisation asked", PREAUTH_APPROVED: "Pre-authorised", SUBMITTED: "Claim sent", SETTLED: "Settled", REJECTED: "Rejected",
-};
 const OPEN: ClaimStatus[] = ["PREAUTH_REQUESTED", "PREAUTH_APPROVED", "SUBMITTED"];
 
 const audit = (tx: Tx, actor: Actor, action: string, claim: { id: string }, account: { patientId: string | null; branchId: string }) =>

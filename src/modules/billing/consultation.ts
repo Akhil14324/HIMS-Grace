@@ -10,15 +10,10 @@ import { getDb } from "@/server/db/client";
 
 import { chargeLeft, openAccount, payerAt, postCharge, reverseCharge } from "./accounts";
 import { ZERO } from "./money";
+import { KIND_LABEL } from "./policy";
 
 type Tx = Prisma.TransactionClient;
 const SOURCE = "encounter";
-
-export const KIND_LABEL: Record<ConsultationKind, string> = {
-  FIRST: "First visit", FOLLOW_UP: "Follow-up", EMERGENCY: "Emergency", INPATIENT: "In-patient visit", CROSS: "Cross consultation",
-};
-/** What a counter may choose. */
-export const COUNTER_KINDS: ConsultationKind[] = ["FIRST", "FOLLOW_UP", "EMERGENCY"];
 
 export interface FeeQuestion {
   patientId: string;

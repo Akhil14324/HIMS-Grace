@@ -1,7 +1,7 @@
 /** What the billing screens and prints show. Every read is limited in SQL to the caller's reach. */
 import "server-only";
 
-import type { ApprovalKind, BillHeading, Prisma } from "@/generated/prisma/client";
+import type { BillHeading, Prisma } from "@/generated/prisma/client";
 import type { Access } from "@/modules/access/policy";
 import { Invalid } from "@/modules/access/errors";
 import { auditDenied, authorize, permits, requireAtBranch, type Actor } from "@/modules/access/service";
@@ -370,7 +370,3 @@ export async function opCard(actor: Actor, visitId: string) {
   const label = (await patientLabels(actor, [place.patientId])).get(place.patientId);
   return { ...place, encounterId: place.encounterId, patient: label ? place.visit.patient : null, name: label ? `${label.name} · ${label.uhid}` : "Patient not open to your role" };
 }
-
-export const APPROVAL_LABEL: Record<ApprovalKind, string> = {
-  CONCESSION: "Concession", DUE: "Due", REFUND: "Refund", CANCELLATION: "Cancellation", CREDIT_LIMIT: "Credit limit", DISCHARGE_OVERRIDE: "Discharge without settling",
-};
