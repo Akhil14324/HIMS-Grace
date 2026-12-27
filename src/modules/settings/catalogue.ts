@@ -50,6 +50,8 @@ export const SETTINGS = define({
 
   "nursing.assessmentHours": { group: "Nursing", label: "First medical assessment within (hours)", type: "integer", default: 24, min: 1, max: 72, scope: "hospital" },
   "nursing.showAmounts": { group: "Nursing", label: "Nurses see amounts on the running bill", type: "boolean", default: false, scope: "hospital" },
+  "nursing.vitalsHours": { group: "Nursing", label: "Vital signs due every (hours)", type: "integer", default: 6, min: 1, max: 24, scope: "hospital" },
+  "nursing.criticalVitalsHours": { group: "Nursing", label: "Vital signs due every (hours), intensive care", type: "integer", default: 1, min: 1, max: 24, scope: "hospital" },
   "theatre.safetySignIn": { group: "Theatre", label: "Checklist before anaesthesia", type: "list", default: ["Patient identity confirmed", "Site and procedure confirmed", "Consent signed", "Known allergies checked", "Blood thinners checked", "Anaesthesia equipment checked"], scope: "hospital" },
   "theatre.safetyTimeOut": { group: "Theatre", label: "Checklist before the first cut", type: "list", default: ["Team introduced", "Patient, site and procedure confirmed aloud", "Antibiotic given if needed", "Images available if needed"], scope: "hospital" },
   "theatre.safetySignOut": { group: "Theatre", label: "Checklist before leaving", type: "list", default: ["Procedure recorded", "Instrument and swab count correct", "Specimen labelled", "Recovery concerns told to the ward"], scope: "hospital" },
