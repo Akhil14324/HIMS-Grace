@@ -9,6 +9,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import { ACTION_LETTERS, RESOURCES, ROLES, type Action, type Resource } from "@/modules/access/catalogue";
 import { AccessDenied, loadActor, permits, requirePermission } from "@/modules/access/service";
+import { patientWhere } from "@/modules/access/policy";
 import { listAudit } from "@/modules/audit/review";
 import { listEncounters, listVisits } from "@/modules/care/service";
 import {
@@ -146,6 +147,13 @@ describe("every role, against the matrix in the plan", () => {
     await expect(requirePermission(who, "visit", "create", B)).rejects.toThrow(AccessDenied);
     const denial = await db().auditLog.findFirst({ where: { requestId: who.requestId, outcome: "DENIED" } });
     expect(denial).toMatchObject({ action: "access.denied", actorId: who.userId, metadata: { permission: "visit:create" } });
+  });
+
+  it("a filter with no grants matches nothing, also beside other conditions", async () => {
+    const nobody = { userId: randomUUID(), grants: [], emergencyPatientIds: [] };
+    expect(await db().patient.count()).toBeGreaterThan(0);
+    expect(await db().patient.count({ where: { AND: [patientWhere(nobody), {}] } })).toBe(0);
+    expect(await db().patient.count({ where: { AND: [patientWhere(nobody), { sex: { not: "OTHER" } }] } })).toBe(0);
   });
 
   it("refuses a user with no role before any query runs", async () => {
