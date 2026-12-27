@@ -39,6 +39,7 @@ export default async function PricesPage({ searchParams }: PageProps<"/administr
     browsePrices(actor, { listId: list.id, branchId: branch?.id, packages, q, missing, page: Number(param(raw, "page")) }),
     thing ? priceHistory(actor, list.id, thing) : [],
   ]);
+  const now = new Date();
   const here = { ...keep, page: String(found.page) };
   const time = (at: Date) => dateTimeIn(at, hospital.timezone);
 
@@ -76,6 +77,7 @@ export default async function PricesPage({ searchParams }: PageProps<"/administr
                 {history.map((h) => (
                   <li key={h.id} className="py-1">
                     {rupees(h.amount)} · {h.branch?.name ?? "whole hospital"} · {h.withdrawn ? `planned for ${time(h.effectiveFrom)}, replaced or taken back` : `from ${time(h.effectiveFrom)}${h.effectiveTo ? ` until ${time(h.effectiveTo)}` : ""}`} · {h.by ?? "set up with the system"}
+                    {!h.withdrawn && h.effectiveFrom <= now && (!h.effectiveTo || h.effectiveTo > now) && <ActionForm action={actions.endPrice} hidden={{ id: h.id }} submit="Remove this price" variant="outline" />}
                   </li>
                 ))}
                 {!history.length && <li className="py-1 text-muted-foreground">No price has been set in this list.</li>}
@@ -106,7 +108,6 @@ export default async function PricesPage({ searchParams }: PageProps<"/administr
                         <TextField label="From (empty: now)" name="from" type="date" className="w-36" aria-label={`Date the new price of ${r.name} starts`} />
                       </ActionForm>
                       <Link className="pb-1 underline" href={withParams(PATH, here, { history: r.id })}>History</Link>
-                      {r.now && <ActionForm action={actions.endPrice} hidden={{ id: r.now.id }} submit="Remove price" variant="outline" />}
                     </div>
                   </TableCell>
                 </TableRow>
