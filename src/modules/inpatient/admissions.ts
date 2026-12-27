@@ -96,6 +96,11 @@ export async function listAdvice(actor: Actor, branchId: string) {
   return rows.map((r) => ({ ...r, patient: labels.get(r.patientId) ?? null }));
 }
 
+/** Only the number, for the bed board. */
+export async function countAdvice(actor: Actor, branchId: string) {
+  return getDb().admissionRequest.count({ where: { branchId, status: "REQUESTED", visit: visitWhere(await authorize(actor, "admission", "read")) } });
+}
+
 /** For the consultation page: what was advised from an encounter, and the choices for advising. */
 export async function adviceOf(actor: Actor, encounterId: string) {
   const access = await authorize(actor, "admission", "read");
