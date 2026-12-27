@@ -45,10 +45,10 @@ export function ReportEditor({ id, version, start, templates, correcting, reason
         <option value="">Choose…</option>
         {templates.map((t) => <option key={t.name} value={t.name}>{t.name}</option>)}
       </SelectField>
-      {correcting && <TextField label="Reason for the correction" name="reason" required maxLength={300} defaultValue={reason} className="w-96 max-w-full" />}
+      {correcting && <TextField label="Reason for the correction" name="reason" required maxLength={300} defaultValue={reason} className="w-72 sm:w-96" />}
       {PARTS.map(([name, label, rows]) => (
         <label key={name} className="flex flex-col gap-1 text-sm font-medium">{label}
-          <Textarea name={name} rows={rows} defaultValue={start[name]} className="font-normal" />
+          <Textarea name={name} rows={rows} defaultValue={start[name]} className={`font-normal ${name === "findings" ? "min-h-56" : ""}`} />
         </label>
       ))}
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="urgent" defaultChecked={start.urgent} /> Urgent finding: the doctor must be told before signing</label>

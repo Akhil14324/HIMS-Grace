@@ -11,7 +11,7 @@ import { addDays, dateTimeIn, isDate, localParts, parseClock, zonedTime } from "
 import { recordAudit } from "@/modules/audit/service";
 import { orderPaid, ordersPaid } from "@/modules/billing/gates";
 import { announce } from "@/modules/events/service";
-import { ageInDays, OPEN_TASK } from "@/modules/laboratory/policy";
+import { OPEN_TASK } from "@/modules/laboratory/policy";
 import { patientLabels, searchPatients } from "@/modules/patients/service";
 import { countCopy, letterheadOf } from "@/modules/printing/service";
 import { currentOf, recordFor, saveDraft, type Content } from "@/modules/records/service";
@@ -117,7 +117,7 @@ export async function findScanOrders(actor: Actor, branchId: string, query: stri
   if (typed.length < 2 || typed.length > 80) return [];
   const patients = await searchPatients(actor, query);
   const rows = await findOrders("radiology", departments, branchId, { OR: [
-    { patientId: { in: patients.map((p) => p.id) } }, { request: { OR: [{ number: typed }, { imagingStudy: { number: { endsWith: typed } } }] } },
+    { patientId: { in: patients.map((p) => p.id) } }, { request: { OR: [{ number: typed }, { imagingStudy: { number: { endsWith: typed, mode: "insensitive" } } }] } },
   ] });
   const labels = await patientLabels(actor, rows.map((r) => r.patientId));
   return rows.filter((r) => labels.has(r.patientId)).map((r) => ({
@@ -130,7 +130,7 @@ const roomsOf = (order: Order) => getDb().location.findMany({
   where: { branchId: order.branchId, departmentId: order.destinationDepartmentId, type: "ROOM", isActive: true }, select: { id: true, name: true }, orderBy: { name: "asc" },
 });
 const ageOf = (order: Order, at: Date) =>
-  ageText(order.patient.dateOfBirth ? ageInDays(order.patient.dateOfBirth, localParts(at, order.request.branch.timezone).date) : null);
+  ageText(order.patient.dateOfBirth, localParts(at, order.request.branch.timezone).date);
 
 /** One order with its booking, form, report and the templates to start from. */
 export async function openScan(actor: Actor, requestId: string) {

@@ -91,7 +91,7 @@ export default async function BookPage({ searchParams }: PageProps<"/appointment
               hidden={{ patientId: patient.id, departmentId, providerId, date, followUpOfId: followUp, requestKey: randomUUID() }}
             >
               <SlotFields slots={slots} />
-              <TextField label="Reason for the appointment" name="reason" required maxLength={300} className="w-96 max-w-full" />
+              <TextField label="Reason for the appointment" name="reason" required maxLength={300} className="w-72 sm:w-96" />
             </ActionForm>
           </CardContent>
         </Card>

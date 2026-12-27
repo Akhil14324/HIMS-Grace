@@ -30,7 +30,7 @@ function ResultForm({ work, submit, reason }: { work: Open; submit: string; reas
   const zone = work.order.request.branch.timezone;
   return (
     <ActionForm keep action={actions.saveResults} hidden={{ id: work.order.request.id, version: work.draft?.version ?? 0 }} submit={submit} className="flex flex-col items-start gap-3">
-      {reason && <TextField label="Reason for the correction" name="reason" required maxLength={300} defaultValue={work.draft?.reason ?? ""} className="w-96 max-w-full" />}
+      {reason && <TextField label="Reason for the correction" name="reason" required maxLength={300} defaultValue={work.draft?.reason ?? ""} className="w-72 sm:w-96" />}
       <ul className="w-full divide-y text-sm" aria-label="Lines of the test">
         {work.lines.map((l) => (
           <li key={l.id} className="grid gap-x-4 gap-y-1 py-2 sm:grid-cols-[12rem_10rem_1fr_12rem] sm:items-center">
@@ -52,7 +52,7 @@ function ResultForm({ work, submit, reason }: { work: Open; submit: string; reas
       </ul>
       <div className="flex flex-wrap gap-3">
         <TextField label="Method (optional)" name="method" maxLength={120} defaultValue={work.content?.method ?? ""} />
-        <TextField label="Comment on the report (optional)" name="comment" maxLength={1000} defaultValue={work.content?.comment ?? ""} className="w-96 max-w-full" />
+        <TextField label="Comment on the report (optional)" name="comment" maxLength={1000} defaultValue={work.content?.comment ?? ""} className="w-72 sm:w-96" />
       </div>
       <p className="text-xs text-muted-foreground">For a line that could not be measured, write &quot;{NOT_DONE}&quot;.</p>
     </ActionForm>
@@ -133,8 +133,8 @@ export default async function LabOrderPage({ params }: PageProps<"/laboratory/or
             {drafted.comment && <p className="whitespace-pre-wrap text-sm">{drafted.comment}</p>}
             <Notices rows={request.criticalNotices} zone={zone} requestId={request.id} action={actions.tell} open
               needed={drafted.criticalAt && !told ? "Critical value. Tell the doctor or nurse now, and record it here. It cannot be signed before that." : null} />
-            {work.maySign ? <ActionForm action={actions.sign} hidden={{ id: request.id, version: draft.version }} submit="Sign report" />
-              : <p className="text-sm text-muted-foreground">A Pathologist signs the report.</p>}
+            {!work.maySign ? <p className="text-sm text-muted-foreground">A Pathologist signs the report.</p>
+              : (!drafted.criticalAt || told) && <ActionForm action={actions.sign} hidden={{ id: request.id, version: draft.version }} submit="Sign report" />}
           </CardContent>
         </Card>
       )}

@@ -122,7 +122,7 @@ export async function findLabOrders(actor: Actor, branchId: string, query: strin
   const patients = await searchPatients(actor, query);
   const rows = await findOrders("laboratory", laboratories, branchId, { OR: [
     { patientId: { in: patients.map((p) => p.id) } },
-    { request: { OR: [{ number: typed }, { sampleRequests: { some: { sample: { number: { endsWith: typed } } } } }] } },
+    { request: { OR: [{ number: typed }, { sampleRequests: { some: { sample: { number: { endsWith: typed, mode: "insensitive" } } } } }] } },
   ] });
   const labels = await patientLabels(actor, rows.map((r) => r.patientId));
   return rows.filter((r) => labels.has(r.patientId)).map((r) => ({
@@ -294,6 +294,7 @@ async function parametersOf(serviceId: string, keep: string[], db: Tx = getDb())
 }
 
 const liveSample = (order: Order) => order.request.sampleRequests.map((s) => s.sample).find((s) => s.status !== "REJECTED") ?? null;
+const ageOf = (order: Order, at: Date) => ageText(order.patient.dateOfBirth, localParts(at, order.request.branch.timezone).date);
 const ageDaysOf = (order: Order, at: Date) => (order.patient.dateOfBirth ? ageInDays(order.patient.dateOfBirth, localParts(at, order.request.branch.timezone).date) : null);
 
 /** The last signed value of each line in the patient's other reports. */
@@ -331,7 +332,7 @@ export async function openLabOrder(actor: Actor, requestId: string) {
   const ageDays = ageDaysOf(order, sample?.createdAt ?? new Date());
   return {
     order, samples, sample, recordId: record?.id ?? null, draft: current.draft, signed: current.signed, versions: current.versions,
-    content: shown ?? null, paymentDue: due.get(requestId)?.paid === false, age: ageText(ageDays), maySign: permits(actor, "result", "approve", { branchId: order.branchId, departmentId: order.destinationDepartmentId }),
+    content: shown ?? null, paymentDue: due.get(requestId)?.paid === false, age: ageOf(order, sample?.createdAt ?? new Date()), maySign: permits(actor, "result", "approve", { branchId: order.branchId, departmentId: order.destinationDepartmentId }),
     state: labStateOf({ status: order.status, samples: samples.map((s) => s.status), versions: current.versions.map((v) => v.status) }),
     lines: parameters.map((p) => ({
       id: p.id, name: p.name, unit: p.unit, kind: p.kind, choices: p.choices, range: rangeText(rangeFor(p.ranges, { sex: order.patient.sex, ageDays }) ?? { low: null, high: null, textValue: null }),
@@ -393,7 +394,7 @@ export async function saveResults(actor: Actor, requestId: string, input: Result
     const lines = results.map((r) => r.line);
     const content: LabContent = {
       test: order.service.name, outsideLab: order.service.labTestSetup!.outsideLab, sampleNumber: sample.number, sampleType: sample.sampleType,
-      collectedAt: sample.createdAt.toISOString(), receivedAt: sample.receivedAt?.toISOString() ?? null, age: ageText(ageDays),
+      collectedAt: sample.createdAt.toISOString(), receivedAt: sample.receivedAt?.toISOString() ?? null, age: ageOf(order, sample.createdAt),
       method: short(input.method, 120), comment: short(input.comment, 1000), lines,
       criticalAt: !critical(lines) ? null : last?.criticalAt && critical(last.lines) === critical(lines) && last.sampleNumber === sample.number ? last.criticalAt : new Date().toISOString(),
     };

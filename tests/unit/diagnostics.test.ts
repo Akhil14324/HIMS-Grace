@@ -38,7 +38,8 @@ describe("laboratory values", () => {
 
   it("counts ages in days and words, and converts units", () => {
     expect(ageInDays(new Date("2026-12-01"), "2026-12-26")).toBe(25);
-    expect([ageText(1), ageText(200), ageText(12_500), ageText(null)]).toEqual(["1 day", "6 months", "34 years", "age unknown"]);
+    expect(ageText(null, "2026-12-27")).toBe("age unknown");
+    expect(["2026-12-26", "2026-06-10", "1992-12-27", "1992-12-28"].map((born) => ageText(new Date(born), "2026-12-27"))).toEqual(["1 day", "6 months", "34 years", "33 years"]);
     expect([inSecondUnit(100, 0.0555), inSecondUnit(null, 2)]).toEqual(["5.55", null]);
   });
 });

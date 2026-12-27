@@ -58,7 +58,7 @@ export default async function ScanPage({ params }: PageProps<"/radiology/orders/
           <p>Ordered by {(request.orderedBy ?? request.requestedBy).name}, {order.sourceDepartment.name}, {dateTimeIn(request.createdAt, zone)} · {request.number}</p>
           <p>Reason: {request.clinicalNote ?? "none written"}</p>
           <p>Diagnosis: {scan.diagnoses.map((d) => `${d.description} (${d.kind.toLowerCase()})`).join("; ") || "none recorded"}</p>
-          {study && <p>{[study.number, study.room?.name, study.scheduledStart && `booked ${dateTimeIn(study.scheduledStart, zone)}`, study.performedAt && `done ${dateTimeIn(study.performedAt, zone)}`, study.filmsUsed !== null && `${study.filmsUsed} films`].filter(Boolean).join(" · ")}</p>}
+          {study && <p>{[study.number, study.room?.name, study.scheduledStart && `booked ${dateTimeIn(study.scheduledStart, zone)}`, study.performedAt && `done ${dateTimeIn(study.performedAt, zone)}`, study.filmsUsed !== null && `${study.filmsUsed} film${study.filmsUsed === 1 ? "" : "s"}`].filter(Boolean).join(" · ")}</p>}
           {!!yes.length && <p role="note" className="font-medium">Answered yes: {yes.join(" ")}{safety?.remark ? ` ${safety.remark}` : ""}</p>}
         </CardContent>
       </Card>
@@ -83,7 +83,7 @@ export default async function ScanPage({ params }: PageProps<"/radiology/orders/
                     {["no", "yes"].map((a) => <label key={a} className="flex items-center gap-1"><input type="radio" name={`answer:${i}`} value={a} required /> {a === "no" ? "No" : "Yes"}</label>)}
                   </fieldset>
                 ))}
-                <TextField label="Remark (optional)" name="remark" maxLength={300} className="w-96 max-w-full" />
+                <TextField label="Remark (optional)" name="remark" maxLength={300} className="w-72 sm:w-96" />
               </ActionForm>
             )}
             <details open={state === "TO_BOOK"}>

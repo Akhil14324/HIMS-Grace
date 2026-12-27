@@ -25,7 +25,7 @@ export function CorrectForm({ encounterId, initial, version, mode }: { encounter
       {Object.entries({ encounterId, mode, noteVersion: version, medicines: "[]" }).map(([name, value]) => <input key={name} type="hidden" name={name} value={value} />)}
       {NOTE_KEYS.map((k) => <NoteText key={k} name={k} note={note} onChange={setNote} />)}
       <DiagnosisRows rows={note.diagnoses} onChange={(diagnoses) => setNote({ ...note, diagnoses })} />
-      {mode === "correct" && <TextField label="Reason for the correction" name="reason" required maxLength={300} className="w-96 max-w-full" />}
+      {mode === "correct" && <TextField label="Reason for the correction" name="reason" required maxLength={300} className="w-72 sm:w-96" />}
       <Button type="submit" size="sm" className="self-start" disabled={pending}>{mode === "correct" ? "Sign the correction" : "Sign note"}</Button>
       {state.error && <p role="alert" className="text-sm text-destructive">{state.error}</p>}
       {state.message && <p role="status" className="text-sm text-muted-foreground">{state.message}</p>}

@@ -24,8 +24,8 @@ export function ReferralForm({ encounterId, requestKey, form, zone }: { encounte
       <SelectField label="How urgent" name="urgency" defaultValue="ROUTINE">
         <option value="ROUTINE">Routine</option><option value="URGENT">Urgent</option><option value="EMERGENCY">Emergency</option>
       </SelectField>
-      <TextField label="Reason for the referral" name="reason" required maxLength={500} className="w-80 max-w-full" />
-      <TextField label="Notes (optional)" name="notes" maxLength={1000} className="w-80 max-w-full" />
+      <TextField label="Reason for the referral" name="reason" required maxLength={500} className="w-72 sm:w-80" />
+      <TextField label="Notes (optional)" name="notes" maxLength={1000} className="w-72 sm:w-80" />
       {!!form.records.length && (
         <fieldset className="basis-full text-sm">
           <legend className="font-medium">Send along</legend>

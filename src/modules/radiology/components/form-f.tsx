@@ -25,7 +25,7 @@ export function FormFSection({ requestId, form, start, maySign, zone }: {
       <ActionForm keep action={actions.saveFormF} hidden={{ id: requestId, version: form?.version ?? 0 }} submit="Save Form F" className="flex flex-wrap items-end gap-3">
         <p className="basis-full">{L.patientName}: {start.patientName} · {L.age}: {start.age} <span className="text-muted-foreground">(from the patient record)</span></p>
         <TextField label={L.relativeName} name="relativeName" defaultValue={v.relativeName} maxLength={120} />
-        <TextField label={L.address} name="address" defaultValue={v.address} maxLength={300} className="w-80 max-w-full" />
+        <TextField label={L.address} name="address" defaultValue={v.address} maxLength={300} className="w-72 sm:w-80" />
         <TextField label={L.livingSons} name="livingSons" defaultValue={v.livingSons} inputMode="numeric" maxLength={2} className="w-28" />
         <TextField label={L.livingDaughters} name="livingDaughters" defaultValue={v.livingDaughters} inputMode="numeric" maxLength={2} className="w-28" />
         <TextField label={L.referredBy} name="referredBy" defaultValue={v.referredBy} maxLength={120} />

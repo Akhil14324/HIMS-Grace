@@ -23,7 +23,7 @@ export function BillingFinder() {
           start(async () => setHits(await search(query)));
         }}
       >
-        <TextField label="Patient ID, name, mobile, or a bill, receipt or account number" value={query} onChange={(e) => setQuery(e.target.value)} maxLength={80} className="w-80 max-w-full" />
+        <TextField label="Patient ID, name, mobile, or a bill, receipt or account number" value={query} onChange={(e) => setQuery(e.target.value)} maxLength={80} className="w-72 sm:w-80" />
         <Button type="submit" size="sm" variant="outline" disabled={pending || query.trim().length < 2}>Find</Button>
       </form>
       {hits && (

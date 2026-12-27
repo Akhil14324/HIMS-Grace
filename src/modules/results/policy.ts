@@ -49,10 +49,12 @@ export const FLAG: Record<ResultFlag, string> = {
   NORMAL: "Normal", LOW: "Low", HIGH: "High", CRITICAL_LOW: "Critical low", CRITICAL_HIGH: "Critical high", ABNORMAL: "Abnormal",
 };
 
-/** Age in words on a day: days for a newborn, months for an infant, then years. */
-export function ageText(days: number | null): string {
-  if (days === null) return "age unknown";
+/** Age in words on a calendar date ("2026-12-27"): days for a newborn, months under two years, then years. */
+export function ageText(dateOfBirth: Date | null, onDate: string): string {
+  if (!dateOfBirth) return "age unknown";
+  const on = new Date(`${onDate}T00:00:00Z`);
+  const days = Math.floor((on.getTime() - dateOfBirth.getTime()) / 86_400_000);
   if (days < 60) return `${days} day${days === 1 ? "" : "s"}`;
-  if (days < 730) return `${Math.floor(days / 30.44)} months`;
-  return `${Math.floor(days / 365.25)} years`;
+  const months = (on.getUTCFullYear() - dateOfBirth.getUTCFullYear()) * 12 + on.getUTCMonth() - dateOfBirth.getUTCMonth() - (on.getUTCDate() < dateOfBirth.getUTCDate() ? 1 : 0);
+  return months < 24 ? `${months} months` : `${Math.floor(months / 12)} years`;
 }

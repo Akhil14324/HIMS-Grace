@@ -6,7 +6,6 @@ import { requireActor } from "@/modules/access/current";
 import { dateTimeIn, localParts } from "@/modules/appointments/policy";
 import { requireUser } from "@/modules/identity/service";
 import { barcodePath } from "@/modules/laboratory/barcode";
-import { ageInDays } from "@/modules/laboratory/policy";
 import { sampleLabels } from "@/modules/laboratory/service";
 import { PrintButton } from "@/modules/patients/components/print-button";
 import { ageText } from "@/modules/results/policy";
@@ -15,6 +14,8 @@ import { orRefused } from "@/modules/results/refused";
 export const metadata: Metadata = { title: "Sample labels" };
 
 const HEIGHT = 34;
+/** The year and running number, "26-27-000042": unique in the branch, found by the laboratory's search, and short enough for wide bars. */
+const SCANNED = 12;
 
 export default async function SampleLabelsPage({ searchParams }: PageProps<"/print/samples">) {
   await requireUser();
@@ -30,14 +31,13 @@ export default async function SampleLabelsPage({ searchParams }: PageProps<"/pri
         <span>Label size 70 × 35 mm. Fictional data only.</span>
       </div>
       {labels.map((s) => {
-        const { path, width } = barcodePath(s.number, HEIGHT);
-        const age = ageText(s.patient.dateOfBirth ? ageInDays(s.patient.dateOfBirth, localParts(s.createdAt, s.branch.timezone).date) : null);
+        const { path, width } = barcodePath(s.number.slice(-SCANNED), HEIGHT);
+        const age = ageText(s.patient.dateOfBirth, localParts(s.createdAt, s.branch.timezone).date);
         const requests = s.sampleRequests.map((r) => r.serviceRequest);
         return (
           <section key={s.id} aria-label={`Label ${s.number}`} className="mb-4 flex h-[35mm] w-[70mm] break-after-page flex-col justify-between overflow-hidden border border-dashed border-black/40 p-[1.5mm] text-[8pt] leading-tight print:mb-0 print:border-0">
             <p className="truncate font-bold">{s.patient.givenName} {s.patient.familyName}</p>
             <p className="truncate">{s.patient.uhid} · {age} · {s.patient.sex.toLowerCase()}{requests.some((r) => r.priority !== "ROUTINE") ? " · URGENT" : ""}</p>
-            {/* As wide as the label, so that the thinnest bar is a quarter of a millimetre. */}
             <svg role="img" aria-label={`Barcode of ${s.number}`} viewBox={`0 0 ${width} ${HEIGHT}`} preserveAspectRatio="none" className="h-[11mm] w-full" shapeRendering="crispEdges"><path d={path} fill="black" /></svg>
             <p className="font-mono font-bold">{s.number}{s.copy > 1 ? " (copy)" : ""}</p>
             <p className="truncate">{s.sampleType} · {dateTimeIn(s.createdAt, s.branch.timezone)}</p>
