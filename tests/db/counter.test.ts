@@ -110,7 +110,7 @@ describe("a new visit at the counter", () => {
     const strict = await payer({ letterRequired: true });
     await expect(save({ payerId: strict.id, tenders: [] })).rejects.toThrow(/letter number/);
     const inpatientOnly = await payer({ allowsOp: false });
-    await expect(save({ payerId: inpatientOnly.id, tenders: [] })).rejects.toThrow(/does not cover/);
+    await expect(save({ payerId: inpatientOnly.id, tenders: [] })).rejects.toThrow(/does not pay for out-patients/);
   });
 
   it("an emergency may pay later, and is seen at once", async () => {

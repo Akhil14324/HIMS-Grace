@@ -472,32 +472,55 @@ export async function addCashEntry(actor: Actor, input: { branchId: string; isIn
 
 // ───── Payer ─────
 
-/** From now on this payer pays. Charges already made keep the payer and price they had. */
-export async function setPayer(tx: Tx, actor: Actor, accountId: string, input: { payerId: string; coverageId?: string | null }) {
-  await lockAccount(tx, accountId);
-  const account = await tx.patientAccount.findUniqueOrThrow({ where: { id: accountId }, include: { branch: { select: { hospitalId: true } }, visit: { select: { type: true } } } });
-  const payer = input.payerId ? await tx.payer.findFirst({ where: { id: input.payerId, hospitalId: account.branch.hospitalId, isActive: true } }) : null;
+/** The payer an account may have, with the patient's policy. Empty means the patient pays. */
+export async function payerFor(
+  tx: Tx, hospitalId: string, patientId: string | null, input: { payerId: string; coverageId?: string | null }, inPatient = false,
+) {
+  const payer = input.payerId ? await tx.payer.findFirst({ where: { id: input.payerId, hospitalId, isActive: true } }) : null;
   if (input.payerId && !payer) throw new Invalid("Choose a payer of this hospital.");
-  if (payer && !(account.visit?.type === "INPATIENT" ? payer.allowsIp : payer.allowsOp)) throw new Invalid("This payer does not cover this kind of visit.");
-  const coverage = input.coverageId && account.patientId ? await tx.patientCoverage.findFirst({
-    where: { id: input.coverageId, isActive: true, OR: [{ patientId: account.patientId }, { patient: { mergedIntoId: account.patientId } }] },
+  if (payer && !(inPatient ? payer.allowsIp : payer.allowsOp)) throw new Invalid(`This payer does not pay for ${inPatient ? "in-patients" : "out-patients"}.`);
+  const coverage = input.coverageId && patientId ? await tx.patientCoverage.findFirst({
+    where: { id: input.coverageId, isActive: true, OR: [{ patientId }, { patient: { mergedIntoId: patientId } }] },
   }) : null;
   if (input.coverageId && !coverage) throw new Invalid("That policy is not on this patient's record.");
   if (coverage?.payerId && coverage.payerId !== payer?.id) throw new Invalid("That policy belongs to another payer.");
   if (payer?.letterRequired && !coverage?.letterNumber) throw new Invalid("This payer needs a letter number on the patient's policy.");
+  return payer;
+}
+
+/** From now on this payer pays. Charges already made keep the payer and price they had. */
+export async function setPayer(tx: Tx, actor: Actor, accountId: string, input: { payerId: string; coverageId?: string | null }) {
+  await lockAccount(tx, accountId);
+  const account = await tx.patientAccount.findUniqueOrThrow({ where: { id: accountId }, include: { branch: { select: { hospitalId: true } }, visit: { select: { type: true } } } });
+  const payer = await payerFor(tx, account.branch.hospitalId, account.patientId, input, account.visit?.type === "INPATIENT");
   const now = new Date();
   const current = await payerAt(accountId, now, tx);
-  if ((current?.payerId ?? "") === (payer && payer.type !== "SELF" ? payer.id : "") && (current?.coverageId ?? "") === (coverage?.id ?? "")) return account;
+  if ((current?.payerId ?? "") === (payer && payer.type !== "SELF" ? payer.id : "") && (current?.coverageId ?? "") === (input.coverageId ?? "")) return account;
   await tx.accountPayer.updateMany({ where: { accountId, effectiveTo: null }, data: { effectiveTo: now } });
-  if (payer) await tx.accountPayer.create({ data: { accountId, payerId: payer.id, coverageId: coverage?.id ?? null, effectiveFrom: now, createdById: actor.userId } });
+  if (payer) await tx.accountPayer.create({ data: { accountId, payerId: payer.id, coverageId: input.coverageId || null, effectiveFrom: now, createdById: actor.userId } });
   await audit(tx, actor, "account.payer_changed", "patient_account", accountId, account);
   await announce(tx, "billing", account.branchId, accountId);
   return account;
 }
 
-export async function changePayer(actor: Actor, accountId: string, input: { payerId: string; coverageId?: string | null }) {
+export async function changePayer(actor: Actor, accountId: string, input: { payerId: string; coverageId?: string | null }, given?: Tx) {
   await accountFor(actor, accountId, "billing", "create");
-  return getDb().$transaction((tx) => setPayer(tx, actor, accountId, input));
+  return given ? setPayer(given, actor, accountId, input) : getDb().$transaction((tx) => setPayer(tx, actor, accountId, input));
+}
+
+/** How much an in-patient may owe before the bill shows a warning. Set within the person's own approval limit. */
+export async function setCreditLimit(actor: Actor, accountId: string, input: { amount: Numeric; version: number }) {
+  const account = await accountFor(actor, accountId, "approval", "approve");
+  const amount = amountOf(input.amount, "Credit limit");
+  return getDb().$transaction(async (tx) => {
+    if (!(await approvalLimits(tx, actor, account.branchId))({ kind: "CREDIT_LIMIT", amount, percent: null })) throw new Invalid("This is above your approval limit.");
+    const { count } = await tx.patientAccount.updateMany({
+      where: { id: accountId, version: input.version, status: "OPEN" }, data: { creditLimit: amount, version: { increment: 1 }, updatedById: actor.userId },
+    });
+    if (!count) throw new Invalid("Someone else changed this account, or it is closed. Reload and try again.");
+    await audit(tx, actor, "account.credit_limit", "patient_account", accountId, account);
+    await announce(tx, "billing", account.branchId, accountId);
+  });
 }
 
 export { ZERO };

@@ -515,6 +515,13 @@ export async function listEncounterRequests(actor: Actor, encounterId: string) {
   return rows;
 }
 
+/** Everything asked for during a visit, such as an admission, from any department. */
+export async function listVisitRequests(actor: Actor, visitId: string) {
+  const rows = await requestsFor(actor, { visitId });
+  await viewed(actor, rows.length, rows[0]?.patientId);
+  return rows;
+}
+
 export async function listPatientRequests(actor: Actor, patientId: string) {
   // A merged record's history belongs to the survivor.
   const rows = await requestsFor(actor, { patient: { OR: [{ id: patientId }, { mergedIntoId: patientId }] } });

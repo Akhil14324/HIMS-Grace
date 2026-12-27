@@ -99,8 +99,8 @@ async function coverOf(tx: Tx, input: NewCharge, quantity: Amount, at: Date) {
   return null;
 }
 
-/** Adds a charge, or returns the one this source already has. */
-export async function postCharge(tx: Tx, actorId: string, input: NewCharge) {
+/** Adds a charge, or returns the one this source already has. Without an actor, a background job made it. */
+export async function postCharge(tx: Tx, actorId: string | null, input: NewCharge) {
   await lockAccount(tx, input.accountId);
   const source = { sourceType: input.source.type, sourceId: input.source.id, sourceLine: input.source.line ?? "" };
   const existing = await tx.charge.findFirst({ where: { ...source, reversesId: null } });
