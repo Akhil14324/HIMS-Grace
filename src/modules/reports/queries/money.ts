@@ -115,25 +115,26 @@ const creditNotes: Report = {
   order: "1 DESC, 2 DESC",
 };
 
-/** Owed since: the first charge after the account last stood at nothing or in credit. */
+/** Billed amounts only, as on the Dues screen. Owed since: the first bill after the account last stood at nothing or in credit. */
 const dues: Report = {
-  key: "dues", title: "Dues outstanding", group: "Cash", who: WHO.money, filters: [], about: "What patients owe now, counted from the first charge not covered by a payment. Payers' dues are in Payer receivables.",
+  key: "dues", title: "Dues outstanding", group: "Cash", who: WHO.money, filters: [], about: "What patients owe now on bills already issued. Payers' dues are in Payer receivables.",
   by: { account: "Account", age: "Age" },
   columns: (by) => by === "age" ? [text("label", "Owed for"), count("accounts", "Accounts"), money("owed", "Owed")]
-    : [date("since", "Owed since"), number("days", "Days"), ACCOUNT, ...PERSON, text("status", "Account is"), money("charged", "Charged"), money("paid", "Paid"), money("owed", "Owed")],
+    : [date("since", "Owed since"), number("days", "Days"), ACCOUNT, ...PERSON, text("status", "Account is"), money("billed", "Billed"), money("paid", "Paid"), money("owed", "Owed")],
   sql: (q) => {
-    const rows = S`WITH paid AS (SELECT y."accountId", sum(${signed}) AS "paid" FROM payment y WHERE y."branchId" = ${q.branchId}::uuid AND y."payerId" IS NULL GROUP BY 1),
-      owing AS (
-        SELECT a."id", sum(c."patientAmount") AS "charged", coalesce(max(paid."paid"), 0) AS "paid" FROM patient_account a JOIN charge c ON c."accountId" = a."id" LEFT JOIN paid ON paid."accountId" = a."id"
-        WHERE a."branchId" = ${q.branchId}::uuid GROUP BY a."id" HAVING sum(c."patientAmount") > coalesce(max(paid."paid"), 0)),
-      running AS (
-        SELECT c."accountId", c."id", c."occurredAt", sum(c."patientAmount") OVER (PARTITION BY c."accountId" ORDER BY c."occurredAt", c."id") - o."paid" AS "due" FROM owing o JOIN charge c ON c."accountId" = o."id"),
-      tail AS (SELECT "accountId", "occurredAt", count(*) FILTER (WHERE "due" <= 0) OVER (PARTITION BY "accountId" ORDER BY "occurredAt" DESC, "id" DESC) AS "settled" FROM running),
-      since AS (SELECT "accountId", min("occurredAt") AS "since" FROM tail WHERE "settled" = 0 GROUP BY 1),
-      due AS (SELECT o.*, o."charged" - o."paid" AS "owed", ${dayOf(q, S`s."since"`)} AS "since", ${q.today}::date - ${dayOf(q, S`s."since"`)} AS "days" FROM owing o JOIN since s ON s."accountId" = o."id")`;
+    const rows = S`WITH paid AS (SELECT y."accountId", sum(${signed}) AS "paid" FROM payment y JOIN patient_account a ON a."id" = y."accountId" WHERE a."branchId" = ${q.branchId}::uuid AND y."payerId" IS NULL GROUP BY 1),
+      line AS (
+        SELECT c."accountId", c."id", coalesce(b."createdAt", n."createdAt") AS "at", c."patientAmount" FROM patient_account a JOIN charge c ON c."accountId" = a."id"
+          LEFT JOIN bill_line l ON l."chargeId" = c."id" LEFT JOIN bill b ON b."id" = l."billId" LEFT JOIN credit_note_line m ON m."chargeId" = c."id" LEFT JOIN credit_note n ON n."id" = m."creditNoteId"
+        WHERE a."branchId" = ${q.branchId}::uuid AND (b."id" IS NOT NULL OR n."id" IS NOT NULL)),
+      owing AS (SELECT l."accountId", sum(l."patientAmount") AS "billed", coalesce(max(p."paid"), 0) AS "paid" FROM line l LEFT JOIN paid p USING ("accountId") GROUP BY 1 HAVING sum(l."patientAmount") > coalesce(max(p."paid"), 0)),
+      running AS (SELECT l."accountId", l."id", l."at", sum(l."patientAmount") OVER (PARTITION BY l."accountId" ORDER BY l."at", l."id") - o."paid" AS "due" FROM owing o JOIN line l USING ("accountId")),
+      tail AS (SELECT "accountId", "at", count(*) FILTER (WHERE "due" <= 0) OVER (PARTITION BY "accountId" ORDER BY "at" DESC, "id" DESC) AS "settled" FROM running),
+      due AS (SELECT o.*, o."billed" - o."paid" AS "owed", s."since", ${q.today}::date - s."since" AS "days" FROM owing o
+        JOIN (SELECT "accountId", (min("at") AT TIME ZONE ${q.tz})::date AS "since" FROM tail WHERE "settled" = 0 GROUP BY 1) s USING ("accountId"))`;
     return q.by === "age"
       ? S`${rows} SELECT CASE WHEN "days" <= 7 THEN '1. Up to 7 days' WHEN "days" <= 30 THEN '2. 8 to 30 days' WHEN "days" <= 90 THEN '3. 31 to 90 days' ELSE '4. Over 90 days' END AS "label", count(*) AS "accounts", sum("owed") AS "owed" FROM due GROUP BY 1`
-      : S`${rows} SELECT d."since", a."number" AS "account", a."id" AS "accountId", d."days", ${CUSTOMER}, lower(a."status"::text) AS "status", d."charged", d."paid", d."owed" FROM due d JOIN patient_account a ON a."id" = d."id" ${joinPatient(S`a."patientId"`)}`;
+      : S`${rows} SELECT d."since", a."number" AS "account", a."id" AS "accountId", d."days", ${CUSTOMER}, a."status"::text AS "status", d."billed", d."paid", d."owed" FROM due d JOIN patient_account a ON a."id" = d."accountId" ${joinPatient(S`a."patientId"`)}`;
   },
   order: (by) => (by === "age" ? "1" : "1, 2"),
 };

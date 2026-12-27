@@ -25,7 +25,8 @@ const HEAD: Who[] = [{ needs: [["payment", "approve"]], at: "branch" }, { needs:
 /** One of these must hold. Whoever reads staff accounts as well as visits runs a hospital or a department. */
 export const WHO = {
   money: HEAD,
-  counter: [...HEAD, { needs: [["payment", "read"]], at: "own" }],
+  // The same people as on the cash screen: whoever corrects bills sees every counter.
+  counter: [...HEAD, { needs: [["payment", "read"], ["billing", "update"]], at: "branch" }, { needs: [["payment", "read"]], at: "own" }],
   manage: [{ needs: [["visit", "read"], ["user", "read"]], at: "department" }],
   hospital: [{ needs: [["admission", "read"], ["user", "read"]], at: "hospital" }],
   beds: [{ needs: [["admission", "read"]], at: "branch" }],
@@ -70,7 +71,7 @@ export interface Column {
   /** Left out, on screen and in files, for people without this permission in the whole branch. */
   needs?: [Resource, Action];
   /** What is behind the figure: another report with these filters, an account or a visit. */
-  link?: { to: "account" | "visit" } | { to: "report"; key: (row: Row) => string | null; with?: (row: Row) => Record<string, string | null> };
+  link?: { to: "account" } | { to: "visit" } | { to: "report"; key: (row: Row) => string | null; with?: (row: Row) => Record<string, string | null> };
 }
 
 export interface Report {
