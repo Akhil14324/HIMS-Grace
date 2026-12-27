@@ -20,7 +20,7 @@ async function register(page: Page) {
   await page.getByLabel("Given name", { exact: true }).fill(given);
   await page.getByLabel("Family name").fill("Testcase");
   await page.getByLabel("Sex").selectOption("FEMALE");
-  await page.getByLabel("or age in years").fill("41");
+  await page.getByLabel("or age", { exact: true }).fill("41");
   await page.getByLabel("Mobile", { exact: true }).fill(`9${randomInt(100_000_000, 999_999_999)}`);
   await page.getByRole("button", { name: "Register patient" }).click();
   await expect(page.getByRole("status")).toContainText("Patient ID is HSP-");

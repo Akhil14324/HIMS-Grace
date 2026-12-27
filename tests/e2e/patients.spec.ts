@@ -29,7 +29,7 @@ test("reception registers, is warned of duplicates, and asks for a merge an admi
     await page.getByLabel("Given name", { exact: true }).fill(given);
     await page.getByLabel("Family name").fill("Testcase");
     await page.getByLabel("Sex").selectOption("FEMALE");
-    await page.getByLabel("or age in years").fill("9");
+    await page.getByLabel("or age", { exact: true }).fill("9");
     await page.getByLabel("Mobile", { exact: true }).fill(mobile);
     await page.getByRole("button", { name: "Register patient" }).click();
   };

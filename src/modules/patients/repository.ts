@@ -94,7 +94,8 @@ export async function directoryScoped(access: Access, filters: Filters, page: nu
   }
   const where: Prisma.PatientWhereInput = { AND: [
     patientWhere(access),
-    { status: filters.status ? (filters.status as "ACTIVE") : { not: "MERGED" } },
+    // A merged record is one with a survivor (the database insists), and that column has an index to count by.
+    filters.status ? { status: filters.status as "ACTIVE" } : { mergedIntoId: null },
     filters.sex ? { sex: filters.sex as "FEMALE" } : {},
     filters.branchId ? { registeredBranchId: filters.branchId } : {},
     filters.q ? await meant(filters.q) : {},
@@ -219,7 +220,8 @@ export async function possibleDuplicates(
   if (input.mobile) add(await db.patient.findMany({ where: { mobile: input.mobile }, select: { id: true }, take: 10 }), "Same mobile number");
 
   const born = input.dateOfBirth?.toISOString().slice(0, 10) ?? null;
-  // "%" (at least 0.3 alike) lets the index do most of the work; the stricter test follows.
+  // "%" lets the index do most of the work. The setting makes it as strict as the test after it, for this transaction.
+  await db.$executeRaw`SELECT set_config('pg_trgm.similarity_threshold', '0.5', true)`;
   add(await db.$queryRaw<{ id: string }[]>`
     SELECT p.id FROM patient p
     WHERE ${FULL_NAME} % lower(${input.name}) AND similarity(${FULL_NAME}, lower(${input.name})) >= 0.5

@@ -42,7 +42,7 @@ export function DemographicsFields({ values = {}, choices, withAge = false }: { 
       {withAge && (
         <>
           <TextField label="or age" name="age" inputMode="numeric" maxLength={5} className="w-20" />
-          <SelectField label="in" name="ageUnit" defaultValue="years" style={{ minWidth: "6rem" }}>{AGE_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}</SelectField>
+          <SelectField label="Age in" name="ageUnit" defaultValue="years" style={{ minWidth: "6rem" }}>{AGE_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}</SelectField>
         </>
       )}
       <TextField label="Mobile" name="mobile" inputMode="tel" maxLength={20} defaultValue={values.mobile ?? ""} />
