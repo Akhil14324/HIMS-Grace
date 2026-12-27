@@ -52,7 +52,7 @@ export function RegisterForm() {
               </li>
             ))}
           </ul>
-          <TextField label="If this is a different person, say why" name="duplicateReason" maxLength={300} className="w-72 sm:w-96" />
+          <TextField label="If this is a different person, say why" name="duplicateReason" maxLength={300} className="w-96 max-w-full" />
         </div>
       )}
       {state.error && <p role="alert" className="text-sm text-destructive">{state.error}</p>}

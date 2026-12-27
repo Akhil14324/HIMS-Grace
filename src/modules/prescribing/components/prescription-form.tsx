@@ -34,7 +34,7 @@ export function PrescriptionForm({ place, path, choices, initial = [], version =
     }}>
       {Object.entries({ ...place, path, version, replaces: replaces ?? "" }).map(([name, value]) => <input key={name} type="hidden" name={name} value={value} />)}
       <MedicineRows place={place} value={lines} onChange={setLines} choices={choices} warnings={warnings} onWarnings={setWarnings} replacing={replaces} />
-      {replaces && <TextField label="Reason for the change" name="reason" required maxLength={300} className="w-72 sm:w-96" />}
+      {replaces && <TextField label="Reason for the change" name="reason" required maxLength={300} className="w-96 max-w-full" />}
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" size="sm" disabled={pending || !lines.length || open > 0}>{replaces ? "Issue the corrected prescription" : "Issue prescription"}</Button>
         {open > 0 && <span className="text-sm text-muted-foreground">Answer the warnings first.</span>}
