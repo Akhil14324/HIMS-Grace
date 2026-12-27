@@ -39,7 +39,7 @@ export default async function AdmissionPage({ params, searchParams }: PageProps<
   ];
   return (
     <>
-      <LiveRefresh topics={["bed", "ward", "order", "billing"]} branch={admission.branchId} />
+      <LiveRefresh topics={["bed", "ward", "order", "billing", "pharmacy"]} branch={admission.branchId} />
       <PageHeader title={`${patient.givenName} ${patient.familyName ?? ""}`.trim()} description={`${patient.uhid} · ${age} · ${patient.sex.toLowerCase()} · ${admission.number}`}>
         <InpatientNav actor={actor} />
       </PageHeader>
