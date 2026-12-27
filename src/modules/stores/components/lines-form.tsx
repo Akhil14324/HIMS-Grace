@@ -98,7 +98,7 @@ export function LinesForm({ action, submit, draft, hidden, columns, initial = []
                     </td>
                   ))}
                   {total && <td className="p-1 text-right tabular-nums">{TOTALS[total](l).toFixed(2)}</td>}
-                  <td className="p-1"><Button type="button" size="sm" variant="ghost" aria-label={`Remove ${l.name}`} onClick={() => setLines((all) => all.filter((x) => x.key !== l.key))}>Remove</Button></td>
+                  <td className="p-1"><Button type="button" size="sm" variant="ghost" aria-label={`Remove ${l.name}`} onClick={() => setLines((all) => all.filter((x) => x.key !== l.key))}>×</Button></td>
                 </tr>
               ))}
             </tbody>

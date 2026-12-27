@@ -40,9 +40,9 @@ export async function find(actor: Actor, typed: string): Promise<Found[]> {
   if (q.length < 3) return [];
   const stores = (await storesFor(actor, "update")).filter((s) => s.kind === "PHARMACY"), branchIds = [...new Set(stores.map((s) => s.branchId))];
   if (!branchIds.length) return [];
-  const number = q.toUpperCase(), when = (d: Date | null) => d?.toLocaleDateString("en-IN", { day: "2-digit", month: "short", timeZone: "Asia/Kolkata" }) ?? "";
+  const number = { equals: q, mode: "insensitive" as const }, when = (d: Date | null) => d?.toLocaleDateString("en-IN", { day: "2-digit", month: "short", timeZone: "Asia/Kolkata" }) ?? "";
   const [prescription, sale, people] = await Promise.all([
-    prescriptionByNumber(number, branchIds),
+    prescriptionByNumber(q, branchIds),
     getDb().pharmacySale.findFirst({ where: { branchId: { in: branchIds }, isConsumption: false, OR: [{ number }, { account: { bills: { some: { number, series: "PHB" } } } }] }, orderBy: { createdAt: "desc" }, select: { id: true, number: true, createdAt: true } }),
     searchPatients(actor, q),
   ]);

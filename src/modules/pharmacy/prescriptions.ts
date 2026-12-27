@@ -49,7 +49,7 @@ export const prescriptionsOf = (patientIds: string[], branchIds: string[]) => ge
   where: { patientId: { in: patientIds }, branchId: { in: branchIds }, status: "ISSUED" }, select: { id: true, number: true, issuedAt: true, patientId: true, doctor: { select: { name: true } } }, orderBy: { issuedAt: "desc" }, take: 30,
 });
 export const prescriptionByNumber = (number: string, branchIds: string[]) => getDb().prescription.findFirst({
-  where: { number, branchId: { in: branchIds }, status: "ISSUED" }, select: { id: true, number: true, issuedAt: true, patientId: true, doctor: { select: { name: true } } },
+  where: { number: { equals: number, mode: "insensitive" }, branchId: { in: branchIds }, status: "ISSUED" }, select: { id: true, number: true, issuedAt: true, patientId: true, doctor: { select: { name: true } } },
 });
 
 /** Said before the patient is checked: a prescription no longer in force does not open its patient either. */

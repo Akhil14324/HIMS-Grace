@@ -31,7 +31,7 @@ export default async function PharmacyPage() {
       <PharmacyFinder />
       {!home.stores.length && <Empty>No pharmacy store of this branch is open to you. An administrator sets that up.</Empty>}
       {home.stores.length > 0 && !home.counter && <Section title="Your cash counter is closed" note="Open it before taking cash. Other ways of paying work without it."><OpenCounterForm branchId={branch.id} /></Section>}
-      <div className="grid gap-4 xl:grid-cols-2">
+      <div className="grid items-start gap-4 xl:grid-cols-2">
         <Section title={`Prescriptions (${home.prescriptions.length})`} note="Issued in the last 7 days and not fully given. In-patients come through ward requests.">
           {home.prescriptions.length ? <ul className="divide-y">{home.prescriptions.map((p) => (
             <li key={p.id} className="flex flex-wrap items-center gap-x-3 py-1.5"><Link className="underline" href={`/pharmacy/sale?prescription=${p.id}`}>{p.patient} · {p.uhid}</Link><span className="text-muted-foreground">{p.number} · {p.doctor}</span>{p.started && <Badge variant="outline">Partly given</Badge>}<span className="ml-auto text-muted-foreground">{dateTimeIn(p.issuedAt, branch.timezone)}</span></li>

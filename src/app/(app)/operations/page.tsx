@@ -25,7 +25,7 @@ export default async function OperationsPage() {
       <LiveRefresh topics={["stock"]} branch={branch.id} />
       <ItemFinder />
       {!work.stores.length && <Empty>No store of this branch is open to you.</Empty>}
-      <div className="grid gap-4 xl:grid-cols-2">
+      <div className="grid items-start gap-4 xl:grid-cols-2">
         <Section title={`Requests to issue (${work.requests.length})`} note="Departments waiting for items.">
           {work.requests.length ? (
             <ul className="divide-y">{work.requests.map((r) => (
