@@ -7,19 +7,20 @@ import "server-only";
 
 import type { Prisma } from "@/generated/prisma/client";
 import { Invalid } from "@/modules/access/errors";
-import { encounterWhere } from "@/modules/access/policy";
-import { AccessDenied, auditDenied, authorize, permits, type Actor } from "@/modules/access/service";
+import { encounterWhere, visitWhere } from "@/modules/access/policy";
+import { AccessDenied, auditDenied, authorize, permits, requireAtBranch, type Actor } from "@/modules/access/service";
 import { addDays, localParts } from "@/modules/appointments/policy";
 import { recordAudit } from "@/modules/audit/service";
 import { payerAt } from "@/modules/billing/accounts";
 import { clinicalVisits, writableEncounter } from "@/modules/care/service";
 import { clinicalSummary } from "@/modules/patients/service";
 import type { MedicineLine } from "@/modules/prescribing/policy";
-import { issueDraftIn, prescribingPlace, prescriptionsOf, savePrescriptionDraftIn, type Prescribing } from "@/modules/prescribing/service";
+import { issueDraftIn, issuedIn, prescribingPlace, prescriptionsOf, savePrescriptionDraftIn, type Prescribing } from "@/modules/prescribing/service";
 import * as queue from "@/modules/queue/service";
 import { currentOf, recordFor, saveDraft, signDraft, takeDraft, type Content } from "@/modules/records/service";
 import { hasUnansweredReferral } from "@/modules/referrals/service";
 import { settingOf } from "@/modules/settings/service";
+import { VITAL_KEYS, vitalsText, type VitalKey } from "@/modules/vitals/policy";
 import { vitalsOf } from "@/modules/vitals/service";
 import { getDb } from "@/server/db/client";
 import { lock } from "@/server/db/lock";
@@ -272,6 +273,12 @@ async function earlierVisits(actor: Actor, patientId: string, exceptId?: string)
   }));
 }
 
+/** The latest reading of an encounter the caller has already been allowed to open. */
+async function readingOf(encounterId: string) {
+  const row = await getDb().vitalReading.findFirst({ where: { encounterId, status: "ACTIVE" }, orderBy: { recordedAt: "desc" } });
+  return row && vitalsText(Object.fromEntries(VITAL_KEYS.map((k) => [k, row[k] === null ? null : Number(row[k])])) as Record<VitalKey, number | null>);
+}
+
 /** One encounter's note, medicines and readings, for reading only. Authors may always open their own. */
 export async function readNote(actor: Actor, encounterId: string) {
   const permitted = await clinicalVisits(actor);
@@ -288,7 +295,7 @@ export async function readNote(actor: Actor, encounterId: string) {
     return null;
   }
   const [prescriptions, vitals] = await Promise.all([
-    prescriptionsOf(actor, { encounterId }), vitalsOf(actor, { patientId: encounter.patientId, take: 100 }),
+    issuedIn(encounterId), readingOf(encounterId),
     recordAudit({ ...by(actor), action: "note.view", outcome: "SUCCESS", entityType: "encounter", entityId: encounterId, patientId: encounter.patientId }),
   ]);
   const versions = encounter.clinicalRecords[0]?.clinicalRecordVersions ?? [];
@@ -300,10 +307,56 @@ export async function readNote(actor: Actor, encounterId: string) {
     diagnoses: encounter.diagnoses, signed, draft: draft ? { note: asNote(draft.content), version: draft.version } : null,
     /** The caller signed it, so the caller may correct it. */
     mayCorrect: signed[0]?.authorId === actor.userId && permits(actor, "encounter", "approve"),
-    prescriptions: prescriptions.filter((p) => p.status === "ISSUED"), vitals: vitals.filter((v) => v.encounterId === encounterId),
+    prescriptions, vitals,
   };
 }
 export type NoteView = NonNullable<Awaited<ReturnType<typeof readNote>>>;
+
+/**
+ * What a printed prescription shows. Besides those who may read the note, the pharmacy, billing and
+ * Reception may print it: the patient holds the same paper. For them it is always a copy.
+ */
+export async function prescriptionPaper(actor: Actor, encounterId: string) {
+  const clinical = permits(actor, "encounter", "read") && permits(actor, "clinical-history", "read");
+  const encounter = uuid(encounterId) ? await getDb().encounter.findFirst({
+    where: { id: encounterId, status: "COMPLETED" },
+    select: { branchId: true, patientId: true, encounterNumber: true, startedAt: true, endedAt: true, department: { select: { name: true, branch: { select: { timezone: true } } } }, visit: { select: { id: true, visitNumber: true, isConfidential: true, patient: { select: patientRow } } },
+      clinicalRecords: { where: { type: "OP_NOTE" }, select: { clinicalRecordVersions: { where: { status: "SIGNED" }, orderBy: { number: "desc" }, take: 1 } } },
+      provider: { select: { name: true, doctorProfile: { select: { registrationNumber: true, qualification: true } } } } },
+  }) : null;
+  if (!encounter) {
+    await auditDenied(actor, "encounter", "read");
+    return null;
+  }
+  if (clinical) {
+    if (!(await readNote(actor, encounterId))) return null;
+  } else if (encounter.visit.isConfidential) {
+    await auditDenied(actor, "encounter", "read", encounter.patientId);
+    return null;
+  } else if (permits(actor, "dispensing", "read")) {
+    const reach = visitWhere(await authorize(actor, "dispensing", "read"));
+    if (!(await getDb().visit.count({ where: { AND: [{ id: encounter.visit.id }, reach] } }))) {
+      await auditDenied(actor, "dispensing", "read");
+      return null;
+    }
+  } else await requireAtBranch(actor, "visit", "create", encounter.branchId);
+  const [prescriptions, vitals] = await Promise.all([issuedIn(encounterId), readingOf(encounterId)]);
+  const signed = encounter.clinicalRecords[0]?.clinicalRecordVersions[0];
+  return {
+    branchId: encounter.branchId, patientId: encounter.patientId, zone: encounter.department.branch.timezone, department: encounter.department.name, visitNumber: encounter.visit.visitNumber,
+    at: encounter.endedAt ?? encounter.startedAt, patient: personOf(encounter.visit.patient), prescriptions, vitals, note: signed ? asNote(signed.content) : null, corrected: (signed?.number ?? 1) > 1,
+    doctor: { name: encounter.provider?.name ?? "—", registrationNumber: encounter.provider?.doctorProfile?.registrationNumber ?? null, qualification: encounter.provider?.doctorProfile?.qualification ?? null },
+    copyOnly: !clinical,
+  };
+}
+
+/** Prescriptions of a visit that Reception may print again for the patient. */
+export async function reprintable(actor: Actor, visit: { id: string; branchId: string }) {
+  await requireAtBranch(actor, "visit", "create", visit.branchId);
+  return getDb().encounter.findMany({
+    where: { visitId: visit.id, visit: { isConfidential: false }, prescriptions: { some: { status: "ISSUED" } }, status: "COMPLETED" }, select: { id: true, department: { select: { name: true } } },
+  });
+}
 
 /**
  * Diagnoses, medicines and advice of the last signed note of this patient in the same department.

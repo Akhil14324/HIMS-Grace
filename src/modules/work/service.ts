@@ -377,13 +377,13 @@ export async function visitOrders(actor: Actor, visitId: string) {
       orderedById: true, requestedById: true, sourceDepartmentId: true,
       service: { select: { name: true } }, requestedBy: { select: { name: true } }, orderedBy: { select: { name: true } },
       workItems: { select: { id: true, status: true, service: { select: { name: true } }, destinationDepartment: { select: { name: true } }, outcome: true, rejectionReason: true, cancelReason: true }, orderBy: { number: "asc" } },
-      clinicalRecords: { where: { type: { in: ["LAB_REPORT", "RADIOLOGY_REPORT"] }, clinicalRecordVersions: { some: { status: "SIGNED" } } }, select: { type: true } },
+      clinicalRecords: { where: { type: { in: ["LAB_REPORT", "RADIOLOGY_REPORT"] }, clinicalRecordVersions: { some: { status: "SIGNED" } } }, select: { id: true } },
     },
     orderBy: { createdAt: "desc" }, take: 50,
   });
   const mayUpdate = permits(actor, "work-item", "update");
   return rows.map(({ clinicalRecords, quantity, ...r }) => ({
-    ...r, quantity: Number(quantity), reported: clinicalRecords.length > 0,
+    ...r, quantity: Number(quantity), reportId: clinicalRecords[0]?.id ?? null,
     mayCancel: mayUpdate && (r.status === "ROUTED" || r.status === "UNROUTED") && r.workItems.every((t) => BEFORE_WORK.includes(t.status) || t.status === "REJECTED" || t.status === "CANCELLED")
       && ([r.requestedById, r.orderedById].includes(actor.userId) || departments.includes(r.sourceDepartmentId)),
   }));

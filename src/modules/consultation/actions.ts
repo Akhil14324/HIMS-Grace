@@ -11,7 +11,6 @@ import { timeIn } from "@/modules/appointments/policy";
 import { addAllergy as recordAllergy, addCondition as recordCondition, recordNoKnownAllergies } from "@/modules/patients/service";
 import { readRows } from "@/modules/prescribing/policy";
 import { startConsultation as start } from "@/modules/queue/service";
-import { vitalsText } from "@/modules/vitals/policy";
 
 import { asNote } from "./policy";
 import * as consultation from "./service";
@@ -117,7 +116,7 @@ export async function openEarlier(encounterId: string) {
     medicines: note.prescriptions.flatMap((p) => p.lines).map((l) => ({
       id: l.id, text: [l.medicineName, l.dose, l.timing, l.days && `${l.days} days`, l.food].filter(Boolean).join(", "), stopped: !!l.stoppedAt,
     })),
-    vitals: note.vitals[0] ? vitalsText(note.vitals[0]) : null,
+    vitals: note.vitals,
   };
 }
 export type EarlierNote = NonNullable<Awaited<ReturnType<typeof openEarlier>>>;

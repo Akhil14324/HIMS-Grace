@@ -458,14 +458,5 @@ async function found(where: Prisma.PrescriptionWhereInput, take = 50) {
 }
 export type PrescriptionView = Awaited<ReturnType<typeof prescriptionsOf>>[number];
 
-/**
- * For printing. Reception may reprint what the doctor issued, so whoever may check a patient in at
- * the branch gets issued ones too.
- */
-export async function printablePrescriptions(actor: Actor, encounter: { id: string; branchId: string }) {
-  if (permits(actor, "encounter", "read") || permits(actor, "dispensing", "read")) {
-    return (await prescriptionsOf(actor, { encounterId: encounter.id })).filter((p) => p.status === "ISSUED");
-  }
-  await requireAtBranch(actor, "visit", "create", encounter.branchId);
-  return found({ encounterId: encounter.id, status: "ISSUED" });
-}
+/** Issued prescriptions of an encounter, for a note or paper the caller has already been allowed to open. */
+export const issuedIn = (encounterId: string) => found({ encounterId, status: "ISSUED" });
