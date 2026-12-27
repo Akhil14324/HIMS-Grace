@@ -13,6 +13,7 @@ import { requireUser } from "@/modules/identity/service";
 import { shownBranch } from "@/modules/organization/current";
 import { myBranches } from "@/modules/organization/service";
 import { callNext } from "@/modules/queue/actions";
+import { ReadyReports } from "@/modules/results/components/ready-reports";
 
 export const metadata: Metadata = { title: "OPD" };
 
@@ -54,6 +55,7 @@ export default async function OpdPage({ searchParams }: PageProps<"/opd">) {
         <nav aria-label="Which patients" className="flex gap-3">{tab("Waiting", !done, { done: "0" })}{tab("Completed", done, { done: "1" })}</nav>
       </div>
       <DayTable rows={rows} zone={branch?.timezone ?? "Asia/Kolkata"} done={done} mayStart={doctor} mayCall={permits(actor, "queue", "update")} />
+      {doctor && permits(actor, "result", "read") && <ReadyReports actor={actor} />}
     </>
   );
 }

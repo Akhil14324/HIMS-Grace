@@ -56,12 +56,15 @@ export async function recordFor(tx: Tx, actorId: string, place: RecordPlace) {
 /** For documents there are many of: progress and nursing notes. */
 export const newRecord = (tx: Tx, actorId: string, place: RecordPlace) => tx.clinicalRecord.create({ data: { ...place, createdById: actorId } });
 
-/** Saves the draft, or starts one. `version` is the draft the person had open; 0 when there was none. */
-export async function saveDraft(tx: Tx, actorId: string, recordId: string, input: { content: Content; version: number; reason?: string }) {
+/**
+ * Saves the draft, or starts one. `version` is the draft the person had open; 0 when there was none.
+ * `shared` is for a department's report, which one person starts and another finishes.
+ */
+export async function saveDraft(tx: Tx, actorId: string, recordId: string, input: { content: Content; version: number; reason?: string; shared?: boolean }) {
   await lock(tx, `versions:${recordId}`);
   const { signed, draft } = await currentOf(recordId, tx);
   if (draft) {
-    if (draft.authorId !== actorId) throw new Invalid(`${draft.author.name} has a draft of this open.`);
+    if (!input.shared && draft.authorId !== actorId) throw new Invalid(`${draft.author.name} has a draft of this open.`);
     const { count } = await tx.clinicalRecordVersion.updateMany({
       where: { id: draft.id, version: input.version }, data: { content: input.content as Prisma.InputJsonValue, version: { increment: 1 }, ...(input.reason ? { reason: input.reason } : {}) },
     });
