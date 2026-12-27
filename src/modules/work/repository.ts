@@ -8,7 +8,7 @@ import { UNFINISHED } from "./policy";
 
 /** A request with the tasks the reader may see. */
 export const requestDetail = (visible: Prisma.WorkItemWhereInput) => ({
-  id: true, number: true, patientId: true, status: true, priority: true, createdAt: true,
+  id: true, number: true, patientId: true, status: true, priority: true, createdAt: true, clinicalNote: true,
   service: { select: { name: true } },
   branch: { select: { timezone: true } },
   sourceDepartment: { select: { name: true } },
@@ -18,12 +18,12 @@ export const requestDetail = (visible: Prisma.WorkItemWhereInput) => ({
     where: visible,
     orderBy: { number: "asc" as const },
     select: {
-      id: true, number: true, stepKey: true, status: true, version: true, dueAt: true,
+      id: true, number: true, visitId: true, stepKey: true, status: true, version: true, dueAt: true,
       destinationDepartmentId: true, sourceDepartmentId: true, requestedById: true,
       rejectionReason: true, cancelReason: true, outcome: true, completionNote: true,
       pendingOn: true, priority: true, createdAt: true, acceptedAt: true, completedAt: true,
       completedBy: { select: { name: true } },
-      service: { select: { name: true } },
+      service: { select: { name: true, labTestSetup: { select: { id: true } }, module: { select: { code: true } } } },
       destinationDepartment: { select: { name: true } },
       assignedUser: { select: { name: true } },
       workItemDocuments: { select: { id: true, documentType: true, isMandatory: true, satisfiedAt: true }, orderBy: { documentType: "asc" as const } },

@@ -13,12 +13,12 @@ import { getPatient } from "@/modules/patients/service";
 import { ageOn, CHILD_UNDER } from "@/modules/patients/policy";
 import { currentOf, recordFor, saveDraft, signDraft, type Content } from "@/modules/records/service";
 import { settingOf } from "@/modules/settings/service";
+import { recordVitals, vitalsOf, type TypedVitals } from "@/modules/vitals/service";
 import { listEncounterRequests, raiseRequest } from "@/modules/work/service";
 import { getDb } from "@/server/db/client";
 
 import { AIRWAY, ANAESTHESIA_LABEL, CONSENT_BY, CONSENTS, FITNESS, needsAnaesthetist, RISK_GRADES, STAGES, type SafetyAnswer, type TeamRole, type TheatreConsent } from "./policy";
 import { auditOf, bookingInReach, held, readinessOf, writable, type Booking } from "./service";
-import { recordVitals, type VitalsInput } from "./vitals";
 
 type Tx = Prisma.TransactionClient;
 const optional = (value: string | undefined, max = 2000) => {
@@ -44,7 +44,7 @@ export async function papersOf(actor: Actor, id: string) {
     db.procedureConsent.findMany({ where: { bookingId: id }, include: { obtainedBy: { select: { name: true } }, contact: { select: { name: true, relationship: true } } }, orderBy: { createdAt: "asc" } }),
     db.safetyChecklist.findMany({ where: { bookingId: id }, orderBy: { createdAt: "asc" } }),
     db.anaesthesiaRecord.findUnique({ where: { bookingId: id }, include: { anaesthetist: { select: { name: true } } } }),
-    db.vitalReading.findMany({ where: { surgeryBookingId: id, status: "ACTIVE" }, include: { recordedBy: { select: { name: true } } }, orderBy: { recordedAt: "desc" }, take: 50 }),
+    vitalsOf(actor, { surgeryBookingId: id, take: 50 }),
     readinessOf(db, b),
     settingOf(STAGES.SIGN_IN.setting, hospital), settingOf(STAGES.TIME_OUT.setting, hospital), settingOf(STAGES.SIGN_OUT.setting, hospital), settingOf("registration.languages", hospital),
   ]);
@@ -205,13 +205,11 @@ export async function saveAnaesthesia(actor: Actor, id: string, input: {
   });
 }
 
-export async function recordTheatreVitals(actor: Actor, id: string, input: Omit<VitalsInput, "place">) {
-  await writable(actor, id);
-  await getDb().$transaction(async (tx) => {
-    const b = await held(tx, id, ["IN_THEATRE", "RECOVERY"]);
-    const row = await recordVitals(tx, actor, { ...input, place: { patientId: b.patientId, visitId: b.visitId, admissionId: b.admissionId, surgeryBookingId: id } });
-    await done(tx, actor, "vitals", b, { readingId: row.id });
-  });
+/** Only while the patient is in theatre or recovery, by those who work there. */
+export async function recordTheatreVitals(actor: Actor, id: string, typed: TypedVitals) {
+  const b = await writable(actor, id);
+  if (b.status !== "IN_THEATRE" && b.status !== "RECOVERY") throw new Invalid("Readings are taken in theatre and in recovery.");
+  return recordVitals(actor, { surgeryBookingId: id }, typed);
 }
 
 // ───── Specimens ─────
@@ -232,7 +230,7 @@ export async function sendSpecimen(actor: Actor, id: string, input: { serviceId:
   if (!uuid(input.serviceId) || !(await laboratoryTests()).some((s) => s.id === input.serviceId)) throw new Invalid("Choose a laboratory test.");
   const encounter = await orderingEncounter(b);
   if (!encounter) throw new Invalid("There is no encounter in the surgical department to order from. Add one on the visit.");
-  return raiseRequest(actor, { serviceId: input.serviceId, priority: input.priority, key: input.key, encounterId: encounter.id, note: `Specimen from ${b.number}: ${specimen}` });
+  return raiseRequest(actor, { serviceId: input.serviceId, priority: input.priority, key: input.key, encounterId: encounter.id, orderedById: b.surgeryTeamMembers.find((m) => m.role === "SURGEON")?.userId, note: `Specimen from ${b.number}: ${specimen}` });
 }
 
 /** Laboratory orders sent since the surgery started. */

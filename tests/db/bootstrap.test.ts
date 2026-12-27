@@ -34,7 +34,7 @@ describe("production bootstrap", () => {
       });
     }
     const before = await counts();
-    const input = prompt("hims_test");
+    const input = prompt(new URL(url).pathname.slice(1));
     await runBootstrap(db, input, url, () => {});
     expect(await counts()).toEqual(before);
     expect(input.asked).toHaveLength(1); // No account details were asked for.

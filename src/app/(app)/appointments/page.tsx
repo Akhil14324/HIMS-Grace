@@ -4,6 +4,7 @@ import Link from "next/link";
 import { AccessDenied } from "@/components/shared/access-denied";
 import { SelectField, TextField } from "@/components/shared/fields";
 import { PageHeader } from "@/components/shared/page-header";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { requireActor } from "@/modules/access/current";
@@ -13,7 +14,7 @@ import { AppointmentTable, patientText } from "@/modules/appointments/components
 import { AppointmentsNav } from "@/modules/appointments/components/nav";
 import { PlaceFields } from "@/modules/appointments/components/place-fields";
 import { addDays, isDate, localParts, STATUS_LABEL, timeIn, WEEKDAYS, weekdayOf, weekStart, zonedTime } from "@/modules/appointments/policy";
-import { listAppointments } from "@/modules/appointments/service";
+import { followUpsToBook, listAppointments } from "@/modules/appointments/service";
 import { requireUser } from "@/modules/identity/service";
 import { shownBranch } from "@/modules/organization/current";
 import { PatientPicker } from "@/modules/patients/components/patient-picker";
@@ -53,6 +54,8 @@ export default async function AppointmentsPage({ searchParams }: PageProps<"/app
     ...(patient ? { newestFirst: true } : { from: zonedTime(first, 0, timeZone), to: zonedTime(addDays(first, days), 0, timeZone) }),
   }) : [];
 
+  const followUps = branch && permits(actor, "appointment", "create", { branchId: branch.id }) ? await followUpsToBook(actor, branch.id, timeZone) : [];
+
   const kept = Object.fromEntries(["branch", "departmentId", "providerId", "status"].map((n) => [n, q(n)]).filter(([, v]) => v));
   const href = (over: Record<string, string>) => `/appointments?${new URLSearchParams({ ...kept, view, date, ...over })}`;
   // Previous and Next move by the whole period on screen.
@@ -89,6 +92,23 @@ export default async function AppointmentsPage({ searchParams }: PageProps<"/app
           )}
         </CardContent>
       </Card>
+
+      {!!followUps.length && (
+        <details className="rounded-lg border p-3 text-sm">
+          <summary className="cursor-pointer font-medium">Follow-ups to book ({followUps.length})</summary>
+          <ul className="mt-2 divide-y" aria-label="Follow-ups to book">
+            {followUps.map((f) => f.patient && (
+              <li key={f.encounterId} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1">
+                <span className="font-medium">{long(f.day)}</span>{f.late && <Badge variant="destructive">Date passed</Badge>}
+                <span>{f.patient.name} · {f.patient.uhid}</span><span className="text-muted-foreground">{f.doctor}, {f.department}</span>
+                <Link className="underline sm:ml-auto" href={`/appointments/new?${new URLSearchParams({
+                  patient: f.patientId, branch: branch!.id, departmentId: f.departmentId, providerId: f.doctorId, date: f.late ? f.today : f.day, ...(f.appointmentId ? { followUp: f.appointmentId } : {}),
+                })}`}>Book for {f.patient.uhid}</Link>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
 
       <div className="flex flex-wrap items-center gap-4 text-sm">
         <nav aria-label="Calendar view" className="flex gap-3">

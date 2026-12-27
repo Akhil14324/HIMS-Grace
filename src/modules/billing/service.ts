@@ -7,11 +7,12 @@ import { requireAtBranch, type Actor } from "@/modules/access/service";
 import { recordAudit } from "@/modules/audit/service";
 import { announce } from "@/modules/events/service";
 import { settingOf } from "@/modules/settings/service";
+import * as work from "@/modules/work/service";
 import { getDb } from "@/server/db/client";
 import { lock } from "@/server/db/lock";
 import { nextNumber } from "@/server/db/number";
 
-import { balanceOf, lockAccount, payerAt, postCharge, reverseCharge } from "./accounts";
+import { balanceOf, lockAccount, payerAt, postCharge, takeBack, UNBILLED } from "./accounts";
 import { D, paise, sum, ZERO, type Amount, type Numeric } from "./money";
 
 type Tx = Prisma.TransactionClient;
@@ -27,8 +28,8 @@ export function amountOf(value: Numeric, label = "Amount"): Amount {
   return amount;
 }
 
-async function accountFor(actor: Actor, accountId: string, resource: "billing" | "payment" | "approval", action: "read" | "create" | "update" | "approve") {
-  const account = uuid(accountId) ? await getDb().patientAccount.findUnique({ where: { id: accountId } }) : null;
+async function accountFor(actor: Actor, accountId: string, resource: "billing" | "payment" | "approval", action: "read" | "create" | "update" | "approve", db: Tx = getDb()) {
+  const account = uuid(accountId) ? await db.patientAccount.findUnique({ where: { id: accountId } }) : null;
   if (!account) throw new Invalid("No such account.");
   await requireAtBranch(actor, resource, action, account.branchId);
   return account;
@@ -53,16 +54,16 @@ export async function issueBill(
   }
   const account = await tx.patientAccount.findUniqueOrThrow({ where: { id: accountId }, include: { visit: { select: { type: true } } } });
   const open = await tx.charge.findMany({
-    where: { accountId, billLine: null, creditNoteLine: null, ...(input.chargeIds ? { id: { in: input.chargeIds } } : {}) },
-    include: { reversals: { select: { total: true, id: true } } },
+    where: { accountId, ...UNBILLED, ...(input.chargeIds ? { AND: [{ OR: [{ id: { in: input.chargeIds } }, { kind: "CONCESSION" }] }] } : {}) },
+    include: { reversals: { select: { quantity: true } } },
   });
   // A charge taken back before billing goes on the bill with its reversal, so that the lines explain the total.
   const ids = new Set(open.map((c) => c.id));
-  const extra = await tx.charge.findMany({ where: { accountId, billLine: null, creditNoteLine: null, reversesId: { in: [...ids] } } });
+  const extra = await tx.charge.findMany({ where: { accountId, ...UNBILLED, reversesId: { in: [...ids] } } });
   const lines = [...open, ...extra.filter((c) => !ids.has(c.id))];
   const total = sum(lines.map((c) => c.total));
-  if (!lines.length) throw new Invalid("There is nothing to bill.");
-  if (total.lt(0)) throw new Invalid("The bill would be less than nothing. Refund instead.");
+  if (!open.some((c) => !c.reversesId && c.kind !== "CONCESSION" && c.quantity.plus(sum(c.reversals.map((r) => r.quantity))).gt(0))) throw new Invalid("There is nothing to bill.");
+  if (total.lt(0)) throw new Invalid(input.chargeIds ? "The concession is more than the chosen lines. Choose more of them." : "The bill would be less than nothing. Refund instead.");
   const series = input.series ?? (account.visit?.type === "INPATIENT" ? "IPB" : "OPB");
   const bill = await tx.bill.create({ data: {
     number: await nextNumber(tx, account.branchId, series), series, accountId, branchId: account.branchId, isFinal: input.isFinal ?? false,
@@ -167,7 +168,7 @@ export interface BillAndPay {
 
 /**
  * Bills the account and takes the money together, for a counter. What the patient still owes needs
- * an approved due, unless a payer owes it.
+ * an approved due, unless a payer owes it. With chosen lines, the others wait unbilled.
  */
 export async function billAndPay(tx: Tx, actor: Actor, accountId: string, input: BillAndPay) {
   await lockAccount(tx, accountId);
@@ -176,9 +177,10 @@ export async function billAndPay(tx: Tx, actor: Actor, accountId: string, input:
   const bill = await issueBill(tx, actor, accountId, input);
   const payments = input.tenders.some((t) => amountOf(t.amount || 0).gt(0)) ? await takePayment(tx, actor, accountId, input) : [];
   if (!payments.length) await allocate(tx, actor.userId, accountId);
-  const { patientOwes } = await balanceOf(accountId, tx);
-  if (patientOwes.gt(0)) await spendDue(tx, account, patientOwes);
-  return { bill, payments, owes: patientOwes };
+  const balance = await balanceOf(accountId, tx);
+  const owes = input.chargeIds ? balance.patientOwes.minus(balance.unbilledPatient) : balance.patientOwes;
+  if (owes.gt(0)) await spendDue(tx, account, owes);
+  return { bill, payments, owes };
 }
 
 /** An approved due covers what is owed, or the save is refused. */
@@ -190,14 +192,27 @@ async function spendDue(tx: Tx, account: { id: string }, owes: Amount) {
 
 // ───── Approvals ─────
 
-/** What this person may approve, from the limits of the roles they hold at the branch's hospital. */
-async function mayApprove(tx: Tx, actor: Actor, request: { branchId: string; kind: ApprovalKind; amount: Amount; percent: Amount | null }) {
-  const branch = await tx.branch.findUniqueOrThrow({ where: { id: request.branchId }, select: { hospitalId: true } });
+/**
+ * The issued bill a concession lowers, or null when it goes on the next bill. Refused when neither
+ * has room for it, because no bill may come to less than nothing.
+ */
+async function billFor(tx: Tx, accountId: string, amount: Amount, billId?: string | null) {
+  if (!billId && amount.lte((await balanceOf(accountId, tx)).unbilledPatient)) return null;
+  const bills = await tx.bill.findMany({ where: { accountId, ...(billId ? { id: billId } : {}) }, select: { id: true, patientAmount: true }, orderBy: { createdAt: "desc" } });
+  const credited = await tx.creditNoteLine.findMany({ where: { creditNote: { bill: { accountId } } }, select: { creditNote: { select: { billId: true } }, charge: { select: { patientAmount: true } } } });
+  const bill = bills.find((b) => amount.lte(b.patientAmount.plus(sum(credited.filter((c) => c.creditNote.billId === b.id).map((c) => c.charge.patientAmount)))));
+  if (!bill) throw new Invalid("The concession is more than what the patient was asked to pay on that bill.");
+  return bill.id;
+}
+
+/** Tells what this person may approve at a branch, from the limits of the roles they hold in its hospital. */
+export async function approvalLimits(tx: Tx, actor: Actor, branchId: string) {
+  const branch = await tx.branch.findUniqueOrThrow({ where: { id: branchId }, select: { hospitalId: true } });
   const roles = [...new Set(actor.grants.filter((g) => g.resource === "approval" && g.action === "approve"
-    && (g.scope === "INSTALLATION" || (g.scope === "HOSPITAL" ? g.hospitalId === branch.hospitalId : g.branchId === request.branchId))).map((g) => g.role))];
-  const limits = await tx.approvalLimit.findMany({ where: { hospitalId: branch.hospitalId, roleCode: { in: roles }, kind: request.kind } });
+    && (g.scope === "INSTALLATION" || (g.scope === "HOSPITAL" ? g.hospitalId === branch.hospitalId : g.branchId === branchId))).map((g) => g.role))];
+  const limits = await tx.approvalLimit.findMany({ where: { hospitalId: branch.hospitalId, roleCode: { in: roles } } });
   // A role with no row may approve nothing: limits are given, never assumed.
-  return limits.some((l) =>
+  return (request: { kind: ApprovalKind; amount: Amount; percent: Amount | null }) => limits.some((l) => l.kind === request.kind &&
     (l.maxAmount === null || request.amount.lte(l.maxAmount)) && (l.maxPercent === null || (request.percent !== null && request.percent.lte(l.maxPercent))));
 }
 
@@ -213,10 +228,11 @@ export interface NewApproval {
 }
 
 export async function requestApproval(actor: Actor, input: NewApproval, given?: Tx) {
-  const account = await accountFor(actor, input.accountId, "approval", "create");
+  const account = await accountFor(actor, input.accountId, "approval", "create", given);
   const amount = amountOf(input.amount);
   const reason = text(input.reason, "Reason", 300);
-  if (amount.lte(0) && input.kind !== "DISCHARGE_OVERRIDE") throw new Invalid("Enter the amount.");
+  // Something free may still have to be cancelled.
+  if (amount.lte(0) && input.kind !== "DISCHARGE_OVERRIDE" && input.kind !== "CANCELLATION") throw new Invalid("Enter the amount.");
   const work = async (tx: Tx) => {
     await lockAccount(tx, account.id);
     if (input.requestKey) {
@@ -225,6 +241,7 @@ export async function requestApproval(actor: Actor, input: NewApproval, given?: 
     }
     const balance = await balanceOf(account.id, tx);
     if (input.kind === "CONCESSION" && amount.gt(balance.patientCharged)) throw new Invalid("The concession is more than the patient was charged.");
+    if (input.kind === "CONCESSION") await billFor(tx, account.id, amount, input.billId);
     if (input.kind === "REFUND" && amount.gt(balance.patientOwes.negated())) throw new Invalid("The hospital does not hold that much of the patient's money.");
     const percent = input.kind === "CONCESSION" && balance.patientCharged.gt(0) ? paise(amount.times(100).div(balance.patientCharged)) : null;
     const row = await tx.approvalRequest.create({ data: {
@@ -247,7 +264,9 @@ export async function decideApproval(actor: Actor, id: string, input: { approve:
   const note = input.note?.trim().slice(0, 300) || null;
   if (!input.approve && !note) throw new Invalid("Say why it is refused.");
   return getDb().$transaction(async (tx) => {
-    if (input.approve && !(await mayApprove(tx, actor, request))) throw new Invalid("This is above your approval limit.");
+    if (input.approve && !(await approvalLimits(tx, actor, request.branchId))(request)) throw new Invalid("This is above your approval limit.");
+    // Orders before the account: the laboratory takes them in that order when it starts one.
+    if (request.kind === "CANCELLATION") await work.holdRequests(tx, await requestsIn(tx, chargesIn(request.details)));
     if (request.accountId) await lockAccount(tx, request.accountId);
     const { count } = await tx.approvalRequest.updateMany({
       where: { id, version: input.version, status: "PENDING" },
@@ -263,30 +282,89 @@ export async function decideApproval(actor: Actor, id: string, input: { approve:
   });
 }
 
+/** What a cancellation asks for: { charges: { chargeId: quantity }, started: [chargeId] }. */
+const chargesIn = (details: Prisma.JsonValue) => (details as { charges?: Record<string, string> } | null)?.charges ?? {};
+const startedIn = (details: Prisma.JsonValue) => (details as { started?: string[] } | null)?.started ?? [];
+
+/** The orders behind these charges. A package stands for the orders it covers. */
+async function requestsIn(tx: Tx, charges: Record<string, string>) {
+  const rows = await tx.charge.findMany({ where: { id: { in: Object.keys(charges) } }, select: { kind: true, sourceType: true, sourceId: true } });
+  const covered = await tx.charge.findMany({
+    where: { sourceType: "service_request", reversesId: null, patientPackageId: { in: rows.filter((r) => r.sourceType === "patient_package").map((r) => r.sourceId) } }, select: { sourceId: true },
+  });
+  return [...rows.filter((r) => r.sourceType === "service_request"), ...covered].map((r) => r.sourceId);
+}
+
+/** Of these charges, the ones whose work has begun: an order under way, a consultation, a package with either. */
+export async function startedCharges(tx: Tx, chargeIds: string[]): Promise<Set<string>> {
+  const rows = await tx.charge.findMany({ where: { id: { in: chargeIds } }, select: { id: true, sourceType: true, sourceId: true } });
+  const of = (type: string) => rows.filter((r) => r.sourceType === type).map((r) => r.sourceId);
+  const covered = await tx.charge.findMany({ where: { sourceType: "service_request", reversesId: null, patientPackageId: { in: of("patient_package") } }, select: { sourceId: true, patientPackageId: true } });
+  const orders = await work.startedRequests(tx, [...of("service_request"), ...covered.map((c) => c.sourceId)]);
+  const seen = new Set((await tx.encounter.findMany({ where: { id: { in: of("encounter") }, status: { in: ["IN_PROGRESS", "COMPLETED"] } }, select: { id: true } })).map((e) => e.id));
+  return new Set(rows.filter((r) => orders.has(r.sourceId) || seen.has(r.sourceId) || covered.some((c) => c.patientPackageId === r.sourceId && orders.has(c.sourceId))).map((r) => r.id));
+}
+
+async function applyCancellation(tx: Tx, actor: Actor, request: { id: string; accountId: string; reason: string; details: Prisma.JsonValue }) {
+  const charges = chargesIn(request.details);
+  const ids = Object.keys(charges);
+  const known = startedIn(request.details);
+  const started = await startedCharges(tx, ids);
+  if ([...started].some((id) => !known.includes(id))) throw new Invalid("Work has started since this was asked for. Refuse it, so that it can be asked for again.");
+  await takeBack(tx, actor.userId, request.accountId, ids.map((chargeId) => ({ chargeId, quantity: charges[chargeId] })), {
+    reason: request.reason, source: { type: "approval_request", id: request.id }, approvalId: request.id,
+  });
+  // The work stops too, so that nobody does what nobody pays for. Work under way is for the department to stop.
+  for (const row of await tx.charge.findMany({ where: { id: { in: ids } }, include: { reversals: { select: { quantity: true } } } })) {
+    const left = row.quantity.plus(sum(row.reversals.map((r) => r.quantity)));
+    if (row.sourceType === "service_request") {
+      if (left.gt(0)) await work.reduceRequest(tx, actor, row.sourceId, left);
+      else await work.withdrawRequest(tx, actor, row.sourceId, request.reason);
+    } else if (row.sourceType === "patient_package" && left.lte(0)) {
+      const orders = await requestsIn(tx, { [row.id]: "1" });
+      const begun = await work.startedRequests(tx, orders);
+      for (const id of orders.filter((o) => !begun.has(o))) await work.withdrawRequest(tx, actor, id, request.reason);
+      await tx.patientPackage.updateMany({ where: { id: row.sourceId, cancelledAt: null }, data: { cancelledAt: new Date(), version: { increment: 1 } } });
+    }
+  }
+}
+
 async function applyApproval(tx: Tx, actor: Actor, request: { id: string; kind: ApprovalKind; accountId: string; billId: string | null; amount: Amount; reason: string; details: Prisma.JsonValue }) {
   if (request.kind === "CONCESSION") {
     // Checked again: charges may have been taken back since it was asked for.
     if (request.amount.gt((await balanceOf(request.accountId, tx)).patientCharged)) throw new Invalid("The concession is now more than the patient was charged. Refuse it and ask again.");
+    // Asked for on a bill already issued, or billed meanwhile: the bill stands, and a credit note lowers it.
+    const billId = await billFor(tx, request.accountId, request.amount, request.billId);
     const charge = await postCharge(tx, actor.userId, {
       accountId: request.accountId, kind: "CONCESSION", heading: "OTHER", description: "Concession", unitPrice: request.amount.negated(),
       source: { type: "approval_request", id: request.id },
     });
-    // Asked for on a bill already issued: the bill stands, and a credit note lowers it.
-    if (request.billId) {
-      const bill = await tx.bill.findUniqueOrThrow({ where: { id: request.billId }, select: { branchId: true } });
+    if (billId) {
+      const bill = await tx.bill.findUniqueOrThrow({ where: { id: billId }, select: { branchId: true } });
       await tx.creditNote.create({ data: {
-        number: await nextNumber(tx, bill.branchId, "CRN"), billId: request.billId, amount: request.amount, reason: request.reason, approvalId: request.id,
+        number: await nextNumber(tx, bill.branchId, "CRN"), billId, amount: request.amount, reason: request.reason, approvalId: request.id,
         createdById: actor.userId, creditNoteLines: { create: { chargeId: charge.id } },
       } });
     }
   } else if (request.kind === "CANCELLATION") {
-    // { charges: { chargeId: quantity } }
-    const charges = (request.details as { charges?: Record<string, string> } | null)?.charges ?? {};
-    for (const [chargeId, quantity] of Object.entries(charges)) {
-      await reverseCharge(tx, actor.userId, chargeId, { quantity, reason: request.reason, source: { type: "approval_request", id: request.id, line: chargeId }, approvalId: request.id });
-    }
+    await applyCancellation(tx, actor, request);
+  } else if (request.kind === "CREDIT_LIMIT") {
+    await tx.patientAccount.update({ where: { id: request.accountId }, data: { creditLimit: request.amount, version: { increment: 1 }, updatedById: actor.userId } });
   } else return;
   await tx.approvalRequest.update({ where: { id: request.id }, data: { status: "USED", version: { increment: 1 } } });
+}
+
+/** The person who asked no longer wants it. */
+export async function withdrawApproval(actor: Actor, id: string, version: number) {
+  const request = uuid(id) ? await getDb().approvalRequest.findFirst({ where: { id, requestedById: actor.userId }, include: { account: true } }) : null;
+  if (!request) throw new Invalid("No such request of yours.");
+  await requireAtBranch(actor, "approval", "create", request.branchId);
+  await getDb().$transaction(async (tx) => {
+    const { count } = await tx.approvalRequest.updateMany({ where: { id, version, status: "PENDING" }, data: { status: "WITHDRAWN", version: { increment: 1 } } });
+    if (!count) throw new Invalid("This request was already dealt with. Reload.");
+    await audit(tx, actor, "approval.withdrawn", "approval_request", id, request.account ?? { patientId: null, branchId: request.branchId });
+    await announce(tx, "approval", request.branchId, id);
+  });
 }
 
 /** Pays out an approved refund. */
@@ -394,28 +472,54 @@ export async function addCashEntry(actor: Actor, input: { branchId: string; isIn
 
 // ───── Payer ─────
 
+/** The payer an account may have, with the patient's policy. Empty means the patient pays. */
+export async function payerFor(
+  tx: Tx, hospitalId: string, patientId: string | null, input: { payerId: string; coverageId?: string | null }, inPatient = false,
+) {
+  const payer = input.payerId ? await tx.payer.findFirst({ where: { id: input.payerId, hospitalId, isActive: true } }) : null;
+  if (input.payerId && !payer) throw new Invalid("Choose a payer of this hospital.");
+  if (payer && !(inPatient ? payer.allowsIp : payer.allowsOp)) throw new Invalid(`This payer does not pay for ${inPatient ? "in-patients" : "out-patients"}.`);
+  const coverage = input.coverageId && patientId ? await tx.patientCoverage.findFirst({
+    where: { id: input.coverageId, isActive: true, OR: [{ patientId }, { patient: { mergedIntoId: patientId } }] },
+  }) : null;
+  if (input.coverageId && !coverage) throw new Invalid("That policy is not on this patient's record.");
+  if (coverage?.payerId && coverage.payerId !== payer?.id) throw new Invalid("That policy belongs to another payer.");
+  if (payer?.letterRequired && !coverage?.letterNumber) throw new Invalid("This payer needs a letter number on the patient's policy.");
+  return payer;
+}
+
 /** From now on this payer pays. Charges already made keep the payer and price they had. */
-export async function changePayer(actor: Actor, accountId: string, input: { payerId: string; coverageId?: string | null }) {
-  const account = await accountFor(actor, accountId, "billing", "create");
-  const branch = await getDb().branch.findUniqueOrThrow({ where: { id: account.branchId }, select: { hospitalId: true } });
+export async function setPayer(tx: Tx, actor: Actor, accountId: string, input: { payerId: string; coverageId?: string | null }) {
+  await lockAccount(tx, accountId);
+  const account = await tx.patientAccount.findUniqueOrThrow({ where: { id: accountId }, include: { branch: { select: { hospitalId: true } }, visit: { select: { type: true } } } });
+  const payer = await payerFor(tx, account.branch.hospitalId, account.patientId, input, account.visit?.type === "INPATIENT");
+  const now = new Date();
+  const current = await payerAt(accountId, now, tx);
+  if ((current?.payerId ?? "") === (payer && payer.type !== "SELF" ? payer.id : "") && (current?.coverageId ?? "") === (input.coverageId ?? "")) return account;
+  await tx.accountPayer.updateMany({ where: { accountId, effectiveTo: null }, data: { effectiveTo: now } });
+  if (payer) await tx.accountPayer.create({ data: { accountId, payerId: payer.id, coverageId: input.coverageId || null, effectiveFrom: now, createdById: actor.userId } });
+  await audit(tx, actor, "account.payer_changed", "patient_account", accountId, account);
+  await announce(tx, "billing", account.branchId, accountId);
+  return account;
+}
+
+export async function changePayer(actor: Actor, accountId: string, input: { payerId: string; coverageId?: string | null }, given?: Tx) {
+  await accountFor(actor, accountId, "billing", "create");
+  return given ? setPayer(given, actor, accountId, input) : getDb().$transaction((tx) => setPayer(tx, actor, accountId, input));
+}
+
+/** How much an in-patient may owe before the bill shows a warning. Set within the person's own approval limit. */
+export async function setCreditLimit(actor: Actor, accountId: string, input: { amount: Numeric; version: number }) {
+  const account = await accountFor(actor, accountId, "approval", "approve");
+  const amount = amountOf(input.amount, "Credit limit");
   return getDb().$transaction(async (tx) => {
-    await lockAccount(tx, accountId);
-    const payer = input.payerId ? await tx.payer.findFirst({ where: { id: input.payerId, hospitalId: branch.hospitalId, isActive: true } }) : null;
-    if (input.payerId && !payer) throw new Invalid("Choose a payer of this hospital.");
-    if (input.coverageId && !(await tx.patientCoverage.findFirst({ where: { id: input.coverageId, isActive: true, OR: [{ patientId: account.patientId ?? undefined }, { patient: { mergedIntoId: account.patientId ?? undefined } }] } }))) {
-      throw new Invalid("That policy is not on this patient's record.");
-    }
-    if (payer?.letterRequired && !(input.coverageId && (await tx.patientCoverage.findUnique({ where: { id: input.coverageId } }))?.letterNumber)) {
-      throw new Invalid("This payer needs a letter number on the patient's policy.");
-    }
-    const now = new Date();
-    const current = await payerAt(accountId, now, tx);
-    if ((current?.payerId ?? "") === (payer?.id ?? "") && (current?.coverageId ?? "") === (input.coverageId ?? "")) return account;
-    await tx.accountPayer.updateMany({ where: { accountId, effectiveTo: null }, data: { effectiveTo: now } });
-    if (payer) await tx.accountPayer.create({ data: { accountId, payerId: payer.id, coverageId: input.coverageId ?? null, effectiveFrom: now, createdById: actor.userId } });
-    await audit(tx, actor, "account.payer_changed", "patient_account", accountId, account);
+    if (!(await approvalLimits(tx, actor, account.branchId))({ kind: "CREDIT_LIMIT", amount, percent: null })) throw new Invalid("This is above your approval limit.");
+    const { count } = await tx.patientAccount.updateMany({
+      where: { id: accountId, version: input.version, status: "OPEN" }, data: { creditLimit: amount, version: { increment: 1 }, updatedById: actor.userId },
+    });
+    if (!count) throw new Invalid("Someone else changed this account, or it is closed. Reload and try again.");
+    await audit(tx, actor, "account.credit_limit", "patient_account", accountId, account);
     await announce(tx, "billing", account.branchId, accountId);
-    return account;
   });
 }
 

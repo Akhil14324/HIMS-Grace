@@ -12,7 +12,7 @@ import { auditDenied, authorize, requirePermission, type Actor } from "@/modules
 import { BOOKING_DAYS_AHEAD, isDate, parseClock, zonedTime } from "@/modules/appointments/policy";
 import { recordAudit } from "@/modules/audit/service";
 import { openAccount, payerAt, postCharge, reverseCharge } from "@/modules/billing/accounts";
-import { moveEncounters, planEncounter } from "@/modules/care/service";
+import { moveEncounters, planAhead } from "@/modules/care/service";
 import { announce } from "@/modules/events/service";
 import { patientLabels, patientWorkState } from "@/modules/patients/service";
 import { pricesOf } from "@/modules/pricing/service";
@@ -337,7 +337,7 @@ async function planCare(tx: Tx, actor: Actor, b: Booking) {
   const inpatient = b.admission?.encounter?.status === "IN_PROGRESS" ? b.admission.encounter.departmentId : null;
   for (const departmentId of new Set([b.departmentId, b.theatre.departmentId ?? b.departmentId])) {
     if (departmentId === inpatient) continue;
-    await planEncounter(tx, actor, { visitId: b.visitId, patientId: b.patientId, branchId: b.branchId, departmentId, providerId: leadSurgeon(b), startedAt: last._max.scheduledStart ?? b.scheduledStart }, ENCOUNTER_NOTE);
+    await planAhead(tx, actor, { visitId: b.visitId, patientId: b.patientId, branchId: b.branchId, departmentId, providerId: leadSurgeon(b), startedAt: last._max.scheduledStart ?? b.scheduledStart }, ENCOUNTER_NOTE);
   }
 }
 
