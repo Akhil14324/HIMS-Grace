@@ -4,7 +4,7 @@
  */
 import "server-only";
 
-import type { EncounterStatus, Prisma, VisitType } from "@/generated/prisma/client";
+import type { ConsultationKind, EncounterStatus, Prisma, VisitType } from "@/generated/prisma/client";
 import { Invalid } from "@/modules/access/errors";
 import { encounterWhere, placeWhere, visitWhere } from "@/modules/access/policy";
 import { auditDenied, authorize, permits, requirePermission, type Actor } from "@/modules/access/service";
@@ -111,7 +111,7 @@ async function nextNumber(tx: Prisma.TransactionClient, prefix: "V" | "E", at: D
 
 async function createEncounter(
   tx: Prisma.TransactionClient, actorId: string,
-  input: { visitId: string; patientId: string; branchId: string; departmentId: string; providerId: string | null },
+  input: { visitId: string; patientId: string; branchId: string; departmentId: string; providerId: string | null; consultationKind?: ConsultationKind | null },
 ) {
   const encounter = await tx.encounter.create({
     data: { ...input, encounterNumber: await nextNumber(tx, "E", new Date()), status: "PLANNED", createdById: actorId },
@@ -130,6 +130,17 @@ export interface Arrival {
   appointmentId: string | null;
   /** The start of today where the branch is. */
   since: Date;
+  consultationKind?: ConsultationKind | null;
+  /** What the counter asked. A visit already open today takes over what is given here. */
+  about?: VisitDetails;
+}
+
+export interface VisitDetails {
+  caseType?: string;
+  reason?: string | null;
+  origin?: string | null;
+  referrerId?: string | null;
+  isConfidential?: boolean;
 }
 
 /**
@@ -138,14 +149,19 @@ export interface Arrival {
  * has checked the permission to create a visit and holds the patient's lock.
  */
 export async function recordArrival(tx: Prisma.TransactionClient, actor: Actor, input: Arrival) {
-  const { since, appointmentId, type, ...place } = input;
+  const { since, appointmentId, type, consultationKind, about = {}, ...place } = input;
+  // Only what was filled in, so that a second arrival does not empty the first one's answers.
+  const details = Object.fromEntries(Object.entries(about).filter(([, value]) => value));
   const open = await tx.visit.findFirst({
     where: { patientId: place.patientId, branchId: place.branchId, type, status: "OPEN", startedAt: { gte: since } },
     select: { id: true, visitNumber: true }, orderBy: { startedAt: "desc" },
   });
+  if (open && Object.keys(details).length) {
+    await tx.visit.update({ where: { id: open.id }, data: { ...details, version: { increment: 1 }, updatedById: actor.userId } });
+  }
   const visit = open ?? await tx.visit.create({
     data: {
-      ...place, type, appointmentId, walkIn: !appointmentId,
+      ...place, ...details, type, appointmentId, walkIn: !appointmentId,
       visitNumber: await nextNumber(tx, "V", new Date()), createdById: actor.userId,
     },
     select: { id: true, visitNumber: true },
@@ -156,7 +172,7 @@ export async function recordArrival(tx: Prisma.TransactionClient, actor: Actor, 
       patientId: place.patientId, branchId: place.branchId,
     }, tx);
   }
-  const encounter = await createEncounter(tx, actor.userId, { visitId: visit.id, ...place });
+  const encounter = await createEncounter(tx, actor.userId, { visitId: visit.id, ...place, consultationKind });
   await recordAudit({
     ...by(actor), action: "encounter.planned", outcome: "SUCCESS", entityType: "encounter", entityId: encounter.id,
     patientId: place.patientId, branchId: place.branchId,
@@ -304,4 +320,18 @@ export async function encounterInReach(actor: Actor, id: string) {
     where: { AND: [{ id }, encounterWhere(access)] },
     select: { id: true, visitId: true, patientId: true, branchId: true, departmentId: true, status: true, visit: { select: { type: true } } },
   });
+}
+
+/** For a counter: a visit in the caller's reach, and its latest encounter that was not cancelled. */
+export async function visitInReach(actor: Actor, id: string) {
+  const access = await authorize(actor, "visit", "read");
+  if (!uuid(id)) return null;
+  const visit = await getDb().visit.findFirst({
+    where: { AND: [{ id }, visitWhere(access)] },
+    select: {
+      id: true, patientId: true, branchId: true, type: true, status: true,
+      encounters: { where: { status: { not: "CANCELLED" } }, select: { id: true, departmentId: true, providerId: true }, orderBy: { createdAt: "desc" }, take: 1 },
+    },
+  });
+  return visit && { ...visit, encounter: visit.encounters[0] ?? null };
 }

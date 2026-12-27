@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import type { Prisma } from "@/generated/prisma/client";
 import { Invalid, text } from "@/modules/access/errors";
 import { AccessDenied, authorize, permits, type Actor } from "@/modules/access/service";
-import { balanceOf, openAccount, openCounterAccount, reverseCharge } from "@/modules/billing/accounts";
+import { balanceOf, openAccount, openCounterAccount, takeBack as reverseCharges } from "@/modules/billing/accounts";
 import { D, sum, ZERO, type Amount } from "@/modules/billing/money";
 import { amountOf, billAndPay, payRefund, requestApproval, type Tender } from "@/modules/billing/service";
 import { recordAudit } from "@/modules/audit/service";
@@ -99,8 +99,9 @@ export async function sell(actor: Actor, input: SaleInput) {
     if (stay) {
       if (paid.gt(0)) throw new Invalid("This patient is admitted, so the medicines go on the running bill. Take no payment here.");
     } else {
-      const owes = (await balanceOf(accountId, tx)).patientOwes, before = owes.minus(sum(charges.map((c) => c.patientAmount)));
-      const due = owes.minus(before.gt(0) ? before : ZERO);
+      // Only this sale is collected here; earlier bills and unbilled work stay with the billing counter.
+      const balance = await balanceOf(accountId, tx), before = balance.patientOwes.minus(balance.unbilledPatient);
+      const due = before.plus(sum(charges.map((c) => c.patientAmount))).minus(before.gt(0) ? before : ZERO);
       if (paid.gt(due.gt(0) ? due : ZERO)) throw new Invalid(`₹${(due.gt(0) ? due : ZERO).toFixed(2)} is to be paid, not ₹${paid.toFixed(2)}. Enter what is kept, not what was handed over.`);
       await billAndPay(tx, actor, accountId, { tenders: input.tenders, chargeIds: charges.map((c) => c.id), series: "PHB", requestKey: input.requestKey, owedBefore: before });
     }
@@ -138,13 +139,12 @@ export async function takeBack(
     number: await nextNumber(tx, sale.branchId, "SRT"), saleId, reason: input.reason, requestKey: input.requestKey, createdById: actor.userId,
     saleReturnLines: { create: lines.map((l) => ({ id: l.id, saleLineId: l.line.id, quantity: l.quantity, restocked: l.restocked })) },
   } });
-  let patientAmount: Amount = ZERO;
-  for (const l of lines) {
-    const charge = await tx.charge.findFirst({ where: { sourceType: "pharmacy_sale_line", sourceId: l.line.id, reversesId: null } });
-    if (!charge) continue;
-    const reversal = await reverseCharge(tx, actor.userId, charge.id, { quantity: l.quantity, reason: input.reason, source: { type: "sale_return_line", id: l.id } });
-    patientAmount = patientAmount.minus(reversal.patientAmount);
-  }
+  const charges = new Map((await tx.charge.findMany({ where: { sourceType: "pharmacy_sale_line", sourceId: { in: lines.map((l) => l.line.id) }, reversesId: null }, select: { id: true, sourceId: true } })).map((c) => [c.sourceId, c.id]));
+  const wanted = lines.flatMap((l) => (charges.has(l.line.id) ? [{ chargeId: charges.get(l.line.id)!, quantity: l.quantity }] : []));
+  if (wanted.length) await reverseCharges(tx, actor.userId, sale.accountId, wanted, { reason: input.reason, source: { type: "sale_return", id: back.id } });
+  // Less than the price when a discount had been given: that part is taken back too.
+  const credited = await tx.charge.aggregate({ where: { sourceType: "sale_return", sourceId: back.id }, _sum: { patientAmount: true } });
+  const patientAmount = D(credited._sum.patientAmount ?? 0).negated();
   await audit(tx, actor, "pharmacy.returned", "sale_return", back.id, { branchId: sale.branchId, patientId: sale.patientId }, { lines: lines.length });
   await announce(tx, "pharmacy", sale.branchId, saleId);
   return { back, sale, patientAmount };
