@@ -14,6 +14,7 @@ import { requireUser } from "@/modules/identity/service";
 import * as actions from "@/modules/patients/actions";
 
 import { AppointmentsTab, PatientTabs, RequestsTab, VisitsTab } from "./care-tabs";
+import { ResultsTab } from "@/modules/results/components/results-tab";
 import { ConsentCard } from "@/modules/patients/components/consent-card";
 import { DemographicsFields } from "@/modules/patients/components/demographics-fields";
 import { ageOn, CHILD_UNDER, IDENTIFIER_TYPES } from "@/modules/patients/policy";
@@ -42,7 +43,7 @@ export default async function PatientPage({ params, searchParams }: PageProps<"/
   }
   if (patient.mergedIntoId) redirect(`/patients/${patient.mergedIntoId}`);
 
-  const { registered, tab } = await searchParams;
+  const { registered, tab, parameter } = await searchParams;
   const heading = (
     <PageHeader
       title={`${patient.givenName} ${patient.familyName ?? ""}`.trim()}
@@ -51,14 +52,15 @@ export default async function PatientPage({ params, searchParams }: PageProps<"/
       <Link className="text-sm underline" href="/patients">Back to search</Link>
     </PageHeader>
   );
-  if (tab === "appointments" || tab === "visits" || tab === "requests") {
+  if (tab === "appointments" || tab === "visits" || tab === "requests" || tab === "results") {
     return (
       <>
         {heading}
         <PatientTabs id={id} current={tab} />
         {tab === "appointments" ? <AppointmentsTab actor={actor} patientId={id} />
           : tab === "visits" ? <VisitsTab actor={actor} patientId={id} />
-            : <RequestsTab actor={actor} patientId={id} />}
+            : tab === "results" ? <ResultsTab actor={actor} patientId={id} parameterId={typeof parameter === "string" ? parameter : undefined} />
+              : <RequestsTab actor={actor} patientId={id} />}
       </>
     );
   }

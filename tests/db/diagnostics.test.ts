@@ -4,8 +4,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import type { Actor } from "@/modules/access/service";
 import * as billing from "@/modules/billing/service";
-import { ordersDue } from "@/modules/billing/due";
-import { orderPaid } from "@/modules/billing/gates";
+import { orderPaid, ordersPaid } from "@/modules/billing/gates";
 import * as lab from "@/modules/laboratory/service";
 import { FORM_F_INDICATIONS, FORM_F_PROCEDURES } from "@/modules/radiology/policy";
 import * as rad from "@/modules/radiology/service";
@@ -65,29 +64,29 @@ describe("paying before the test", () => {
   it("holds back a self-paying out-patient until the money is in, and nobody else", async () => {
     const priced = await makeTest("Priced test", "Purple top", 300);
     const made = await order(priced);
-    expect(await orderPaid(db(), made.id)).toEqual({ paid: false, reason: "due" });
+    expect(await orderPaid(db(), made.id)).toEqual({ paid: false, noPrice: false });
     expect((await labRow(h.tech, made.id))!.paymentDue).toBe(true);
     await expect(lab.collect(h.tech, [made.id])).rejects.toThrow(/payment is due/);
     const { accountId } = await db().charge.findFirstOrThrow({ where: { sourceId: made.id } });
     await db().$transaction((tx) => billing.billAndPay(tx, h.cashier, accountId, { tenders: [{ mode: "UPI", amount: 300, reference: "TEST" }], requestKey: randomUUID() }));
-    expect(await orderPaid(db(), made.id)).toEqual({ paid: true, reason: "paid" });
+    expect(await orderPaid(db(), made.id)).toEqual({ paid: true, noPrice: false });
     expect(await lab.collect(h.tech, [made.id])).toHaveLength(1);
 
     const unpriced = await order(blood), urgent = await order(priced, { priority: "EMERGENCY" }), casualty = await order(priced, { visit: await makeVisit(h, { type: "EMERGENCY" }) });
-    expect((await orderPaid(db(), unpriced.id)).reason).toBe("no-price");
-    for (const free of [urgent, casualty]) expect(await orderPaid(db(), free.id)).toEqual({ paid: true, reason: "exempt" });
+    expect(await orderPaid(db(), unpriced.id)).toEqual({ paid: true, noPrice: true });
+    for (const free of [urgent, casualty]) expect(await orderPaid(db(), free.id)).toEqual({ paid: true, noPrice: false });
 
     const company = await order(priced);
     const payer = await db().payer.create({ data: { hospitalId: h.hospitalId, code: "CO", name: "Company", type: "COMPANY" } });
     await billing.changePayer(h.billing, (await db().charge.findFirstOrThrow({ where: { sourceId: company.id } })).accountId, { payerId: payer.id });
-    expect(await orderPaid(db(), company.id)).toEqual({ paid: true, reason: "exempt" });
+    expect(await orderPaid(db(), company.id)).toEqual({ paid: true, noPrice: false });
 
     const waiting = await order(priced);
     // The list and the gate give the same answer for all of them.
-    expect([...await ordersDue([made, unpriced, urgent, casualty, company, waiting].map((o) => o.id), h.branchId)]).toEqual([waiting.id]);
+    const gates = await ordersPaid([made, unpriced, urgent, casualty, company, waiting].map((o) => o.id));
+    expect([...gates].filter(([, g]) => !g.paid).map(([id]) => id)).toEqual([waiting.id]);
     await saveSetting(h.admin, "billing.payBeforeTests", { branchId: h.branchId }, "false");
-    expect(await orderPaid(db(), waiting.id)).toEqual({ paid: true, reason: "exempt" });
-    expect((await ordersDue([waiting.id], h.branchId)).size).toBe(0);
+    expect(await orderPaid(db(), waiting.id)).toEqual({ paid: true, noPrice: false });
     await saveSetting(h.admin, "billing.payBeforeTests", { branchId: h.branchId }, "true");
   });
 });
@@ -265,7 +264,7 @@ describe("results", () => {
     const visit = await makeVisit(h);
     const made = await reported("13", visit);
     // A later visit of its own; while the first is open, surgery would join it.
-    await db().visit.update({ where: { id: visit.visitId }, data: { status: "COMPLETED", endedAt: new Date() } });
+    await db().visit.update({ where: { id: visit.visitId }, data: { status: "CLOSED", endedAt: new Date() } });
     await makeVisit(h, { patientId: visit.patientId, departmentId: h.surg });
     expect(await results.resultsOf(h.surgeon, visit.patientId)).toHaveLength(1);
     await db().visit.update({ where: { id: visit.visitId }, data: { isConfidential: true } });

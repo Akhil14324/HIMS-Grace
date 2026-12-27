@@ -9,8 +9,7 @@ import { Invalid } from "@/modules/access/errors";
 import { AccessDenied, auditDenied, authorize, permits, type Actor } from "@/modules/access/service";
 import { addDays, dateTimeIn, isDate, localParts, parseClock, zonedTime } from "@/modules/appointments/policy";
 import { recordAudit } from "@/modules/audit/service";
-import { ordersDue } from "@/modules/billing/due";
-import { orderPaid } from "@/modules/billing/gates";
+import { orderPaid, ordersPaid } from "@/modules/billing/gates";
 import { announce } from "@/modules/events/service";
 import { ageInDays, OPEN_TASK } from "@/modules/laboratory/policy";
 import { patientLabels, searchPatients } from "@/modules/patients/service";
@@ -88,7 +87,7 @@ export async function scanList(actor: Actor, branch: { id: string; timezone: str
   ]);
   const rows = [...unfinished, ...finished].slice(0, PAGE);
   const [labels, due] = await Promise.all([
-    patientLabels(actor, rows.map((r) => r.patientId)), ordersDue(rows.filter((r) => OPEN_TASK.includes(r.status)).map((r) => r.requestId!), branch.id),
+    patientLabels(actor, rows.map((r) => r.patientId)), ordersPaid(rows.filter((r) => OPEN_TASK.includes(r.status)).map((r) => r.requestId!)),
   ]);
   await recordAudit({ ...by(actor), action: "radiology.list", outcome: "SUCCESS", entityType: "work_item", branchId: branch.id, metadata: { results: rows.length } });
   return {
@@ -101,7 +100,7 @@ export async function scanList(actor: Actor, branch: { id: string; timezone: str
         requestId: r.requestId!, number: r.request!.number, scan: r.service.name, state: now, priority: r.request!.priority, orderedAt: r.request!.createdAt,
         orderedBy: (r.request!.orderedBy ?? r.request!.requestedBy).name, from: r.sourceDepartment.name, patient: labels.get(r.patientId) ?? null,
         booked: now === "BOOKED" && r.request!.imagingStudy!.scheduledStart ? { at: r.request!.imagingStudy!.scheduledStart, room: r.request!.imagingStudy!.room?.name ?? null } : null,
-        paymentDue: waiting && due.has(r.requestId!), overdue: OPEN_TASK.includes(r.status) && !!r.dueAt && r.dueAt < new Date(), blocked: r.status === "BLOCKED",
+        paymentDue: waiting && due.get(r.requestId!)?.paid === false, overdue: OPEN_TASK.includes(r.status) && !!r.dueAt && r.dueAt < new Date(), blocked: r.status === "BLOCKED",
         needsFormF: waiting && r.service.category === PREGNANCY_SCAN && !r.request!.pcpndtForm?.signedAt,
         correcting: now === "SIGNED" && versions.includes("DRAFT"), corrected: versions.filter((v) => v === "SIGNED").length > 1, recordId: r.request!.clinicalRecords[0]?.id ?? null,
       };
@@ -149,7 +148,7 @@ export async function openScan(actor: Actor, requestId: string) {
     maySign ? getDb().reportTemplate.findMany({
       where: { hospitalId: request.branch.hospitalId, type: "RADIOLOGY_REPORT", isActive: true, OR: [{ serviceId: null }, { serviceId: order.service.id }] }, orderBy: { name: "asc" },
     }) : [],
-    ordersDue([requestId], order.branchId),
+    ordersPaid([requestId]),
     resultsOf(actor, order.patient.mergedIntoId ?? order.patientId, 20),
   ]);
   await recordAudit({ ...by(actor), action: "radiology.order.open", outcome: "SUCCESS", entityType: "service_request", entityId: requestId, patientId: order.patientId, branchId: order.branchId });
@@ -157,7 +156,9 @@ export async function openScan(actor: Actor, requestId: string) {
   const own = templates.map((t): Template => ({ name: t.name, technique: field(t.content, "technique"), findings: field(t.content, "findings"), impression: field(t.content, "impression") }));
   const reported = current.draft ?? current.signed;
   return {
-    order, study, rooms, questions, diagnoses, maySign, age: ageOf(order, study?.performedAt ?? new Date()), recordId: record?.id ?? null, paymentDue: due.has(requestId),
+    /** The next quarter of an hour, for a new booking. */
+    nextSlot: new Date(Math.ceil(Date.now() / 900_000) * 900_000),
+    order, study, rooms, questions, diagnoses, maySign, age: ageOf(order, study?.performedAt ?? new Date()), recordId: record?.id ?? null, paymentDue: due.get(requestId)?.paid === false,
     draft: current.draft, signed: current.signed, versions: current.versions, content: (reported?.content ?? null) as unknown as RadiologyContent | null,
     templates: own.length ? own : starterTemplates(order.service.name), pregnancy: order.service.category === PREGNANCY_SCAN,
     formF: request.pcpndtForm ? { ...request.pcpndtForm, content: request.pcpndtForm.content as unknown as FormF } : null,

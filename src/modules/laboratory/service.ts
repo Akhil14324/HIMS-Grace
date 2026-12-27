@@ -10,8 +10,7 @@ import { grantsFor } from "@/modules/access/policy";
 import { AccessDenied, auditDenied, authorize, permits, requirePermission, type Actor } from "@/modules/access/service";
 import { addDays, dateTimeIn, isDate, localParts, zonedTime } from "@/modules/appointments/policy";
 import { recordAudit } from "@/modules/audit/service";
-import { ordersDue } from "@/modules/billing/due";
-import { orderPaid } from "@/modules/billing/gates";
+import { orderPaid, ordersPaid } from "@/modules/billing/gates";
 import { announce } from "@/modules/events/service";
 import { patientLabels, searchPatients } from "@/modules/patients/service";
 import { countCopy } from "@/modules/printing/service";
@@ -90,7 +89,7 @@ export async function labList(actor: Actor, branch: { id: string; timezone: stri
   const rows = [...open, ...finished].slice(0, PAGE);
   const [labels, due] = await Promise.all([
     patientLabels(actor, rows.map((r) => r.patientId)),
-    ordersDue(rows.filter((r) => OPEN_TASK.includes(r.status)).map((r) => r.requestId!), branch.id),
+    ordersPaid(rows.filter((r) => OPEN_TASK.includes(r.status)).map((r) => r.requestId!)),
   ]);
   await recordAudit({ ...by(actor), action: "lab.list", outcome: "SUCCESS", entityType: "work_item", branchId: branch.id, metadata: { results: rows.length } });
   return {
@@ -104,7 +103,7 @@ export async function labList(actor: Actor, branch: { id: string; timezone: stri
         orderedAt: r.request!.createdAt, orderedBy: (r.request!.orderedBy ?? r.request!.requestedBy).name, from: r.sourceDepartment.name,
         patient: labels.get(r.patientId) ?? null, sample: samples.find((s) => s.status !== "REJECTED") ?? null,
         needsNewSample: now === "TO_COLLECT" && samples.some((s) => s.status === "REJECTED"), blocked: r.status === "BLOCKED",
-        paymentDue: now === "TO_COLLECT" && due.has(r.requestId!), overdue: OPEN_TASK.includes(r.status) && !!r.dueAt && r.dueAt < new Date(),
+        paymentDue: now === "TO_COLLECT" && due.get(r.requestId!)?.paid === false, overdue: OPEN_TASK.includes(r.status) && !!r.dueAt && r.dueAt < new Date(),
         correcting: now === "SIGNED" && versions.some((v) => v.status === "DRAFT"), corrected: versions.filter((v) => v.status === "SIGNED").length > 1,
         /** The person belongs to the laboratory that does the test, not only to the department that ordered it. */
         ours: place.laboratories.includes(r.destinationDepartmentId), recordId: r.request!.clinicalRecords[0]?.id ?? null,
@@ -166,13 +165,13 @@ export async function toCollect(actor: Actor, requestId: string) {
     where: { AND: [{ patientId: order.patientId, branchId: order.branchId, OR: [STATE_WHERE.TO_COLLECT, STATE_WHERE.COLLECTED] }, within(place)] },
     select: listSelect, orderBy: { createdAt: "asc" }, take: PAGE,
   });
-  const [labels, due] = await Promise.all([patientLabels(actor, [order.patientId]), ordersDue(rows.map((r) => r.requestId!), order.branchId)]);
+  const [labels, due] = await Promise.all([patientLabels(actor, [order.patientId]), ordersPaid(rows.map((r) => r.requestId!))]);
   const waiting = rows.filter((r) => !r.request!.sampleRequests.some((s) => s.sample.status !== "REJECTED"));
   return {
     patient: labels.get(order.patientId) ?? null, timezone: order.request!.branch.timezone, branchId: order.branchId, laboratory: place.laboratories.includes(order.destinationDepartmentId),
     waiting: waiting.map((r) => ({
       requestId: r.requestId!, test: r.service.name, setup: r.service.labTestSetup!, priority: r.request!.priority, from: r.sourceDepartment.name, orderedAt: r.request!.createdAt,
-      paymentDue: due.has(r.requestId!), blocked: r.status === "BLOCKED",
+      paymentDue: due.get(r.requestId!)?.paid === false, blocked: r.status === "BLOCKED",
       rejected: r.request!.sampleRequests.map((s) => s.sample).find((s) => s.status === "REJECTED") ?? null,
     })),
     taken: [...new Map(rows.flatMap((r) => r.request!.sampleRequests.filter((s) => s.sample.status === "COLLECTED").map((s) => [s.sample.id, s.sample] as const))).values()],
@@ -327,12 +326,12 @@ export async function openLabOrder(actor: Actor, requestId: string) {
   // Values measured in a sample that was rejected since are not offered for the new one.
   const shown = latest && (current.signed || latest.sampleNumber === sample?.number) ? latest : undefined;
   const parameters = await parametersOf(order.service.id, shown?.lines.map((l) => l.parameterId) ?? []);
-  const [previous, due] = await Promise.all([previousValues(order, parameters.map((p) => p.id)), ordersDue([requestId], order.branchId)]);
+  const [previous, due] = await Promise.all([previousValues(order, parameters.map((p) => p.id)), ordersPaid([requestId])]);
   await recordAudit({ ...by(actor), action: "lab.order.open", outcome: "SUCCESS", entityType: "service_request", entityId: requestId, patientId: order.patientId, branchId: order.branchId });
   const ageDays = ageDaysOf(order, sample?.createdAt ?? new Date());
   return {
     order, samples, sample, recordId: record?.id ?? null, draft: current.draft, signed: current.signed, versions: current.versions,
-    content: shown ?? null, paymentDue: due.has(requestId), age: ageText(ageDays), maySign: permits(actor, "result", "approve", { branchId: order.branchId, departmentId: order.destinationDepartmentId }),
+    content: shown ?? null, paymentDue: due.get(requestId)?.paid === false, age: ageText(ageDays), maySign: permits(actor, "result", "approve", { branchId: order.branchId, departmentId: order.destinationDepartmentId }),
     state: labStateOf({ status: order.status, samples: samples.map((s) => s.status), versions: current.versions.map((v) => v.status) }),
     lines: parameters.map((p) => ({
       id: p.id, name: p.name, unit: p.unit, kind: p.kind, choices: p.choices, range: rangeText(rangeFor(p.ranges, { sex: order.patient.sex, ageDays }) ?? { low: null, high: null, textValue: null }),
