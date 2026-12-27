@@ -7,7 +7,9 @@ test.use({ storageState: { cookies: [], origins: [] } });
 test("people without the permission find no setup screens", async ({ page }) => {
   await signIn(page, "STAFF");
   await page.goto("/administration");
-  await expect(page.getByRole("main").getByRole("link")).toHaveCount(0);
+  await expect(page.getByText("Access denied")).toBeVisible();
+  await expect(page.getByRole("main").getByRole("link", { name: "Go to the dashboard" })).toBeVisible();
+  await expect(page.getByRole("main").getByRole("link")).toHaveCount(1);
   for (const path of ["users", "organisation", "services"]) {
     await page.goto(`/administration/${path}`);
     await expect(page.getByText(/not found|could not be found/i).first()).toBeVisible();
