@@ -8,7 +8,8 @@ const nextConfig: NextConfig = {
   experimental: { serverActions: { bodySizeLimit: "3mb" } },
   // DATABASE_URL names this file (sslrootcert), so the build cannot see that it is needed.
   // Hosts that ship only traced files, such as Vercel, would leave it out.
-  outputFileTracingIncludes: { "/**": ["./certs/*.crt"] },
+  // The connector reads action and schema files to say what each one expects.
+  outputFileTracingIncludes: { "/**": ["./certs/*.crt"], "/api/mcp": ["./src/modules/*/actions.ts", "./prisma/schema/*.prisma"] },
   turbopack: {
     rules: {
       "*.css": {
@@ -16,6 +17,13 @@ const nextConfig: NextConfig = {
         as: "*.css",
       },
     },
+  },
+  // Where Claude and ChatGPT look for the connector's sign-in (server/mcp).
+  async rewrites() {
+    return ["", "/:path*"].flatMap((rest) => [
+      { source: `/.well-known/oauth-protected-resource${rest}`, destination: "/api/oauth/metadata/resource" },
+      { source: `/.well-known/oauth-authorization-server${rest}`, destination: "/api/oauth/metadata/server" },
+    ]);
   },
   async headers() {
     return [
