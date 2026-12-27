@@ -1,14 +1,16 @@
 /** Who may read and write the clinical side of an admission. */
 import "server-only";
 
+import type { Prisma } from "@/generated/prisma/client";
 import { grantsFor } from "@/modules/access/policy";
 import { authorize, loadActor, permits, requirePermission, type Actor } from "@/modules/access/service";
 import { recordAudit } from "@/modules/audit/service";
 import { admissionInReach, admissionWhere, writableAdmission } from "@/modules/inpatient/service";
 import { getDb } from "@/server/db/client";
 
-import type { Tx } from "./seams";
 
+export type Tx = Prisma.TransactionClient;
+export const uuid = (value: string) => /^[0-9a-f-]{36}$/i.test(value);
 export type AdmissionRow = Awaited<ReturnType<typeof admissionInReach>>;
 const at = (a: AdmissionRow) => ({ hospitalId: a.branch.hospitalId, branchId: a.branchId });
 
@@ -32,6 +34,7 @@ export const requireDoctorOf = (actor: Actor, a: AdmissionRow) => requirePermiss
 export async function alsoCares(userId: string, admissionId: string) {
   const other = await loadActor(userId);
   const grants = grantsFor(other.grants, "clinical-history", "update").length ? grantsFor(other.grants, "admission", "update") : [];
+  if (!grants.length) return false;
   return !!(await getDb().admission.count({ where: { id: admissionId, ...admissionWhere({ userId, grants, emergencyPatientIds: [] }) } }));
 }
 

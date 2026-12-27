@@ -422,6 +422,24 @@ describe("discharge", () => {
     await sign(a, summary({ outcome: "AGAINST_ADVICE" }), "Spelling again");
   }, 30_000);
 
+  it("the summary offers the signed reports of this stay and the medicines being taken", async () => {
+    const a = await admitted();
+    await prescribe(a, { medicineName: "Ward tablet", days: 3 });
+    const test = await work.raiseRequest(h.doctor, { encounterId: a.encounterId!, serviceId: await makeService(h, { name: "Test haemoglobin", departmentId: h.lab }), priority: "ROUTINE", key: randomUUID() });
+    const line = { parameterId: randomUUID(), name: "Haemoglobin", unit: "g/dL", value: "8.1", second: null, range: "12 to 16", flag: "LOW", comment: null };
+    const content = { test: "Test haemoglobin", outsideLab: null, sampleNumber: "S", sampleType: "Blood", collectedAt: new Date().toISOString(), receivedAt: null, age: "34 years", method: null, comment: null, criticalAt: null, lines: [line] };
+    const report = await db().clinicalRecord.create({ data: {
+      type: "LAB_REPORT", patientId: a.patientId, visitId: a.visitId, encounterId: a.encounterId, serviceRequestId: test.id, departmentId: h.lab, branchId: h.branchId,
+      clinicalRecordVersions: { create: { number: 1, content, authorId: h.pathologist.userId, status: "SIGNED", signedById: h.pathologist.userId, signedAt: new Date() } },
+    } });
+    const form = await leaving.summaryForm(h.doctor, a.id);
+    expect(form.content.results).toMatchObject([{ id: report.id, text: "Haemoglobin 8.1 g/dL (low)" }]);
+    expect(form.content.takeHome.map((l) => [l.medicineName, l.days])).toEqual([["Ward tablet", "3"]]);
+    await sign(a, summary({ results: [{ ...form.content.results[0], text: "Changed on the way" }] }));
+    expect((await leaving.summaryForPrint(h.nurse, a.id))!.content.results[0].text).toBe("Haemoglobin 8.1 g/dL (low)");
+    await expect(leaving.summaryForPrint(h.cashier, a.id)).rejects.toThrow(/permission/);
+  });
+
   it("a death needs its cause and time, and marks the patient's record", async () => {
     const a = await admitted(2);
     const fields = { ...summary().fields, advice: "", review: "", urgentHelp: "" };

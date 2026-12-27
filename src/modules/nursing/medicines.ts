@@ -8,13 +8,13 @@ import { requireAtBranch, type Actor } from "@/modules/access/service";
 import { recordAudit } from "@/modules/audit/service";
 import { sum } from "@/modules/billing/money";
 import { announce } from "@/modules/events/service";
+import { closeMedicineRequest, consumeItems, pharmaciesOf, receiveMedicines, requestMedicines, returnFromWard } from "@/modules/pharmacy/service";
 import { settingOf } from "@/modules/settings/service";
 import { getDb } from "@/server/db/client";
 import { lock, refusedBy } from "@/server/db/lock";
 
 import { CHART_HOURS, cleanId, DOSE_LABEL, DOSE_MARGIN_MINUTES, doseState, dosesDue, doseText, LATEST_GIVE_HOURS, timingText, type Timing } from "./policy";
-import { alsoCares, auditOf, clinicalAdmission, wardAdmission, type AdmissionRow } from "./reach";
-import { closeMedicineRequest, consumeItems, pharmaciesOf, receiveMedicines, requestMedicines, returnFromWard, uuid, type Tx } from "./seams";
+import { alsoCares, auditOf, clinicalAdmission, uuid, wardAdmission, type AdmissionRow, type Tx } from "./reach";
 
 const HOUR = 3_600_000;
 const MINUTE = 60_000;

@@ -347,6 +347,15 @@ export async function attendingPatient(actor: Actor, id: string) {
   return patient;
 }
 
+/** A death, or its undoing, on the patient's own record. The discharge that says so has checked its permission. */
+export async function markDeceased(tx: Prisma.TransactionClient, actor: Actor, patient: { patientId: string; branchId: string }, at: Date | null) {
+  const { count } = await tx.patient.updateMany({
+    where: { id: patient.patientId, status: at ? { in: ["ACTIVE", "TEMPORARY"] } : "DECEASED" },
+    data: { status: at ? "DECEASED" : "ACTIVE", deceasedAt: at, version: { increment: 1 }, updatedById: actor.userId },
+  });
+  if (count) await recordAudit({ actorId: actor.userId, sessionId: actor.sessionId, requestId: actor.requestId, action: at ? "patient.deceased" : "patient.deceased_undone", outcome: "SUCCESS", entityType: "patient", entityId: patient.patientId, patientId: patient.patientId, branchId: patient.branchId }, tx);
+}
+
 export interface PatientLabel {
   id: string;
   uhid: string;

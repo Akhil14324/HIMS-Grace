@@ -18,9 +18,8 @@ import { announce } from "@/modules/events/service";
 import {
   addEvent, admissionInReach, admissionWhere, chargeBedDays, lockAdmission, lockBed, occupyBed, touchAdmission, vacantBeds, vacateBed, writableAdmission,
 } from "@/modules/inpatient/service";
-import { auditOf, namesOf, requireDoctorOf } from "@/modules/nursing/service";
-import { markDeceased, uuid, type Tx } from "@/modules/nursing/seams";
-import { patientLabels } from "@/modules/patients/service";
+import { auditOf, namesOf, requireDoctorOf, uuid, type Tx } from "@/modules/nursing/service";
+import { markDeceased, patientLabels } from "@/modules/patients/service";
 import { settingOf } from "@/modules/settings/service";
 import { getDb } from "@/server/db/client";
 import { refusedBy } from "@/server/db/lock";

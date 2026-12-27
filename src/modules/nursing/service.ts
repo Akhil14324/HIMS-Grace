@@ -18,12 +18,11 @@ import { lock } from "@/server/db/lock";
 import { nextNumber } from "@/server/db/number";
 
 import { DOCUMENTS, FLUIDS_IN, FLUIDS_OUT, INCIDENT_LABEL, NOTES, ORDER_LABEL, readFields, SEVERITIES, type DocumentType, type NoteType } from "./policy";
-import { auditOf, clinicalAdmission, isDoctorAt, requireDoctorOf, wardAdmission, type AdmissionRow } from "./reach";
+import { auditOf, clinicalAdmission, isDoctorAt, requireDoctorOf, uuid, wardAdmission, type AdmissionRow, type Tx } from "./reach";
 import { doseCounts } from "./medicines";
-import { uuid, type Tx } from "./seams";
 
 export * from "./medicines";
-export { auditOf, clinicalAdmission, isDoctorAt, requireDoctorOf } from "./reach";
+export { auditOf, clinicalAdmission, isDoctorAt, requireDoctorOf, uuid, type Tx } from "./reach";
 
 /** The same entry by the same person within this time is a second press of the button. */
 const AGAIN_MS = 60_000;

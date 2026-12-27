@@ -7,11 +7,12 @@ import { localParts } from "@/modules/appointments/policy";
 import { announce } from "@/modules/events/service";
 import { admissionInReach } from "@/modules/inpatient/service";
 import { readFields } from "@/modules/nursing/policy";
-import { auditOf, clinicalAdmission, isDoctorAt, requireDoctorOf } from "@/modules/nursing/service";
-import type { Tx } from "@/modules/nursing/seams";
+import { auditOf, clinicalAdmission, isDoctorAt, requireDoctorOf, type Tx } from "@/modules/nursing/service";
 import { readRows, type MedicineLine } from "@/modules/prescribing/policy";
 import { issueTakeHome, medicineChoices, prescriptionsOf } from "@/modules/prescribing/service";
 import { currentOf, recordFor, saveDraft, signDraft, takeDraft, type Content } from "@/modules/records/service";
+import { FLAG } from "@/modules/results/policy";
+import { resultsOf } from "@/modules/results/service";
 import { getDb } from "@/server/db/client";
 
 import { DECISION_LABEL, localTime, NOT_AFTER_DEATH, OUTCOME_LABEL, SUMMARY_FIELDS, URGENT_HELP, type EarlierMedicine } from "./policy";
@@ -34,23 +35,13 @@ export interface SummaryContent {
 }
 export interface Report { id: string; title: string; day: string; text: string }
 
-/** A signed report in one line: each value with its unit and flag, or the radiologist's words. */
-async function reportsOf(a: AdmissionRow): Promise<Report[]> {
-  const rows = await getDb().clinicalRecord.findMany({
-    where: { visitId: a.visitId, type: { in: ["LAB_REPORT", "RADIOLOGY_REPORT"] }, clinicalRecordVersions: { some: { status: "SIGNED" } } }, orderBy: { createdAt: "asc" }, take: 100,
-    select: { id: true, serviceRequest: { select: { service: { select: { name: true } } } }, clinicalRecordVersions: { where: { status: "SIGNED" }, orderBy: { number: "desc" }, take: 1, select: {
-      content: true, signedAt: true, testResults: { select: { value: true, unit: true, flag: true, parameter: { select: { name: true } } } },
-    } } },
-  });
-  return rows.map((r) => {
-    const [v] = r.clinicalRecordVersions;
-    const content = v.content as Record<string, unknown>;
-    const words = ["impression", "conclusion", "findings", "text"].map((k) => content[k]).find((x): x is string => typeof x === "string" && !!x.trim());
-    return {
-      id: r.id, title: r.serviceRequest?.service.name ?? "Report", day: localParts(v.signedAt!, a.branch.timezone).date,
-      text: (v.testResults.length ? v.testResults.map((t) => `${t.parameter.name} ${t.value}${t.unit ? ` ${t.unit}` : ""}${t.flag === "NORMAL" ? "" : ` (${t.flag.toLowerCase().replaceAll("_", " ")})`}`).join(", ") : words ?? "See the report").slice(0, 1500),
-    };
-  });
+/** The signed reports of this stay, each in one line: values outside their range are marked, or the radiologist's impression. */
+async function reportsOf(actor: Actor, a: AdmissionRow): Promise<Report[]> {
+  return (await resultsOf(actor, a.patientId, 100)).filter((r) => r.signedAt >= a.admittedAt).reverse().map((r) => ({
+    id: r.recordId, title: r.content.test, day: localParts(r.signedAt, a.branch.timezone).date,
+    text: (r.kind === "radiology" ? r.content.impression
+      : r.content.lines.filter((l) => l.value).map((l) => `${l.name} ${l.value}${l.unit ? ` ${l.unit}` : ""}${l.flag && l.flag !== "NORMAL" ? ` (${FLAG[l.flag].toLowerCase()})` : ""}`).join(", ")).slice(0, 1500),
+  }));
 }
 
 const s = (v: unknown) => (v === null || v === undefined ? "" : String(v));
@@ -100,7 +91,7 @@ export async function summaryForm(actor: Actor, admissionId: string) {
   await requireDoctorOf(actor, a);
   const record = await getDb().clinicalRecord.findFirst({ where: { admissionId: a.id, type: "DISCHARGE_SUMMARY" }, select: { id: true } });
   const versions = record ? await currentOf(record.id) : { signed: null, draft: null };
-  const reports = await reportsOf(a);
+  const reports = await reportsOf(actor, a);
   const [choices, content] = await Promise.all([
     medicineChoices(a.branchId),
     ((versions.draft ?? versions.signed)?.content as unknown as SummaryContent | undefined) ?? prefill(actor, a, reports),
@@ -152,7 +143,7 @@ export async function saveSummary(actor: Actor, admissionId: string, input: { co
   const a = await clinicalAdmission(actor, admissionId);
   await requireDoctorOf(actor, a);
   if (a.status === "CANCELLED") throw new Invalid("This admission was cancelled.");
-  const content = readSummary(input.content, await reportsOf(a), input.sign);
+  const content = readSummary(input.content, await reportsOf(actor, a), input.sign);
   if (input.sign && content.diedAt) {
     const at = localTime(content.diedAt, a.branch.timezone);
     if (!(at >= a.admittedAt && at.getTime() <= Date.now() + 60_000)) throw new Invalid("The time of death must be within this stay, and not in the future.");
