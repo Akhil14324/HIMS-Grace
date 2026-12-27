@@ -14,7 +14,7 @@ import { runImport } from "@/modules/pricing/import";
 import * as payers from "@/modules/pricing/payers";
 import { feeOf, pricesOf } from "@/modules/pricing/service";
 import { letterheadOf } from "@/modules/printing/service";
-import { resetSetting, saveSetting, settingHistory, settingOf, settingsAt } from "@/modules/settings/service";
+import { resetSetting, saveSetting, settingHistory, settingsAt } from "@/modules/settings/service";
 import * as templates from "@/modules/settings/templates";
 import * as users from "@/modules/users/service";
 
