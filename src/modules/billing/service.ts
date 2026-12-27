@@ -1,7 +1,7 @@
 /** What people do with money: bills, payments, approvals and the cashier's counter. Every function checks. */
 import "server-only";
 
-import type { ApprovalKind, PaymentMode, Prisma } from "@/generated/prisma/client";
+import { Prisma, type ApprovalKind, type PaymentMode } from "@/generated/prisma/client";
 import { Invalid, text } from "@/modules/access/errors";
 import { requireAtBranch, type Actor } from "@/modules/access/service";
 import { recordAudit } from "@/modules/audit/service";
@@ -164,6 +164,8 @@ export interface BillAndPay {
   isFinal?: boolean;
   series?: "OPB" | "IPB" | "PHB";
   requestKey: string;
+  /** What the patient already owed on earlier bills, which this counter does not collect. */
+  owedBefore?: Numeric;
 }
 
 /**
@@ -179,14 +181,15 @@ export async function billAndPay(tx: Tx, actor: Actor, accountId: string, input:
   if (!payments.length) await allocate(tx, actor.userId, accountId);
   const balance = await balanceOf(accountId, tx);
   const owes = input.chargeIds ? balance.patientOwes.minus(balance.unbilledPatient) : balance.patientOwes;
-  if (owes.gt(0)) await spendDue(tx, account, owes);
+  const missing = owes.minus(Prisma.Decimal.max(0, input.owedBefore ?? 0));
+  if (missing.gt(0)) await spendDue(tx, account, owes, missing);
   return { bill, payments, owes };
 }
 
 /** An approved due covers what is owed, or the save is refused. */
-async function spendDue(tx: Tx, account: { id: string }, owes: Amount) {
+async function spendDue(tx: Tx, account: { id: string }, owes: Amount, missing: Amount) {
   const due = await tx.approvalRequest.findFirst({ where: { accountId: account.id, kind: "DUE", status: { in: ["APPROVED", "USED"] }, amount: { gte: owes } }, orderBy: { createdAt: "desc" } });
-  if (!due) throw new Invalid(`₹${owes.toFixed(2)} is still to be paid. Take the payment, or ask for a due to be approved.`);
+  if (!due) throw new Invalid(`₹${missing.toFixed(2)} is still to be paid. Take the payment, or ask for a due to be approved.`);
   if (due.status === "APPROVED") await tx.approvalRequest.update({ where: { id: due.id }, data: { status: "USED", version: { increment: 1 } } });
 }
 

@@ -15,12 +15,12 @@ import { openAccount, payerAt, postCharge, reverseCharge } from "@/modules/billi
 import { moveEncounters, planAhead } from "@/modules/care/service";
 import { announce } from "@/modules/events/service";
 import { patientLabels, patientWorkState } from "@/modules/patients/service";
+import { consumeItems } from "@/modules/pharmacy/service";
 import { pricesOf } from "@/modules/pricing/service";
 import { getDb } from "@/server/db/client";
 import { lock, refusedBy } from "@/server/db/lock";
 import { nextNumber } from "@/server/db/number";
 
-import { consumeItems } from "./consumption";
 import { ANAESTHESIA_LABEL, DOCTOR_ROLES, leaveBlockers, needsAnaesthetist, packagePeriod, startBlockers, TEAM_ROLES, type TeamRole } from "./policy";
 
 type Tx = Prisma.TransactionClient;
@@ -636,15 +636,17 @@ const storesOf = (b: Booking): Prisma.StoreWhereInput => ({
 });
 
 export async function recordItemsUsed(actor: Actor, id: string, input: { storeId: string; items: { itemId: string; quantity: string }[]; requestKey: string }) {
-  await writable(actor, id);
+  const found = await writable(actor, id);
   if (!uuid(input.requestKey)) throw new Invalid("Reload the page and try again.");
   if (input.items.some((i) => !uuid(i.itemId) || !/^\d{1,6}(\.\d{1,3})?$/.test(i.quantity.trim()))) throw new Invalid("Enter a quantity for each item.");
+  // The pharmacy looks the account up for itself, so it must exist before.
+  const accountId = await getDb().$transaction((tx) => accountOf(tx, actor, found));
   return getDb().$transaction(async (tx) => {
     const b = await held(tx, id, ["IN_THEATRE", "RECOVERY"]);
     const store = uuid(input.storeId) ? await tx.store.findFirst({ where: { AND: [{ id: input.storeId }, storesOf(b)] }, select: { id: true } }) : null;
     if (!store) throw new Invalid("Choose a store of this theatre.");
     const sale = await consumeItems(tx, actor, {
-      storeId: store.id, accountId: await accountOf(tx, actor, b), patientId: b.patientId, departmentId: b.departmentId, doctorId: leadSurgeon(b),
+      storeId: store.id, accountId, patientId: b.patientId,
       requestKey: `theatre:${id}:${input.requestKey}`, items: input.items.map((i) => ({ itemId: i.itemId, quantity: i.quantity.trim() })),
     });
     await recordAudit(auditOf(actor, "surgery_booking.items_used", b, { saleId: sale.id }), tx);
