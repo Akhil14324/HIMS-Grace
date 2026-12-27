@@ -52,7 +52,7 @@ function ResultForm({ work, submit, reason }: { work: Open; submit: string; reas
       </ul>
       <div className="flex flex-wrap gap-3">
         <TextField label="Method (optional)" name="method" maxLength={120} defaultValue={work.content?.method ?? ""} />
-        <TextField label="Comment on the report (optional)" name="comment" maxLength={1000} defaultValue={work.content?.comment ?? ""} className="w-72 sm:w-96" />
+        <TextField label="Comment on the report (optional)" name="comment" maxLength={1000} defaultValue={work.comment} className="w-72 sm:w-96" />
       </div>
       <p className="text-xs text-muted-foreground">For a line that could not be measured, write &quot;{NOT_DONE}&quot;.</p>
     </ActionForm>

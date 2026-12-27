@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { AccessDenied } from "@/components/shared/access-denied";
 import { ChooseForm, param } from "@/components/shared/admin";
 import { TextField } from "@/components/shared/fields";
 import { PageHeader } from "@/components/shared/page-header";
-import { SectionPlaceholder } from "@/components/shared/section-placeholder";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { requireActor } from "@/modules/access/current";
 import { permits } from "@/modules/access/service";
@@ -19,7 +19,7 @@ export default async function AdministrationPage({ searchParams }: PageProps<"/a
   const actor = await requireActor();
   const q = param(await searchParams, "q").slice(0, 80);
   const allowed = ADMIN_LINKS.map((g) => ({ ...g, links: g.links.filter((l) => permits(actor, ...l.needs, l.installation ? {} : undefined)) })).filter((g) => g.links.length);
-  if (!allowed.length) return <SectionPlaceholder slug="administration" title="Administration" />;
+  if (!allowed.length) return <AccessDenied title="Administration" needs="Names, prices, rules and access are changed by administrators and the Billing Head." />;
 
   const groups = q ? allowed.map((g) => ({ ...g, links: g.links.filter((l) => found(q, g.group, l.title, l.about, l.words)) })).filter((g) => g.links.length) : allowed;
   const installation = permits(actor, "setting", "update", {});

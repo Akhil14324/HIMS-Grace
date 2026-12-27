@@ -22,6 +22,14 @@ export const TEMPLATE_PARTS = {
 export type TemplateType = keyof typeof TEMPLATE_PARTS;
 export const templateType = (value: string): TemplateType | null => (Object.hasOwn(TEMPLATE_PARTS, value) ? (value as TemplateType) : null);
 
+/** The wording a new report starts with: the one for its service, else the hospital's first by name. */
+export async function startingText(type: TemplateType, hospitalId: string, serviceId?: string): Promise<Record<string, string>> {
+  const rows = await getDb().reportTemplate.findMany({
+    where: { hospitalId, type, isActive: true, OR: [{ serviceId: null }, ...(serviceId ? [{ serviceId }] : [])] }, orderBy: { name: "asc" }, select: { serviceId: true, content: true },
+  });
+  return ((rows.find((r) => r.serviceId) ?? rows[0])?.content ?? {}) as Record<string, string>;
+}
+
 export async function listReportTemplates(actor: Actor, hospitalId: string) {
   await requireHospital(actor, "setting", "read", hospitalId);
   return getDb().reportTemplate.findMany({

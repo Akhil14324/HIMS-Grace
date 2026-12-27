@@ -5,7 +5,10 @@
  */
 import type { ReactNode } from "react";
 
-import type { Actor } from "@/modules/access/service";
+import { permits, type Actor } from "@/modules/access/service";
+import { DischargeTab } from "@/modules/discharge/components/discharge-tab";
+import { MedicinesTab } from "@/modules/nursing/components/medicines-tab";
+import { NursingTab } from "@/modules/nursing/components/nursing-tab";
 
 import type { AdmissionDetail } from "../service";
 import { RunningBill } from "./bill";
@@ -14,9 +17,14 @@ import { Overview } from "./overview";
 
 export interface TabProps { actor: Actor; admission: AdmissionDetail }
 
+const clinical = (actor: Actor) => permits(actor, "clinical-history", "read");
+
 export const TABS: { key: string; label: string; shown?: (actor: Actor) => boolean; Tab: (props: TabProps) => ReactNode | Promise<ReactNode> }[] = [
   { key: "", label: "Overview", Tab: Overview },
+  { key: "nursing", label: "Nursing", shown: clinical, Tab: ({ actor, admission }) => <NursingTab actor={actor} admissionId={admission.id} /> },
+  { key: "medicines", label: "Medicines", shown: clinical, Tab: ({ actor, admission }) => <MedicinesTab actor={actor} admissionId={admission.id} /> },
   { key: "orders", label: "Orders and services", Tab: Orders },
   { key: "visits", label: "Doctor's visits", Tab: DoctorVisits },
   { key: "bill", label: "Running bill", Tab: RunningBill },
+  { key: "discharge", label: "Discharge", Tab: ({ actor, admission }) => <DischargeTab actor={actor} admissionId={admission.id} /> },
 ];

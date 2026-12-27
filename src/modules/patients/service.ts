@@ -503,6 +503,26 @@ export async function attendingPatient(actor: Actor, id: string) {
   return patient;
 }
 
+const DIED_HERE = "Recorded at discharge";
+
+/**
+ * A death written on the patient's own record by a discharge, or taken back (`at` null) with it. The
+ * discharge has checked its permission. A death recorded in another way is left as it is.
+ */
+export async function deathAtDischarge(tx: Prisma.TransactionClient, actor: Actor, patient: { patientId: string; branchId: string }, at: Date | null) {
+  const id = patient.patientId;
+  const now = await tx.patient.findUniqueOrThrow({ where: { id }, select: { status: true, deceasedAt: true } });
+  const last = await tx.patientHistory.findFirst({ where: { patientId: id, changedFields: { equals: ["status"] } }, orderBy: { changedAt: "desc" } });
+  if (at ? now.status === "DECEASED" : now.status !== "DECEASED" || last?.reason !== DIED_HERE) return;
+  const before = (last?.previousValues as { status?: string } | null)?.status === "TEMPORARY" ? "TEMPORARY" : "ACTIVE";
+  await tx.patient.update({ where: { id }, data: { status: at ? "DECEASED" : before, deceasedAt: at, version: { increment: 1 }, updatedById: actor.userId } });
+  await tx.patientHistory.create({ data: {
+    patientId: id, changedById: actor.userId, reason: at ? DIED_HERE : "Discharge undone", changedFields: ["status"],
+    previousValues: { status: now.status, ...(now.deceasedAt ? { deceasedAt: now.deceasedAt.toISOString() } : {}) },
+  } });
+  await recordAudit({ ...by(actor), action: at ? "patient.deceased" : "patient.deceased_undone", outcome: "SUCCESS", entityType: "patient", entityId: id, patientId: id, branchId: patient.branchId }, tx);
+}
+
 export interface PatientLabel {
   id: string;
   uhid: string;

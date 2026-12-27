@@ -33,6 +33,8 @@ const MAX_LINES = 40;
 export interface PrescribingPlace {
   encounterId?: string;
   admissionId?: string;
+  /** With an admission: what the patient takes home when it ends. */
+  takeHome?: boolean;
 }
 
 /** A place the caller may prescribe in. Get it from `prescribingPlace`. */
@@ -43,9 +45,11 @@ export interface Prescribing {
   encounterId: string | null;
   admissionId: string | null;
 }
+/** Medicines to take home end what the ward gave, so they are not compared with this visit's own. */
+interface TakeHome extends Prescribing { takeHome: true }
 
 /** Only the doctor of the encounter, or on a ward a doctor who looks after the patient. */
-export async function prescribingPlace(actor: Actor, place: PrescribingPlace): Promise<Prescribing> {
+export async function prescribingPlace(actor: Actor, place: PrescribingPlace): Promise<Prescribing | TakeHome> {
   if (!!place.encounterId === !!place.admissionId) throw new Invalid("Reload the page and try again.");
   if (place.encounterId) {
     const encounter = await writableEncounter(actor, place.encounterId, "approve");
@@ -56,9 +60,10 @@ export async function prescribingPlace(actor: Actor, place: PrescribingPlace): P
     return { patientId: encounter.patientId, visitId: encounter.visitId, branchId: encounter.branchId, encounterId: encounter.id, admissionId: null };
   }
   const stay = uuid(place.admissionId!)
-    ? await getDb().admission.findUnique({ where: { id: place.admissionId }, select: { id: true, patientId: true, visitId: true, branchId: true, dischargedAt: true } }) : null;
+    ? await getDb().admission.findUnique({ where: { id: place.admissionId }, select: { id: true, patientId: true, visitId: true, branchId: true, encounterId: true, dischargedAt: true } }) : null;
   if (!stay) throw new Invalid("No such admission.");
   await requireAtBranch(actor, "order", "create", stay.branchId, stay.patientId);
+  if (place.takeHome) return { patientId: stay.patientId, visitId: stay.visitId, branchId: stay.branchId, encounterId: stay.encounterId, admissionId: null, takeHome: true } satisfies TakeHome;
   if (stay.dischargedAt) throw new Invalid("This patient has been discharged.");
   return { patientId: stay.patientId, visitId: stay.visitId, branchId: stay.branchId, encounterId: null, admissionId: stay.id };
 }
@@ -196,7 +201,7 @@ async function warningsFor(db: Tx, where: Prescribing, lines: Checked[], replaci
     });
   }
 
-  const taking = (await takingNow(db, where.patientId)).filter((t) => t.prescription.id !== replacing);
+  const taking = (await takingNow(db, where.patientId)).filter((t) => t.prescription.id !== replacing && !("takeHome" in where && t.prescription.visitId === where.visitId));
   // Another department's confidential visit is not named, but its medicine still counts.
   const others = taking.map((t) => ({
     parts: t.genericName ? genericParts(t.genericName) : [t.medicineName.toLowerCase()], itemId: t.itemId,
@@ -364,6 +369,39 @@ export async function replacePrescription(actor: Actor, id: string, input: { lin
     if (where.admissionId) await announce(tx, "ward", where.branchId, made.id);
     return made;
   });
+}
+
+/**
+ * Issues what the patient takes home, in the transaction that signs the discharge summary, or
+ * replaces it when the summary is corrected. It belongs to the visit and not to the admission, so it
+ * never appears on the ward's medicine chart. The same medicines again change nothing.
+ */
+export async function issueTakeHome(tx: Tx, actor: Actor, admissionId: string, lines: MedicineLine[], reason?: string) {
+  const place = await prescribingPlace(actor, { admissionId, takeHome: true });
+  const where = { patientId: place.patientId, visitId: place.visitId, branchId: place.branchId, encounterId: place.encounterId, admissionId: null };
+  await lock(tx, `prescription:take-home:${admissionId}`);
+  const old = await tx.prescription.findFirst({
+    where: { visitId: where.visitId, admissionId: null, status: "ISSUED" }, orderBy: { issuedAt: "desc" }, select: { id: true, number: true, prescriptionLines: { select: lineRow, orderBy: { rank: "asc" } } },
+  });
+  const wanted = (await readLines(tx, actor, lines)).map(lineData);
+  const same = (l: (typeof wanted)[number], o: LineRow) => Object.entries(l).every(([k, v]) => k === "rank" || String(v ?? "") === String(o[k as keyof LineRow] ?? ""));
+  if (old && old.prescriptionLines.length === wanted.length && wanted.every((l, i) => same(l, old.prescriptionLines[i]))) return { id: old.id, number: old.number };
+  if (lines.length) await mustBeSafe(tx, actor, place, lines);
+  if (old) {
+    await tx.prescription.update({ where: { id: old.id }, data: { status: "REPLACED", version: { increment: 1 }, updatedById: actor.userId } });
+    await audit(tx, actor, where, old.id, "replaced");
+  }
+  if (!lines.length) return null;
+  const made = await tx.prescription.create({
+    data: {
+      number: await nextNumber(tx, where.branchId, "RX"), ...where, doctorId: actor.userId, createdById: actor.userId, replacesId: old?.id, reason: old ? reason : null, prescriptionLines: { create: wanted },
+    },
+    select: { id: true, number: true },
+  });
+  await tx.prescription.update({ where: { id: made.id }, data: { status: "ISSUED", issuedAt: new Date() } });
+  await audit(tx, actor, where, made.id, "issued");
+  await announce(tx, "pharmacy", where.branchId, made.id);
+  return made;
 }
 
 /** Stops one medicine of an issued prescription. Any doctor looking after the patient may. */

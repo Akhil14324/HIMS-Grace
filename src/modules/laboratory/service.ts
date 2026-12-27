@@ -20,6 +20,7 @@ import {
   by, departmentsOf, findOrders, lockOrder, orderOf, requireNotice, requireOpen, saved, SERVICE, signReport, uuid, type Hit, type Order,
 } from "@/modules/results/service";
 import { advanceRequest } from "@/modules/work/service";
+import { startingText } from "@/modules/settings/templates";
 import { getDb } from "@/server/db/client";
 import { nextNumber } from "@/server/db/number";
 
@@ -327,12 +328,14 @@ export async function openLabOrder(actor: Actor, requestId: string) {
   // Values measured in a sample that was rejected since are not offered for the new one.
   const shown = latest && (current.signed || latest.sampleNumber === sample?.number) ? latest : undefined;
   const parameters = await parametersOf(order.service.id, shown?.lines.map((l) => l.parameterId) ?? []);
-  const [previous, due] = await Promise.all([previousValues(order, parameters.map((p) => p.id)), ordersPaid([requestId])]);
+  const [previous, due, wording] = await Promise.all([
+    previousValues(order, parameters.map((p) => p.id)), ordersPaid([requestId]), startingText("LAB_REPORT", order.request.branch.hospitalId, order.service.id),
+  ]);
   await recordAudit({ ...by(actor), action: "lab.order.open", outcome: "SUCCESS", entityType: "service_request", entityId: requestId, patientId: order.patientId, branchId: order.branchId });
   const ageDays = ageDaysOf(order, sample?.createdAt ?? new Date());
   return {
     order, samples, sample, recordId: record?.id ?? null, draft: current.draft, signed: current.signed, versions: current.versions,
-    content: shown ?? null, paymentDue: due.get(requestId)?.paid === false, age: ageOf(order, sample?.createdAt ?? new Date()), maySign: permits(actor, "result", "approve", { branchId: order.branchId, departmentId: order.destinationDepartmentId }),
+    content: shown ?? null, comment: shown?.comment ?? wording.comment ?? "", paymentDue: due.get(requestId)?.paid === false, age: ageOf(order, sample?.createdAt ?? new Date()), maySign: permits(actor, "result", "approve", { branchId: order.branchId, departmentId: order.destinationDepartmentId }),
     state: labStateOf({ status: order.status, samples: samples.map((s) => s.status), versions: current.versions.map((v) => v.status) }),
     lines: parameters.map((p) => ({
       id: p.id, name: p.name, unit: p.unit, kind: p.kind, choices: p.choices, range: rangeText(rangeFor(p.ranges, { sex: order.patient.sex, ageDays }) ?? { low: null, high: null, textValue: null }),
