@@ -71,6 +71,12 @@ export function mayTake(step: Step, status: WorkItemStatus, who: Standing): bool
   return who.manages || (who.requests && BEFORE_WORK.includes(status));
 }
 
+/** Laboratory tests with a setup and radiology services end with a signed report, not with a tick. A report needs a visit. */
+export function ownScreen(task: { visitId: string | null; service: { labTestSetup: { id: string } | null; module: { code: string } } }): "laboratory" | "radiology" | null {
+  if (!task.visitId) return null;
+  return task.service.labTestSetup ? "laboratory" : task.service.module.code === "radiology" ? "radiology" : null;
+}
+
 export function requestStatus(tasks: { status: WorkItemStatus; isMandatory: boolean }[]): ServiceRequestStatus {
   // With every task refused or cancelled, nobody is left to do it.
   if (tasks.every((t) => t.status === "CANCELLED" || t.status === "REJECTED")) return "CANCELLED";
