@@ -46,13 +46,7 @@ export async function setPriority(_: ActionState, form: FormData) {
   return change(form, async (actor, f) => void (await queue.setPriority(actor, f("id"), f("priority"), Number(f("version")))));
 }
 
-export async function startConsultation(_: ActionState, form: FormData) {
-  return change(form, async (actor, f) => void (await queue.startConsultation(actor, f("id"))));
-}
-
-export async function completeConsultation(_: ActionState, form: FormData) {
-  return change(form, async (actor, f) => void (await queue.completeConsultation(actor, f("id"), f("finishVisit") === "on")));
-}
+// Starting and completing are in modules/consultation/actions.ts, with the note.
 
 export async function takeOver(_: ActionState, form: FormData) {
   return change(form, async (actor, f) => void (await queue.takeOverEncounter(actor, f("id"), f("reason"))));

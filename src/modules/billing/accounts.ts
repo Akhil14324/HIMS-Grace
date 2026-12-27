@@ -99,8 +99,8 @@ async function coverOf(tx: Tx, input: NewCharge, quantity: Amount, at: Date) {
   return null;
 }
 
-/** Adds a charge, or returns the one this source already has. */
-export async function postCharge(tx: Tx, actorId: string, input: NewCharge) {
+/** Adds a charge, or returns the one this source already has. Without an actor, a background job made it. */
+export async function postCharge(tx: Tx, actorId: string | null, input: NewCharge) {
   await lockAccount(tx, input.accountId);
   const source = { sourceType: input.source.type, sourceId: input.source.id, sourceLine: input.source.line ?? "" };
   const existing = await tx.charge.findFirst({ where: { ...source, reversesId: null } });
@@ -142,41 +142,99 @@ export async function chargeLeft(tx: Tx, chargeId: string): Promise<Amount> {
 }
 
 /**
- * Takes back all or part of a charge. When it was already on a bill, a credit note is issued for it.
+ * Takes back all or part of several charges of one account together. What was on a bill gets one
+ * credit note for each bill. A concession given on those charges is taken back in the same
+ * proportion, so that a patient is never credited more than was asked of them.
  * The money itself is returned only through an approved refund.
  */
+export async function takeBack(
+  tx: Tx, actorId: string, accountId: string, wanted: { chargeId: string; quantity?: Numeric }[],
+  why: { reason: string; source: { type: string; id: string; line?: string }; approvalId?: string },
+) {
+  await lockAccount(tx, accountId);
+  const reason = why.reason.trim().slice(0, 300);
+  if (!reason) throw new Invalid("Give a reason.");
+  const source = (line: string) => ({ sourceType: why.source.type, sourceId: why.source.id, sourceLine: line });
+  const { branchId } = await tx.patientAccount.findUniqueOrThrow({ where: { id: accountId }, select: { branchId: true } });
+  const include = { reversals: true, billLine: true, creditNoteLine: { select: { creditNote: { select: { billId: true } } } } } as const;
+  const originals = new Map((await tx.charge.findMany({ where: { accountId, id: { in: wanted.map((w) => w.chargeId) } }, include })).map((c) => [c.id, c]));
+
+  const result = [];
+  const bills = new Map<string | null, { ids: string[]; patient: Amount; total: Amount }>();
+  const post = async (original: NonNullable<ReturnType<typeof originals.get>>, line: string, amounts: ReturnType<typeof reversalAmounts>) => {
+    const row = await tx.charge.create({ data: {
+      accountId, kind: original.kind, heading: original.heading, description: original.description, serviceId: original.serviceId,
+      itemId: original.itemId, batchId: original.batchId, packageId: original.packageId, patientPackageId: original.patientPackageId,
+      taxPercent: original.taxPercent, taxIncluded: original.taxIncluded, payerId: original.payerId, departmentId: original.departmentId, doctorId: original.doctorId,
+      ...amounts, ...source(line), reversesId: original.id, reason, createdById: actorId,
+    } });
+    const billId = original.billLine?.billId ?? original.creditNoteLine?.creditNote.billId ?? null;
+    const group = bills.get(billId) ?? { ids: [], patient: ZERO, total: ZERO };
+    bills.set(billId, { ids: [...group.ids, row.id], patient: group.patient.plus(original.kind === "CONCESSION" ? 0 : amounts.patientAmount), total: group.total.plus(amounts.total) });
+    return row;
+  };
+
+  for (const { chargeId, quantity: asked } of wanted) {
+    const original = originals.get(chargeId);
+    if (!original) throw new Invalid("No such charge.");
+    const line = why.source.line ?? (wanted.length > 1 ? chargeId : "");
+    const repeated = original.reversals.find((r) => r.sourceType === why.source.type && r.sourceId === why.source.id && r.sourceLine === line);
+    if (repeated) { result.push(repeated); continue; }
+    if (original.reversesId) throw new Invalid("A reversal cannot be reversed.");
+    const left = original.quantity.plus(sum(original.reversals.map((r) => r.quantity)));
+    const quantity = D(asked ?? left);
+    if (quantity.lte(0) || quantity.gt(left)) throw new Invalid(left.gt(0) ? `Only ${left} can still be taken back.` : "This was already taken back.");
+    result.push(await post(original, line, reversalAmounts(original, original.reversals, quantity)));
+  }
+
+  for (const [billId, group] of [...bills]) {
+    const here = billId
+      ? { OR: [{ billLine: { billId } }, { creditNoteLine: { creditNote: { billId } } }] }
+      : { billLine: null, creditNoteLine: null };
+    const given = group.patient.lt(0) ? await tx.charge.findMany({ where: { accountId, kind: "CONCESSION", reversesId: null, ...here }, include }) : [];
+    if (given.length) {
+      const rest = await tx.charge.findMany({ where: { accountId, kind: { not: "CONCESSION" }, reversesId: null, ...here }, select: { patientAmount: true, reversals: { select: { patientAmount: true } } } });
+      const after = sum(rest.map((c) => c.patientAmount.plus(sum(c.reversals.map((r) => r.patientAmount)))));
+      const part = group.patient.negated().div(after.minus(group.patient));
+      for (const concession of given) {
+        const quantityLeft = concession.quantity.plus(sum(concession.reversals.map((r) => r.quantity)));
+        const amountLeft = concession.total.plus(sum(concession.reversals.map((r) => r.total))).negated();
+        const all = after.lte(0);
+        const amount = all ? amountLeft : paise(amountLeft.times(part));
+        // The quantity only has to stay below what is left; the amount is what counts.
+        const quantity = all ? quantityLeft : D(Math.min(Math.max(quantityLeft.times(part).toDecimalPlaces(3).toNumber(), 0.001), quantityLeft.minus(0.001).toNumber()));
+        if (amount.lte(0) || quantity.lte(0)) continue;
+        await post(concession, `concession:${why.source.line ?? ""}`, {
+          quantity: quantity.negated(), unitPrice: concession.unitPrice, discountAmount: paise(quantity.negated().times(concession.unitPrice)).minus(amount),
+          coveredAmount: ZERO, taxAmount: ZERO, total: amount, payerAmount: ZERO, patientAmount: amount, doctorShare: ZERO,
+        });
+      }
+    }
+    const { ids, total } = bills.get(billId)!;
+    if (billId && total.lt(0)) {
+      await tx.creditNote.create({ data: {
+        number: await nextNumber(tx, branchId, "CRN"), billId, amount: total.abs(), reason, approvalId: why.approvalId, createdById: actorId,
+        creditNoteLines: { create: ids.map((chargeId) => ({ chargeId })) },
+      } });
+    }
+  }
+  await announce(tx, "billing", branchId, accountId);
+  return result;
+}
+
+/** Takes back all or part of one charge. The same source takes it back once. */
 export async function reverseCharge(
   tx: Tx, actorId: string, chargeId: string, input: { quantity?: Numeric; reason: string; source: { type: string; id: string; line?: string }; approvalId?: string },
 ) {
   const found = await tx.charge.findUnique({ where: { id: chargeId }, select: { accountId: true } });
   if (!found) throw new Invalid("No such charge.");
-  await lockAccount(tx, found.accountId);
-  const repeated = await tx.charge.findFirst({ where: { reversesId: chargeId, sourceType: input.source.type, sourceId: input.source.id, sourceLine: input.source.line ?? "" } });
-  if (repeated) return repeated;
-  const original = await tx.charge.findUniqueOrThrow({ where: { id: chargeId }, include: { reversals: true, billLine: true, account: { select: { branchId: true } } } });
-  if (original.reversesId) throw new Invalid("A reversal cannot be reversed.");
-  const left = original.quantity.plus(sum(original.reversals.map((r) => r.quantity)));
-  const quantity = D(input.quantity ?? left);
-  if (quantity.lte(0) || quantity.gt(left)) throw new Invalid(left.gt(0) ? `Only ${left} can still be taken back.` : "This was already taken back.");
-  const reason = input.reason.trim();
-  if (!reason) throw new Invalid("Give a reason.");
-  const amounts = reversalAmounts(original, original.reversals, quantity);
-  const reversal = await tx.charge.create({ data: {
-    accountId: original.accountId, kind: original.kind, heading: original.heading, description: original.description, serviceId: original.serviceId,
-    itemId: original.itemId, batchId: original.batchId, packageId: original.packageId, patientPackageId: original.patientPackageId,
-    taxPercent: original.taxPercent, taxIncluded: original.taxIncluded, payerId: original.payerId, departmentId: original.departmentId, doctorId: original.doctorId,
-    ...amounts, sourceType: input.source.type, sourceId: input.source.id, sourceLine: input.source.line ?? "", reversesId: original.id,
-    reason: reason.slice(0, 300), createdById: actorId,
-  } });
-  if (original.billLine && amounts.total.lt(0)) {
-    await tx.creditNote.create({ data: {
-      number: await nextNumber(tx, original.account.branchId, "CRN"), billId: original.billLine.billId, amount: amounts.total.abs(), reason: reason.slice(0, 300),
-      approvalId: input.approvalId, createdById: actorId, creditNoteLines: { create: { chargeId: reversal.id } },
-    } });
-  }
-  await announce(tx, "billing", original.account.branchId, original.accountId);
-  return reversal;
+  return (await takeBack(tx, actorId, found.accountId, [{ chargeId, quantity: input.quantity }], input))[0];
 }
+
+/** Charges still to go on a bill. What was taken back from a bill is on its credit note, or came to nothing. */
+export const UNBILLED = {
+  billLine: null, creditNoteLine: null, OR: [{ reversesId: null }, { reverses: { billLine: null, creditNoteLine: null } }],
+} satisfies Prisma.ChargeWhereInput;
 
 export interface Balance {
   charged: Amount;
@@ -188,6 +246,8 @@ export interface Balance {
   patientOwes: Amount;
   payerOwes: Amount;
   unbilled: Amount;
+  /** The patient's part of what is not billed yet. */
+  unbilledPatient: Amount;
 }
 
 /** Always worked out from the records, never stored. */
@@ -195,7 +255,7 @@ export async function balanceOf(accountId: string, db: Tx = getDb()): Promise<Ba
   const [charges, payments, unbilled] = await Promise.all([
     db.charge.aggregate({ where: { accountId }, _sum: { total: true, patientAmount: true, payerAmount: true } }),
     db.payment.groupBy({ by: ["kind", "payerId"], where: { accountId }, _sum: { amount: true } }),
-    db.charge.aggregate({ where: { accountId, billLine: null, creditNoteLine: null }, _sum: { total: true } }),
+    db.charge.aggregate({ where: { accountId, ...UNBILLED }, _sum: { total: true, patientAmount: true } }),
   ]);
   const paid = (byPayer: boolean) => sum(payments.filter((p) => !!p.payerId === byPayer)
     .map((p) => (p.kind === "REFUND" ? D(p._sum.amount ?? 0).negated() : D(p._sum.amount ?? 0))));
@@ -205,15 +265,27 @@ export async function balanceOf(accountId: string, db: Tx = getDb()): Promise<Ba
   const payerPaid = paid(true);
   return {
     charged: D(charges._sum.total ?? 0), patientCharged, payerCharged, patientPaid, payerPaid,
-    patientOwes: patientCharged.minus(patientPaid), payerOwes: payerCharged.minus(payerPaid), unbilled: D(unbilled._sum.total ?? 0),
+    patientOwes: patientCharged.minus(patientPaid), payerOwes: payerCharged.minus(payerPaid), unbilled: D(unbilled._sum.total ?? 0), unbilledPatient: D(unbilled._sum.patientAmount ?? 0),
   };
 }
 
-/** Whether a source's charge is paid for, or does not have to be: the account owes nothing, or a payer or approved due covers it. */
-export async function isSettled(accountId: string, db: Tx = getDb()): Promise<boolean> {
-  if (await payerAt(accountId, new Date(), db)) return true;
-  const { patientOwes } = await balanceOf(accountId, db);
-  if (patientOwes.lte(0)) return true;
-  const due = await db.approvalRequest.aggregate({ where: { accountId, kind: "DUE", status: { in: ["APPROVED", "USED"] } }, _max: { amount: true } });
-  return patientOwes.lte(due._max.amount ?? 0);
+/** Of these accounts, the ones that owe nothing, or whose debt a payer or an approved due covers. */
+export async function settledAccounts(accountIds: string[], db: Tx = getDb()): Promise<Set<string>> {
+  if (!accountIds.length) return new Set();
+  const accountId = { in: accountIds };
+  const now = new Date();
+  const payers = await db.accountPayer.findMany({
+    where: { accountId, payer: { type: { not: "SELF" } }, effectiveFrom: { lte: now }, OR: [{ effectiveTo: null }, { effectiveTo: { gt: now } }] }, select: { accountId: true },
+  });
+  const charged = await db.charge.groupBy({ by: ["accountId"], where: { accountId }, _sum: { patientAmount: true } });
+  const paid = await db.payment.groupBy({ by: ["accountId", "kind"], where: { accountId, payerId: null }, _sum: { amount: true } });
+  const dues = await db.approvalRequest.groupBy({ by: ["accountId"], where: { accountId, kind: "DUE", status: { in: ["APPROVED", "USED"] } }, _max: { amount: true } });
+  return new Set(accountIds.filter((id) => {
+    if (payers.some((p) => p.accountId === id)) return true;
+    const owes = D(charged.find((c) => c.accountId === id)?._sum.patientAmount ?? 0)
+      .minus(sum(paid.filter((p) => p.accountId === id).map((p) => (p.kind === "REFUND" ? D(p._sum.amount ?? 0).negated() : D(p._sum.amount ?? 0)))));
+    return owes.lte(0) || owes.lte(dues.find((d) => d.accountId === id)?._max.amount ?? 0);
+  }));
 }
+
+export const isSettled = async (accountId: string, db: Tx = getDb()): Promise<boolean> => (await settledAccounts([accountId], db)).has(accountId);

@@ -133,7 +133,8 @@ function anyOf<T extends object>(access: Access, each: (g: Grant) => T | null, e
     filters.push(filter);
   }
   if (access.emergencyPatientIds.length) filters.push(emergency);
-  return { OR: filters };
+  // Prisma drops an empty OR inside an AND, which would then match every row.
+  return filters.length ? { OR: filters } : { id: { in: [] } };
 }
 
 /** Demographics are shared across branches (D1); clinical and department roles see only their own. */
