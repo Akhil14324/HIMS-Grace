@@ -79,6 +79,15 @@ export async function itemForSale(actor: Actor, storeId: string, itemId: string)
   return item && saleItem(item, (await batchesFor(actor, storeId, [item.id])).get(item.id) ?? []);
 }
 
+/** For issuing to a ward: the batches of what was asked for, and who may check a high-risk one. */
+export async function issueChoices(actor: Actor, storeId: string, itemIds: string[]) {
+  const store = await requireCounter(actor, storeId, "create"), db = getDb();
+  const [items, batches, checkers, secondCheck] = await Promise.all([
+    db.item.findMany({ where: { id: { in: itemIds } } }), batchesFor(actor, storeId, itemIds), otherPharmacists(store.branchId, actor.userId), settingOf("pharmacy.highRiskSecondCheck", { branchId: store.branchId }),
+  ]);
+  return { items: new Map(items.map((i) => [i.id, saleItem(i, batches.get(i.id) ?? [])])), checkers: checkers.map((c) => ({ id: c.id, name: c.name })), secondCheck };
+}
+
 /** Everything the sale screen starts with. */
 export async function startSale(actor: Actor, storeId: string, about: { prescriptionId?: string; patientId?: string }) {
   const prescription = about.prescriptionId && isId(about.prescriptionId) ? await prescriptionById(about.prescriptionId) : null;
