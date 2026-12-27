@@ -1,6 +1,7 @@
 /**
  * Visits and encounters. A Visit ID is one attendance; an Encounter ID is one clinical
- * interaction within it. No clinical content yet: notes, diagnoses and orders are later steps.
+ * interaction within it. What was found and prescribed there belongs to the consultation,
+ * prescribing and vitals modules.
  */
 import "server-only";
 
@@ -309,6 +310,19 @@ export async function reassignEncounter(
   }, tx);
 }
 
+/** Plans an encounter in an open visit. The caller has checked that this person may, and holds the patient's lock. */
+export async function planEncounter(
+  tx: Prisma.TransactionClient, actor: Actor,
+  input: { visitId: string; patientId: string; branchId: string; departmentId: string; providerId: string | null },
+) {
+  const created = await createEncounter(tx, actor.userId, input);
+  await recordAudit({
+    ...by(actor), action: "encounter.planned", outcome: "SUCCESS", entityType: "encounter", entityId: created.id,
+    patientId: input.patientId, branchId: input.branchId,
+  }, tx);
+  return created;
+}
+
 /** A further interaction within an open visit, in one of the caller's own departments. */
 export async function addEncounter(actor: Actor, visitId: string, departmentId: string) {
   const access = await authorize(actor, "encounter", "create");
@@ -321,23 +335,16 @@ export async function addEncounter(actor: Actor, visitId: string, departmentId: 
     : null;
   if (!visit) throw new Invalid("No such visit.");
   if (visit.status !== "OPEN") throw new Invalid("This visit has ended.");
-  // Sending a patient to another department is a referral, which is a later step.
+  // Sending a patient to another department is a referral (modules/referrals).
   const department = own.includes(departmentId)
     ? await getDb().department.findFirst({ where: { id: departmentId, branchId: visit.branchId, isActive: true }, select: { id: true } })
     : null;
   if (!department) throw new Invalid("Choose one of your own departments in this branch.");
   await requirePermission(actor, "encounter", "create", { branchId: visit.branchId, departmentId, patientId: visit.patientId });
   const doctor = access.grants.some((g) => g.role === "DOCTOR");
-  return getDb().$transaction(async (tx) => {
-    const created = await createEncounter(tx, actor.userId, {
-      visitId: visit.id, patientId: visit.patientId, branchId: visit.branchId, departmentId, providerId: doctor ? actor.userId : null,
-    });
-    await recordAudit({
-      ...by(actor), action: "encounter.planned", outcome: "SUCCESS", entityType: "encounter", entityId: created.id,
-      patientId: visit.patientId, branchId: visit.branchId,
-    }, tx);
-    return created;
-  });
+  return getDb().$transaction((tx) => planEncounter(tx, actor, {
+    visitId: visit.id, patientId: visit.patientId, branchId: visit.branchId, departmentId, providerId: doctor ? actor.userId : null,
+  }));
 }
 
 /** Ends a visit when nothing in it is still waiting or under way. */
@@ -375,6 +382,15 @@ export async function completeVisit(actor: Actor, id: string, reason?: string) {
     if (!(await endVisit(tx, actor, visit.id))) throw new Invalid("An encounter in this visit is still waiting or under way.");
     if (reason) await tx.visit.update({ where: { id: visit.id }, data: { closeReason: reason } });
   });
+}
+
+/**
+ * Visits whose notes, readings and medicines the caller may read. It needs both permissions: a
+ * radiologist opens the encounter that asked for a scan, but not the note.
+ */
+export async function clinicalVisits(actor: Actor): Promise<Prisma.VisitWhereInput> {
+  await authorize(actor, "clinical-history", "read");
+  return visitWhere(await authorize(actor, "encounter", "read"));
 }
 
 /** For another module acting from an encounter: only where it is, and only if the caller may read it. */
