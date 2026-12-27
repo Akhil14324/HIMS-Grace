@@ -54,6 +54,8 @@ Server time for 95 of 100 requests, 150 staff active, several years of fictional
 
 ## Waves
 
+Waves 0 to 3 are built (2026-12-27); see [PROGRESS.md](PROGRESS.md).
+
 | Wave | Work | Finished when |
 | --- | --- | --- |
 | 0 | Local database and tests, known problems, routing screen, split schema | The full existing test suite passes |

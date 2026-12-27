@@ -1,11 +1,11 @@
 # HIMS — Hospital Information Management System
 
-Phases 1 and 2a–2i are built: sign-in, permissions, audit, organisation setup, patient registration,
-appointments, queues, visits, and requests routed between departments. The rest is being built in
-waves, following the approved [build blueprint](docs/BUILD_BLUEPRINT.md).
+Registration, appointments, the doctor's screen, billing, admission and beds, laboratory, radiology, stores,
+pharmacy, theatre, nursing, discharge and administration are built. [PROGRESS.md](docs/PROGRESS.md) says what
+works and what does not.
 
-**This is not ready for real use**: the role matrix is unreviewed, many screens are placeholders, and
-every figure and patient is fictional. Do not enter real patient information.
+**This is not ready for real use**: the roles, rules and prices are unreviewed starting values, and every
+patient is fictional. Do not enter real patient information.
 
 ## Stack
 

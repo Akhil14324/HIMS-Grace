@@ -1,5 +1,43 @@
 # Progress
 
+## Waves 1 to 3 — every department of the core plan (2026-12-27; on a branch, not deployed)
+
+The owner approved the Wave 1 tables with the changes listed in [MODULE_DATA_SPEC.md](MODULE_DATA_SPEC.md) and
+asked for every module to be built, joined and tested.
+
+| Part | Works |
+| --- | --- |
+| Counter, billing, insurance | New visit with payment, dues, concessions, refunds and cancellations by approval, cash counters, packages, claims, prints |
+| Doctor's screen | Day list, vitals, note with autosave, diagnosis codes, orders, prescribing with warnings, referrals, corrections |
+| Admission, beds, emergency, intensive care | Bed board, admission, transfers, running bill, bed days, triage, medico-legal form |
+| Laboratory and radiology | Samples and labels, results with ranges, critical values, signing, corrections, scans, Form F |
+| Stores and pharmacy | Orders, receipts, issues, counts, recalls, sales, ward requests, returns, registers |
+| Nursing and discharge | Medicine chart, assessments, fluids, handover, incidents, summary, final bill, same-day undo |
+| Operation theatre | Booking, consents, safety checklists, anaesthesia record, items, note, charges |
+| Administration | Settings, prices, fees, payers, packages, limits, beds, tests, templates, people, role permissions, audit log, file loading |
+| Registration | Payer from the list, contacts, record status, bills tab, faster search |
+| Live updates | Screens refresh through `/api/live`; `npm run worker` adds bed days |
+
+`npm run db:demo` now also fills these departments with fictional work.
+
+`tests/db/journey.test.ts` takes one fictional patient through all of them; bills, stock, beds and cash agree.
+
+**Before real use** (none of these is optional):
+- Every rule and price is a starting value. No hospital has confirmed them
+- Allergy warnings compare the same generic name only: "penicillin" does not warn for amoxicillin
+- The medicine-clash list holds demonstration entries only
+- The Form F wording and indications must be checked by the person responsible
+- The role permissions, more of them now, are unreviewed
+
+**Not built:** cancelling a mistaken admission; moving an insurer's refusal to the patient; images from scan
+machines; a signature or logo picture; bill-number settings; a second nurse confirming by their own sign-in;
+selling in packs. Of the 45 listed modules, those marked `planned` in [MODULE_REGISTRY.md](MODULE_REGISTRY.md)
+(blood bank, dialysis, staff, housekeeping, kitchen, ambulance and others) have no screens.
+
+**Needs a decision before deploying:** the hosted database needs the two migrations
+`20261228000000_hospital_modules` and `20261228000100_hospital_rules`, then `npm run db:bootstrap`, and the worker
+needs a service of its own.
+
 ## Wave 0 — Preparing for the parallel build (2026-12-27, local; not yet checked by hand)
 
 The owner approved [BUILD_BLUEPRINT.md](BUILD_BLUEPRINT.md), which now sets the order of work.

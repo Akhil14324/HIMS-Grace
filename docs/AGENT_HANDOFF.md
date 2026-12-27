@@ -16,8 +16,8 @@ fast, stay up, and be finished quickly. The current build is for demonstration, 
 | Sign-in, permissions, audit, organisation setup | Built |
 | Patients, appointments, queues, visits, requests between departments | Built |
 | Wave 0: local setup, department routes screen, schema split by area | Built; the owner has not tried it by hand |
-| Wave 1: prices, billing, stock, beds | Tables proposed in [WAVE_1_DATA_MODEL.md](WAVE_1_DATA_MODEL.md). **Not approved, not built** |
-| Waves 2 to 5 | Not started. See [BUILD_BLUEPRINT.md](BUILD_BLUEPRINT.md) |
+| Waves 1 to 3: every department of the core plan | Built and joined; see [PROGRESS.md](PROGRESS.md). Not deployed |
+| Waves 4 and 5 | Speed and failure tests, then the second layer. See [BUILD_BLUEPRINT.md](BUILD_BLUEPRINT.md) |
 
 ## What the owner decided
 
@@ -35,14 +35,13 @@ checking. Keep the code able to run in either place.
 
 ## What to do next
 
-1. **Check the module data document.** [MODULE_DATA_SPEC.md](MODULE_DATA_SPEC.md) covers every module and waits for the
-   owner. Part A holds starting values for the open questions; Part B lists every administrator setting. The values
-   come from NABH documents and other products; no hospital has confirmed them.
-2. **Get the Wave 1 tables checked.** The end of the module data document lists the changes they need.
-   Apply those, then ask the owner.
-3. **Build Wave 1**, only after the owner agrees to the tables.
-4. **Speed.** Actions in appointments, work and queues refresh the whole layout with
-   `revalidatePath("/", "layout")`. Wave 1 should replace this with narrower refreshes and live updates.
+1. **Owner tries it by hand** with the demonstration data, and checks the starting values in Part A of
+   [MODULE_DATA_SPEC.md](MODULE_DATA_SPEC.md). No hospital has confirmed them.
+2. **Close the gaps** under "Before real use" and "Not built" in [PROGRESS.md](PROGRESS.md).
+3. **Wave 4:** speed with several years of data and 150 people, failure tests, an outside security review.
+4. **Deploy** only when the owner asks: migrations, `db:bootstrap`, and a service for the worker.
+
+New modules follow [BUILDING_A_MODULE.md](BUILDING_A_MODULE.md).
 
 Still needed from the hospital: limits for concessions, dues and refunds, doctors' fee rules, and price
 lists. The blueprint has demonstration values to use until then.
@@ -62,7 +61,7 @@ lists. The blueprint has demonstration values to use until then.
 
 ## Open problems
 
-- A request whose only task is refused stays "Under way".
 - The routing screen cannot set teams or required documents.
-- `outbox_event` is written but nothing reads it yet, so there are no live updates or messages.
-- The hosted demonstration has no laboratory, radiology or pharmacy staff to work those queues.
+- `outbox_event` drives live updates; no messages (SMS, e-mail) are sent.
+- The hosted demonstration runs the older version, without these departments.
+- Never put a filter that may be an empty `OR: []` inside an `AND`: Prisma drops it and every row matches.

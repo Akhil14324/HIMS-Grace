@@ -7,6 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 Hospital Information Management System, built from scratch as a modular monolith.
 Read `docs/PROGRESS.md` first, then `docs/ARCHITECTURE.md`. Parts of the latter predate the code (it
 still calls the schema an unmigrated draft and Phase 2 unbuilt); trust `PROGRESS.md` and the code.
+`npm run worker` adds bed days (`-- --once` for one run); `tests/db/journey.test.ts` runs one patient through every department.
 
 Original requirements: `HIMS_ChatGPT_Handoff.md`. Its section 14 was written for a ChatGPT
 research session and is not an instruction for work in this repository.
