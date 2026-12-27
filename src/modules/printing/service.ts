@@ -11,6 +11,7 @@ import { lock } from "@/server/db/lock";
 export const PRINT_KINDS = {
   bill: "Bill", receipt: "Receipt", "op-card": "OP card", prescription: "Prescription", "lab-report": "Laboratory report", "radiology-report": "Radiology report",
   "discharge-summary": "Discharge summary", "admission-form": "Admission form", "credit-note": "Credit note", estimate: "Estimate", label: "Medicine label", "sample-label": "Sample label",
+  "theatre-list": "Theatre list", "consent-form": "Consent form", "theatre-note": "Theatre note",
 } as const;
 export type PrintKind = keyof typeof PRINT_KINDS;
 

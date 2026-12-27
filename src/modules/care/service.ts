@@ -111,14 +111,49 @@ async function nextNumber(tx: Prisma.TransactionClient, prefix: "V" | "E", at: D
 
 async function createEncounter(
   tx: Prisma.TransactionClient, actorId: string,
-  input: { visitId: string; patientId: string; branchId: string; departmentId: string; providerId: string | null },
+  input: { visitId: string; patientId: string; branchId: string; departmentId: string; providerId: string | null; startedAt?: Date },
+  note?: string,
 ) {
   const encounter = await tx.encounter.create({
     data: { ...input, encounterNumber: await nextNumber(tx, "E", new Date()), status: "PLANNED", createdById: actorId },
     select: { id: true, encounterNumber: true },
   });
-  await tx.encounterEvent.create({ data: { encounterId: encounter.id, actorId, toStatus: "PLANNED" } });
+  await tx.encounterEvent.create({ data: { encounterId: encounter.id, actorId, toStatus: "PLANNED", note } });
   return encounter;
+}
+
+// ───── Encounters another module plans ahead, such as a surgery. `note` in the history says whose they are. ─────
+
+export interface PlannedAhead {
+  visitId: string;
+  patientId: string;
+  branchId: string;
+  departmentId: string;
+  providerId: string | null;
+  /** When it will happen. The department keeps the patient under its care until then. */
+  startedAt: Date;
+}
+
+/** The department's planned encounter of this kind in the visit, moved to the given time, or a new one. */
+export async function planEncounter(tx: Prisma.TransactionClient, actor: Actor, input: PlannedAhead, note: string) {
+  const planned = await tx.encounter.findFirst({
+    where: { visitId: input.visitId, departmentId: input.departmentId, status: "PLANNED", events: { some: { note } } }, select: { id: true },
+  });
+  if (planned) return tx.encounter.update({ where: { id: planned.id }, data: { startedAt: input.startedAt, updatedById: actor.userId, version: { increment: 1 } }, select: { id: true } });
+  const encounter = await createEncounter(tx, actor.userId, input, note);
+  await recordAudit({
+    ...by(actor), action: "encounter.planned", outcome: "SUCCESS", entityType: "encounter", entityId: encounter.id,
+    patientId: input.patientId, branchId: input.branchId,
+  }, tx);
+  return encounter;
+}
+
+/** Starts, or ends, every open encounter of this kind in the visit. One that never started is cancelled. */
+export async function moveEncounters(tx: Prisma.TransactionClient, actor: Actor, visitId: string, note: string, to: "start" | "end") {
+  const open = await tx.encounter.findMany({ where: { visitId, status: { in: to === "start" ? ["PLANNED"] : ["PLANNED", "IN_PROGRESS"] }, events: { some: { note } } } });
+  for (const encounter of open) {
+    await changeEncounter(tx, actor, encounter, to === "start" ? "IN_PROGRESS" : encounter.status === "PLANNED" ? "CANCELLED" : "COMPLETED");
+  }
 }
 
 export interface Arrival {
