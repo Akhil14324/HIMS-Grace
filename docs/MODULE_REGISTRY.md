@@ -16,12 +16,12 @@ No module is complete. Codes are stable keys: never rename or reuse one.
 | 3 | `opd` | OPD Management | opd | 4 | in-progress | – |
 | 4 | `ipd` | IPD Management | ipd | 5 | in-progress | Admission, Bed management |
 | 5 | `emergency` | Emergency / Casualty | emergency | 5 | in-progress | – |
-| 6 | `discharge-transfer` | Patient Discharge & Transfer | ipd | 5 | planned | – |
+| 6 | `discharge-transfer` | Patient Discharge & Transfer | ipd | 5 | in-progress | – |
 | 7 | `emr` | EMR / EHR | clinical | 4 | in-progress | Clinical orders, e-Prescription |
-| 8 | `doctor-management` | Doctor Management | departments | 3 | planned | – |
-| 9 | `nursing` | Nursing Management | ipd | 5 | planned | – |
+| 8 | `doctor-management` | Doctor Management | departments | 3 | in-progress | – |
+| 9 | `nursing` | Nursing Management | ipd | 5 | in-progress | – |
 | 10 | `icu` | ICU / Critical Care | icu | 8 | in-progress | – |
-| 11 | `operation-theatre` | Operation Theatre | operation-theatre | 8 | planned | Scheduling, Anaesthesia |
+| 11 | `operation-theatre` | Operation Theatre | operation-theatre | 8 | in-progress | Scheduling, Anaesthesia |
 | 12 | `laboratory` | Laboratory Information System | laboratory | 6 | in-progress | – |
 | 13 | `radiology` | Radiology Information System / PACS | radiology | 6 | in-progress | PACS |
 | 14 | `blood-bank` | Blood Bank | laboratory | 8 | planned | – |
@@ -68,5 +68,5 @@ No module is complete. Codes are stable keys: never rename or reuse one.
 | 5 | `interdepartment-communication` | Interdepartment Communication | departments | 3 | planned | – |
 | 6 | `reports` | Reports & Analytics | reports | 10 | planned | – |
 | 7 | `users-access` | Users & Access Control | administration | 2 | in-progress | – |
-| 8 | `audit-logs` | Audit Logs | administration | 2 | planned | – |
+| 8 | `audit-logs` | Audit Logs | administration | 2 | in-progress | – |
 | 9 | `hospital-configuration` | Hospital, Branch & Location Configuration | settings | 2 | in-progress | – |

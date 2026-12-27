@@ -8,7 +8,7 @@ import { UNFINISHED } from "./policy";
 
 /** A request with the tasks the reader may see. */
 export const requestDetail = (visible: Prisma.WorkItemWhereInput) => ({
-  id: true, number: true, patientId: true, status: true, priority: true, createdAt: true,
+  id: true, number: true, patientId: true, status: true, priority: true, createdAt: true, clinicalNote: true,
   service: { select: { name: true } },
   branch: { select: { timezone: true } },
   sourceDepartment: { select: { name: true } },

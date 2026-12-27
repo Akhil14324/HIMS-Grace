@@ -9,6 +9,8 @@ import { permits, type Actor } from "@/modules/access/service";
 import { DischargeTab } from "@/modules/discharge/components/discharge-tab";
 import { MedicinesTab } from "@/modules/nursing/components/medicines-tab";
 import { NursingTab } from "@/modules/nursing/components/nursing-tab";
+import { TheatreTab } from "@/modules/theatre/components/theatre-tab";
+import { mayOpenTheatre } from "@/modules/theatre/service";
 
 import type { AdmissionDetail } from "../service";
 import { RunningBill } from "./bill";
@@ -25,6 +27,7 @@ export const TABS: { key: string; label: string; shown?: (actor: Actor) => boole
   { key: "medicines", label: "Medicines", shown: clinical, Tab: ({ actor, admission }) => <MedicinesTab actor={actor} admissionId={admission.id} /> },
   { key: "orders", label: "Orders and services", Tab: Orders },
   { key: "visits", label: "Doctor's visits", Tab: DoctorVisits },
+  { key: "theatre", label: "Surgery", shown: mayOpenTheatre, Tab: TheatreTab },
   { key: "bill", label: "Running bill", Tab: RunningBill },
   { key: "discharge", label: "Discharge", Tab: ({ actor, admission }) => <DischargeTab actor={actor} admissionId={admission.id} /> },
 ];
