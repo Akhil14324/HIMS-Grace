@@ -106,7 +106,7 @@ async function run(report: Report, query: Query, columns: Column[], limit: numbe
   // Only names and order written in the catalogue are ever put in as they are.
   const summed = Prisma.raw(totals.map((c) => `, sum("${c.key}") AS "_${c.key}"`).join(""));
   const rows = await getDb().$queryRaw<Row[]>(S`WITH q AS MATERIALIZED (${await report.sql(query)}), t AS (SELECT count(*) AS "_count"${summed} FROM q)
-    SELECT t.*, true AS "_total", r.* FROM t LEFT JOIN (SELECT row_number() OVER () AS "_row", o.* FROM (SELECT * FROM q ORDER BY ${Prisma.raw(order)} LIMIT ${limit} OFFSET ${offset}) o) r ON true ORDER BY r."_row"`);
+    SELECT t.*, r.* FROM t LEFT JOIN (SELECT row_number() OVER () AS "_row", o.* FROM (SELECT * FROM q ORDER BY ${Prisma.raw(order)} LIMIT ${limit} OFFSET ${offset}) o) r ON true ORDER BY r."_row"`);
   return {
     count: Number(rows[0]._count), rows: rows.filter((r) => r._row !== null),
     totals: totals.map((c) => ({ ...c, value: rows[0][`_${c.key}`] ?? 0 })),
