@@ -9,13 +9,13 @@ import { getDb } from "@/server/db/client";
 import { lock } from "@/server/db/lock";
 
 export const PRINT_KINDS = {
-  bill: "Bill", receipt: "Receipt", "op-card": "OP card", prescription: "Prescription", "lab-report": "Laboratory report", "radiology-report": "Radiology report",
-  "discharge-summary": "Discharge summary", "admission-form": "Admission form", "credit-note": "Credit note", estimate: "Estimate", label: "Medicine label", "sample-label": "Sample label",
+  bill: "Bill", "detailed-bill": "Detailed bill", receipt: "Receipt", "op-card": "OP card", prescription: "Prescription", "lab-report": "Laboratory report", "radiology-report": "Radiology report",
+  "discharge-summary": "Discharge summary", "admission-form": "Admission form", "credit-note": "Credit note", estimate: "Estimate", label: "Medicine label", "sample-label": "Sample label", "medico-legal": "Medico-legal case",
 } as const;
 export type PrintKind = keyof typeof PRINT_KINDS;
 
 /** Money papers are limited in number; a report or prescription may be printed as often as needed. */
-const LIMITED: PrintKind[] = ["bill", "receipt", "credit-note"];
+const LIMITED: PrintKind[] = ["bill", "detailed-bill", "receipt", "credit-note"];
 
 /** The caller has checked that the person may see it. Returns 1 for the original. */
 export async function countCopy(actor: Actor, kind: PrintKind, entityId: string, about: { patientId?: string | null; branchId: string }): Promise<number> {
