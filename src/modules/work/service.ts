@@ -10,8 +10,8 @@ import { Invalid, text } from "@/modules/access/errors";
 import { workItemWhere } from "@/modules/access/policy";
 import { auditDenied, authorize, permits, requirePermission, type Actor } from "@/modules/access/service";
 import { recordAudit } from "@/modules/audit/service";
-import { chargeRequest, unchargeRequest } from "@/modules/billing/orders";
-import { encounterInReach } from "@/modules/care/service";
+import { chargeRequest, unchargeRequest, type GivenPrice } from "@/modules/billing/orders";
+import { encounterInReach, visitInReach } from "@/modules/care/service";
 import { announce } from "@/modules/events/service";
 import { patientLabels, patientWorkState } from "@/modules/patients/service";
 import { getDb } from "@/server/db/client";
@@ -74,7 +74,11 @@ export interface NewRequest {
   quantity?: number;
   /** The doctor who asked for it, when someone else enters it. */
   orderedById?: string;
-  /** Needed only without an encounter. */
+  /** For a counter, whose people do not open encounters: the request belongs to the visit's latest one. */
+  visitId?: string;
+  /** A price or discount the counter has checked it may give. */
+  charge?: GivenPrice;
+  /** Needed only without an encounter or a visit. */
   patientId?: string;
   branchId?: string;
   departmentId?: string;
@@ -99,6 +103,15 @@ async function originOf(actor: Actor, input: NewRequest): Promise<Origin> {
       encounterId: encounter.id, sourceDepartmentId: encounter.departmentId, visitType: encounter.visit.type,
     };
   }
+  if (input.visitId) {
+    const visit = await visitInReach(actor, input.visitId);
+    if (!visit?.encounter) throw new Invalid("No such visit.");
+    if (visit.status !== "OPEN") throw new Invalid("This visit has ended.");
+    return {
+      patientId: visit.patientId, branchId: visit.branchId, visitId: visit.id,
+      encounterId: visit.encounter.id, sourceDepartmentId: visit.encounter.departmentId, visitType: visit.type,
+    };
+  }
   const { patientId = "", branchId = "", departmentId = "" } = input;
   if (!uuid(patientId) || !uuid(branchId)) throw new Invalid("Choose a patient and a branch.");
   const departments = await sourceDepartments(actor, branchId);
@@ -117,7 +130,7 @@ async function createTasks(
     id: string; patientId: string; branchId: string; visitId: string | null; encounterId: string | null;
     sourceDepartmentId: string; requestedById: string; priority: Priority;
   },
-  plan: Plan, now: Date,
+  plan: Plan, now: Date, charge?: GivenPrice,
 ) {
   const { id: requestId, ...shared } = request;
   const ids = new Map<string, string>();
@@ -142,11 +155,12 @@ async function createTasks(
       await tx.workItemDependency.create({ data: { workItemId: ids.get(step.stepKey)!, dependsOnId: ids.get(on)! } });
     }
   }
-  await chargeRequest(tx, actor.userId, requestId);
+  await chargeRequest(tx, actor.userId, requestId, charge);
   await announce(tx, "order", request.branchId, requestId);
 }
 
-export async function raiseRequest(actor: Actor, input: NewRequest) {
+/** Saves by itself, or as part of the caller's transaction when one is given. */
+export async function raiseRequest(actor: Actor, input: NewRequest, given?: Prisma.TransactionClient) {
   await authorize(actor, "work-item", "create");
   if (!uuid(input.key)) throw new Invalid("Reload the page and try again.");
   const priority = PRIORITIES.find((p) => p === input.priority);
@@ -165,7 +179,7 @@ export async function raiseRequest(actor: Actor, input: NewRequest) {
   if (!(quantity > 0 && quantity <= 1000)) throw new Invalid("Quantity must be from 1 to 1000.");
 
   const idempotencyKey = `${actor.userId}:${input.key}`;
-  return getDb().$transaction(async (tx) => {
+  const save = async (tx: Prisma.TransactionClient) => {
     await lock(tx, "request:" + idempotencyKey);
     const repeated = await tx.serviceRequest.findUnique({ where: { idempotencyKey }, select: { id: true, number: true, status: true } });
     if (repeated) return { ...repeated, repeated: true };
@@ -187,14 +201,15 @@ export async function raiseRequest(actor: Actor, input: NewRequest) {
       select: { id: true, number: true, status: true },
     });
     if (!unrouted) {
-      await createTasks(tx, actor, { ...where, id: request.id, requestedById: actor.userId, priority }, plan, now);
+      await createTasks(tx, actor, { ...where, id: request.id, requestedById: actor.userId, priority }, plan, now, input.charge);
     }
     await recordAudit({
       ...by(actor), action: unrouted ? "service_request.unrouted" : "service_request.raised", outcome: "SUCCESS",
       entityType: "service_request", entityId: request.id, patientId: origin.patientId, branchId: origin.branchId,
     }, tx);
     return { ...request, repeated: false };
-  });
+  };
+  return given ? save(given) : getDb().$transaction(save);
 }
 
 // ───── Tasks ─────
@@ -283,6 +298,44 @@ export async function advanceRequest(
   } });
   await recordAudit(taskAudit(actor, `work_item.${from.toLowerCase()}`, task), tx);
   await settle(tx, actor, requestId);
+}
+
+// ───── For billing, when a counter cancels what was ordered. Its approval is the permission. ─────
+
+const BEGUN: WorkItemStatus[] = ["IN_PROGRESS", "ON_HOLD", "COMPLETED"];
+
+/** Keeps departments from starting these until the transaction ends. */
+export async function holdRequests(tx: Prisma.TransactionClient, requestIds: string[]) {
+  for (const id of [...new Set(requestIds)].sort()) await lock(tx, "sr:" + id);
+}
+
+export async function startedRequests(tx: Prisma.TransactionClient, requestIds: string[]): Promise<Set<string>> {
+  const rows = await tx.workItem.findMany({ where: { requestId: { in: requestIds }, status: { in: BEGUN } }, select: { requestId: true } });
+  return new Set(rows.map((r) => r.requestId!));
+}
+
+/** Stops an order nobody has started. One under way stays with its department. */
+export async function withdrawRequest(tx: Prisma.TransactionClient, actor: Actor, requestId: string, reason: string) {
+  await holdRequests(tx, [requestId]);
+  if ((await startedRequests(tx, [requestId])).size) return;
+  const tasks = await tx.workItem.findMany({ where: { requestId, status: { in: UNFINISHED } } });
+  for (const task of tasks) {
+    await tx.workItem.update({ where: { id: task.id }, data: { status: "CANCELLED", pendingOn: "NONE", cancelReason: reason.slice(0, 300), version: { increment: 1 } } });
+    await tx.workItemEvent.create({ data: { workItemId: task.id, actorId: actor.userId, type: "status", fromStatus: task.status, toStatus: "CANCELLED" } });
+    await recordAudit(taskAudit(actor, "work_item.cancelled", task), tx);
+  }
+  if (tasks.length) await settle(tx, actor, requestId);
+}
+
+/** Part of an order was cancelled before it was started. */
+export async function reduceRequest(tx: Prisma.TransactionClient, actor: Actor, requestId: string, quantity: Prisma.Decimal) {
+  await holdRequests(tx, [requestId]);
+  if ((await startedRequests(tx, [requestId])).size) return;
+  const request = await tx.serviceRequest.update({ where: { id: requestId }, data: { quantity, version: { increment: 1 } } });
+  await recordAudit({
+    ...by(actor), action: "service_request.reduced", outcome: "SUCCESS", entityType: "service_request", entityId: requestId, patientId: request.patientId, branchId: request.branchId,
+  }, tx);
+  await announce(tx, "order", request.branchId, requestId);
 }
 
 export interface TaskChange {

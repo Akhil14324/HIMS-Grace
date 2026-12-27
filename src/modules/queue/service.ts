@@ -4,7 +4,7 @@
  */
 import "server-only";
 
-import type { Prisma, Priority } from "@/generated/prisma/client";
+import type { ConsultationKind, Prisma, Priority } from "@/generated/prisma/client";
 import { Invalid, text } from "@/modules/access/errors";
 import { placeWhere } from "@/modules/access/policy";
 import { auditDenied, authorize, requirePermission, type Actor } from "@/modules/access/service";
@@ -12,7 +12,12 @@ import { departmentAt, requireDoctor } from "@/modules/appointments/availability
 import { localParts, UPCOMING, zonedTime } from "@/modules/appointments/policy";
 import { moveAppointment, writableAppointment } from "@/modules/appointments/service";
 import { recordAudit } from "@/modules/audit/service";
-import { changeEncounter, endVisit, reassignEncounter, recordArrival, writableEncounter } from "@/modules/care/service";
+import { openAccount } from "@/modules/billing/accounts";
+import { chargeConsultation, unchargeConsultation } from "@/modules/billing/consultation";
+import { consultationPaid, consultationsPaid } from "@/modules/billing/gates";
+import { setPayer } from "@/modules/billing/service";
+import { changeEncounter, endVisit, reassignEncounter, recordArrival, writableEncounter, type Arrival, type VisitDetails } from "@/modules/care/service";
+import { announce } from "@/modules/events/service";
 import { attendingPatient, patientLabels } from "@/modules/patients/service";
 import { getDb } from "@/server/db/client";
 
@@ -40,6 +45,8 @@ type Entry = Prisma.QueueEntryGetPayload<{ select: typeof entryRow }>;
 
 export interface Ticket {
   entryId: string;
+  visitId: string;
+  encounterId: string | null;
   token: string;
   visitNumber: string;
   /** True when the patient was already in the queue: nothing new was made. */
@@ -47,7 +54,7 @@ export interface Ticket {
 }
 
 const ticket = (e: Entry, already: boolean): Ticket =>
-  ({ entryId: e.id, token: token(e), visitNumber: e.visit.visitNumber, already });
+  ({ entryId: e.id, visitId: e.visitId, encounterId: e.encounterId, token: token(e), visitNumber: e.visit.visitNumber, already });
 
 async function issue(
   tx: Prisma.TransactionClient, actor: Actor,
@@ -76,20 +83,52 @@ async function issue(
     ...by(actor), action: "queue.token_issued", outcome: "SUCCESS", entityType: "queue_entry", entityId: entry.id,
     patientId: input.patientId, branchId: input.branchId,
   }, tx);
+  await announce(tx, "queue", input.branchId, entry.id);
   return entry;
 }
+
+/** What a counter records with the arrival. Without it, the visit is a plain one that the patient pays for. */
+export interface ArrivalExtras {
+  about?: VisitDetails;
+  /** Chosen at the counter; otherwise worked out from earlier visits. */
+  consultationKind?: ConsultationKind | null;
+  /** An empty payerId means the patient pays. */
+  payer?: { payerId: string; coverageId?: string | null };
+}
+
+/** The visit, its consultation charge and a token. */
+async function arrive(tx: Prisma.TransactionClient, actor: Actor, input: Arrival & { queueDate: Date }, extras: ArrivalExtras) {
+  const { queueDate, ...arrival } = input;
+  const { patientId, branchId, departmentId, providerId, appointmentId } = arrival;
+  const place = { patientId, branchId, departmentId, providerId, appointmentId };
+  const about = { ...extras.about, caseType: extras.about?.caseType === "GENERAL" ? undefined : extras.about?.caseType };
+  const { visit, encounter } = await recordArrival(tx, actor, { ...arrival, consultationKind: extras.consultationKind, about });
+  if (extras.payer) {
+    const account = await openAccount(tx, actor.userId, { ...visit, ...place });
+    await setPayer(tx, actor, account.id, extras.payer);
+  }
+  if (place.providerId) await chargeConsultation(tx, actor.userId, encounter.id);
+  return issue(tx, actor, { ...place, visitId: visit.id, encounterId: encounter.id, queueDate });
+}
+
+/** Arrival work whose permissions are checked, waiting for a transaction to run in. */
+export type PlannedArrival = (tx: Prisma.TransactionClient) => Promise<Ticket>;
 
 const activeToday = (tx: Prisma.TransactionClient, patientId: string, departmentId: string, queueDate: Date) =>
   tx.queueEntry.findFirst({ where: { patientId, departmentId, queueDate, status: { in: ACTIVE } }, select: entryRow });
 
 /** Marks a booked patient as arrived: visit, planned encounter and token. Safe to repeat. */
 export async function checkIn(actor: Actor, appointmentId: string): Promise<Ticket> {
+  return getDb().$transaction(await planCheckIn(actor, appointmentId));
+}
+
+export async function planCheckIn(actor: Actor, appointmentId: string, extras: ArrivalExtras = {}): Promise<PlannedArrival> {
   const appointment = await writableAppointment(actor, appointmentId);
   await requirePermission(actor, "visit", "create", { branchId: appointment.branchId, patientId: appointment.patientId });
   const patient = await attendingPatient(actor, appointment.patientId);
   const { date, queueDate, since } = todayIn(appointment.department.branch.timezone);
 
-  return getDb().$transaction(async (tx) => {
+  return async (tx) => {
     await lock(tx, "attend:" + patient.id);
     const current = await tx.appointment.findUniqueOrThrow({
       where: { id: appointment.id }, select: { id: true, status: true, version: true, scheduledStart: true },
@@ -115,14 +154,10 @@ export async function checkIn(actor: Actor, appointmentId: string): Promise<Tick
         where: { id: entry.id }, data: { appointmentId: current.id, updatedById: actor.userId }, select: entryRow,
       });
     } else if (!entry) {
-      const { visit, encounter } = await recordArrival(tx, actor, {
+      entry = await arrive(tx, actor, {
         patientId: patient.id, branchId: appointment.branchId, departmentId: appointment.departmentId,
-        providerId: appointment.providerId, type: "OUTPATIENT", appointmentId: current.id, since,
-      });
-      entry = await issue(tx, actor, {
-        visitId: visit.id, encounterId: encounter.id, patientId: patient.id, branchId: appointment.branchId,
-        departmentId: appointment.departmentId, providerId: appointment.providerId, appointmentId: current.id, queueDate,
-      });
+        providerId: appointment.providerId, type: "OUTPATIENT", appointmentId: current.id, since, queueDate,
+      }, extras);
     }
     await moveAppointment(tx, actor.userId, current, { status: "CHECKED_IN" });
     await recordAudit({
@@ -130,13 +165,22 @@ export async function checkIn(actor: Actor, appointmentId: string): Promise<Tick
       patientId: patient.id, branchId: appointment.branchId,
     }, tx);
     return ticket(entry, already);
-  });
+  };
+}
+
+export interface WalkIn {
+  patientId: string;
+  departmentId: string;
+  providerId: string;
+  type: string;
 }
 
 /** An arrival with no booking. Repeating it returns the same token. */
-export async function walkIn(
-  actor: Actor, input: { patientId: string; departmentId: string; providerId: string; type: string },
-): Promise<Ticket> {
+export async function walkIn(actor: Actor, input: WalkIn): Promise<Ticket> {
+  return getDb().$transaction(await planWalkIn(actor, input));
+}
+
+export async function planWalkIn(actor: Actor, input: WalkIn, extras: ArrivalExtras = {}): Promise<PlannedArrival> {
   const department = await departmentAt(input.departmentId);
   await requirePermission(actor, "visit", "create", { branchId: department.branchId, patientId: input.patientId });
   const patient = await attendingPatient(actor, input.patientId);
@@ -144,7 +188,7 @@ export async function walkIn(
   const type = input.type === "EMERGENCY" ? "EMERGENCY" : "OUTPATIENT";
   const { queueDate, since } = todayIn(department.branch.timezone);
 
-  return getDb().$transaction(async (tx) => {
+  return async (tx) => {
     await lock(tx, "attend:" + patient.id);
     const existing = await activeToday(tx, patient.id, department.id, queueDate);
     if (existing) return ticket(existing, true);
@@ -156,16 +200,11 @@ export async function walkIn(
       select: { number: true },
     });
     if (booked) throw new Invalid(`This patient has appointment ${booked.number} today. Check that in instead.`);
-    const providerId = input.providerId || null;
-    const { visit, encounter } = await recordArrival(tx, actor, {
-      patientId: patient.id, branchId: department.branchId, departmentId: department.id, providerId, type,
-      appointmentId: null, since,
-    });
-    return ticket(await issue(tx, actor, {
-      visitId: visit.id, encounterId: encounter.id, patientId: patient.id, branchId: department.branchId,
-      departmentId: department.id, providerId, appointmentId: null, queueDate,
-    }), false);
-  });
+    return ticket(await arrive(tx, actor, {
+      patientId: patient.id, branchId: department.branchId, departmentId: department.id, providerId: input.providerId || null, type,
+      appointmentId: null, since, queueDate,
+    }, extras), false);
+  };
 }
 
 export interface QueueFilters {
@@ -195,7 +234,8 @@ export async function listQueue(actor: Actor, filters: QueueFilters) {
   });
   await recordAudit({ ...by(actor), action: "queue.list", outcome: "SUCCESS", entityType: "queue_entry", branchId: filters.branchId, metadata: { results: rows.length } });
   const labels = await patientLabels(actor, rows.map((r) => r.patientId));
-  return rows.map((r) => ({ ...r, patient: labels.get(r.patientId) ?? null }));
+  const paid = await consultationsPaid(rows.flatMap((r) => (r.encounterId && ["WAITING", "CALLED", "ON_HOLD"].includes(r.status) ? [r.encounterId] : [])));
+  return rows.map((r) => ({ ...r, patient: labels.get(r.patientId) ?? null, paymentDue: paid.get(r.encounterId ?? "")?.paid === false }));
 }
 
 /** For a waiting-room screen: tokens only, nothing that identifies anyone. */
@@ -248,6 +288,7 @@ async function updateEntry(
     ...by(actor), action, outcome: "SUCCESS", entityType: "queue_entry", entityId: entry.id,
     patientId: entry.patientId, branchId: entry.branchId,
   }, tx);
+  await announce(tx, "queue", entry.branchId, entry.id);
 }
 
 export async function queueAction(actor: Actor, id: string, action: string, version: number, reason = "") {
@@ -271,7 +312,10 @@ export async function queueAction(actor: Actor, id: string, action: string, vers
         where: { id: entry.encounterId },
         select: { id: true, status: true, version: true, patientId: true, branchId: true, providerId: true },
       });
-      if (encounter.status === "PLANNED") await changeEncounter(tx, actor, encounter, "CANCELLED", why);
+      if (encounter.status === "PLANNED") {
+        await changeEncounter(tx, actor, encounter, "CANCELLED", why);
+        await unchargeConsultation(tx, actor.userId, encounter.id);
+      }
     }
     if (entry.appointmentId) {
       const appointment = await tx.appointment.findUniqueOrThrow({
@@ -356,9 +400,14 @@ export async function startConsultation(actor: Actor, encounterId: string) {
   mustBeMine(actor, encounter);
   await getDb().$transaction(async (tx) => {
     await lock(tx, "attend:" + encounter.patientId);
+    if (!(await consultationPaid(tx, encounter.id)).paid) {
+      throw new Invalid("Payment due: the consultation fee is not paid. Send the patient to the billing counter, or ask for a due to be approved.");
+    }
     await changeEncounter(tx, actor, encounter, "IN_PROGRESS");
     const { entry, appointment } = await consultationParts(tx, encounter.id);
     if (entry) {
+      // The patient came for any doctor of the department, so the fee is known only now.
+      if (!encounter.providerId) await chargeConsultation(tx, actor.userId, encounter.id);
       await updateEntry(tx, actor, entry, { status: "IN_SERVICE", providerId: encounter.providerId ?? actor.userId }, "queue.in_service");
     }
     if (appointment?.status === "CHECKED_IN") await moveAppointment(tx, actor.userId, appointment, { status: "IN_PROGRESS" });
@@ -389,6 +438,7 @@ export async function cancelEncounter(actor: Actor, encounterId: string, reason:
   await getDb().$transaction(async (tx) => {
     await lock(tx, "attend:" + encounter.patientId);
     await changeEncounter(tx, actor, encounter, "CANCELLED", why);
+    await unchargeConsultation(tx, actor.userId, encounter.id);
     await endVisit(tx, actor, encounter.visitId);
   });
 }

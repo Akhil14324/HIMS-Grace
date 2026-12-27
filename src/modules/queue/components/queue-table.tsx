@@ -66,7 +66,7 @@ export function QueueTable({ actor, rows }: { actor: Actor; rows: Awaited<Return
                 </ActionForm>
               )}
             </TableCell>
-            <TableCell role="cell" className={cell}><Badge variant="secondary">{QUEUE_LABEL[r.status]}</Badge></TableCell>
+            <TableCell role="cell" className={cell}><Badge variant="secondary">{QUEUE_LABEL[r.status]}</Badge>{r.paymentDue && <Badge variant="outline" className="ml-1">Payment due</Badge>}</TableCell>
             <TableCell role="cell" className={wide}>
               <div className="flex flex-wrap items-center gap-1">
                 {mayMove && actionsFor(r.status).map((a) => (
