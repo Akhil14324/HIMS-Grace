@@ -1,6 +1,9 @@
 # Wave 1 data model: prices, billing, stock and beds
 
-**Status: proposed on 2026-12-27, waiting for the project owner's check. Nothing here is built.**
+**Status: approved by the project owner on 2026-12-26 with the changes listed at the end of
+[MODULE_DATA_SPEC.md](MODULE_DATA_SPEC.md), and built the same day.** The tables in `prisma/schema/` are the current
+truth; the text below is the original proposal. `billing_rule` became rows of `setting`.
+
 It follows [BUILD_BLUEPRINT.md](BUILD_BLUEPRINT.md). These tables are hard to change once departments use
 them, so questions 1 to 6 below matter most.
 

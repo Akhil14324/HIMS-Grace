@@ -87,9 +87,12 @@ describe("hand-written database objects", () => {
     }
   });
 
-  it("refuses overlapping appointments for one doctor or one patient", async () => {
+  it("refuses two things at once in one place: bookings, beds, theatres, rooms and prices", async () => {
     const found = await names(`SELECT conname AS name FROM pg_constraint WHERE contype = 'x'`);
-    expect(found.sort()).toEqual(["appointment_no_patient_overlap", "appointment_no_provider_overlap"]);
+    expect(found.sort()).toEqual([
+      "account_payer_no_overlap", "appointment_no_patient_overlap", "appointment_no_provider_overlap", "bed_stay_one_bed", "bed_stay_one_patient",
+      "doctor_fee_no_overlap", "imaging_study_no_overlap", "price_no_overlap", "surgery_booking_no_overlap",
+    ]);
   });
 
   it("refuses a second identical routing entry even where values are empty", async () => {

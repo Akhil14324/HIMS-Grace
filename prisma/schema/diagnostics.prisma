@@ -1,0 +1,247 @@
+// Laboratory and radiology.
+
+enum ParameterKind {
+  NUMBER
+  TEXT
+  CHOICE
+}
+
+enum SampleStatus {
+  COLLECTED
+  RECEIVED
+  REJECTED
+}
+
+enum ResultFlag {
+  NORMAL
+  LOW
+  HIGH
+  CRITICAL_LOW
+  CRITICAL_HIGH
+  ABNORMAL
+}
+
+enum StudyStatus {
+  BOOKED
+  IN_PROGRESS
+  DONE
+  CANCELLED
+}
+
+model LabTestSetup {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  serviceId    String   @unique @db.Uuid
+  sampleType   String
+  container    String?
+  volume       String?
+  instructions String?
+  outsideLab   String?
+  version      Int      @default(1)
+  updatedAt    DateTime @updatedAt @db.Timestamptz(3)
+  updatedById  String?  @db.Uuid
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+  createdById  String?  @db.Uuid
+  service      Service  @relation("LabTestSetupService", fields: [serviceId], references: [id], onDelete: Restrict)
+
+  @@map("lab_test_setup")
+}
+
+model TestParameter {
+  id           String        @id @default(uuid(7)) @db.Uuid
+  serviceId    String        @db.Uuid
+  name         String
+  unit         String?
+  kind         ParameterKind @default(NUMBER)
+  choices      String[]
+  secondUnit   String?
+  secondFactor Decimal?      @db.Decimal(14, 6)
+  rank         Int           @default(1)
+  isActive     Boolean       @default(true)
+  version      Int           @default(1)
+  updatedAt    DateTime      @updatedAt @db.Timestamptz(3)
+  updatedById  String?       @db.Uuid
+  createdAt    DateTime      @default(now()) @db.Timestamptz(3)
+  createdById  String?       @db.Uuid
+  service      Service       @relation("TestParameterService", fields: [serviceId], references: [id], onDelete: Restrict)
+
+  referenceRanges ReferenceRange[] @relation("ReferenceRangeParameter")
+  testResults     TestResult[]     @relation("TestResultParameter")
+
+  @@unique([serviceId, name])
+  @@map("test_parameter")
+}
+
+/// Ages in days, so that babies have their own ranges.
+model ReferenceRange {
+  id           String        @id @default(uuid(7)) @db.Uuid
+  parameterId  String        @db.Uuid
+  sex          Sex?
+  ageFromDays  Int           @default(0)
+  ageToDays    Int           @default(54750)
+  low          Decimal?      @db.Decimal(14, 4)
+  high         Decimal?      @db.Decimal(14, 4)
+  criticalLow  Decimal?      @db.Decimal(14, 4)
+  criticalHigh Decimal?      @db.Decimal(14, 4)
+  textValue    String?
+  isActive     Boolean       @default(true)
+  createdAt    DateTime      @default(now()) @db.Timestamptz(3)
+  createdById  String?       @db.Uuid
+  parameter    TestParameter @relation("ReferenceRangeParameter", fields: [parameterId], references: [id], onDelete: Restrict)
+
+  @@index([parameterId])
+  @@map("reference_range")
+}
+
+model Sample {
+  id            String       @id @default(uuid(7)) @db.Uuid
+  number        String       @unique
+  patientId     String       @db.Uuid
+  visitId       String?      @db.Uuid
+  branchId      String       @db.Uuid
+  sampleType    String
+  status        SampleStatus @default(COLLECTED)
+  collectedById String       @db.Uuid
+  receivedById  String?      @db.Uuid
+  receivedAt    DateTime?    @db.Timestamptz(3)
+  rejectReason  String?
+  /// The new sample taken after a rejected one.
+  replacesId    String?      @db.Uuid
+  version       Int          @default(1)
+  updatedAt     DateTime     @updatedAt @db.Timestamptz(3)
+  updatedById   String?      @db.Uuid
+  createdAt     DateTime     @default(now()) @db.Timestamptz(3)
+  createdById   String?      @db.Uuid
+  patient       Patient      @relation("SamplePatient", fields: [patientId], references: [id], onDelete: Restrict)
+  visit         Visit?       @relation("SampleVisit", fields: [visitId], references: [id], onDelete: Restrict)
+  branch        Branch       @relation("SampleBranch", fields: [branchId], references: [id], onDelete: Restrict)
+  collectedBy   User         @relation("SampleCollectedBy", fields: [collectedById], references: [id], onDelete: Restrict)
+  replaces      Sample?      @relation("SampleReplaces", fields: [replacesId], references: [id], onDelete: Restrict)
+
+  samples        Sample[]        @relation("SampleReplaces")
+  sampleRequests SampleRequest[] @relation("SampleRequestSample")
+
+  @@index([branchId, status, createdAt])
+  @@index([patientId])
+  @@map("sample")
+}
+
+model SampleRequest {
+  id               String         @id @default(uuid(7)) @db.Uuid
+  sampleId         String         @db.Uuid
+  serviceRequestId String         @db.Uuid
+  sample           Sample         @relation("SampleRequestSample", fields: [sampleId], references: [id], onDelete: Restrict)
+  serviceRequest   ServiceRequest @relation("SampleRequestServiceRequest", fields: [serviceRequestId], references: [id], onDelete: Restrict)
+
+  @@unique([sampleId, serviceRequestId])
+  @@index([serviceRequestId])
+  @@map("sample_request")
+}
+
+/// One line of a report version. Frozen with the version.
+model TestResult {
+  id              String                @id @default(uuid(7)) @db.Uuid
+  recordVersionId String                @db.Uuid
+  parameterId     String                @db.Uuid
+  value           String
+  numericValue    Decimal?              @db.Decimal(14, 4)
+  unit            String?
+  low             Decimal?              @db.Decimal(14, 4)
+  high            Decimal?              @db.Decimal(14, 4)
+  flag            ResultFlag            @default(NORMAL)
+  method          String?
+  comment         String?
+  recordVersion   ClinicalRecordVersion @relation("TestResultRecordVersion", fields: [recordVersionId], references: [id], onDelete: Restrict)
+  parameter       TestParameter         @relation("TestResultParameter", fields: [parameterId], references: [id], onDelete: Restrict)
+
+  @@unique([recordVersionId, parameterId])
+  @@index([parameterId])
+  @@map("test_result")
+}
+
+/// Append-only: who was told about a critical result, and when.
+model CriticalNotice {
+  id               String         @id @default(uuid(7)) @db.Uuid
+  patientId        String         @db.Uuid
+  serviceRequestId String         @db.Uuid
+  toldName         String
+  toldAt           DateTime       @db.Timestamptz(3)
+  readBack         Boolean
+  createdAt        DateTime       @default(now()) @db.Timestamptz(3)
+  createdById      String?        @db.Uuid
+  patient          Patient        @relation("CriticalNoticePatient", fields: [patientId], references: [id], onDelete: Restrict)
+  serviceRequest   ServiceRequest @relation("CriticalNoticeServiceRequest", fields: [serviceRequestId], references: [id], onDelete: Restrict)
+
+  @@index([serviceRequestId])
+  @@map("critical_notice")
+}
+
+model ImagingStudy {
+  id               String         @id @default(uuid(7)) @db.Uuid
+  number           String         @unique
+  serviceRequestId String         @unique @db.Uuid
+  patientId        String         @db.Uuid
+  branchId         String         @db.Uuid
+  roomId           String?        @db.Uuid
+  scheduledStart   DateTime?      @db.Timestamptz(3)
+  scheduledEnd     DateTime?      @db.Timestamptz(3)
+  status           StudyStatus    @default(BOOKED)
+  safetyAnswers    Json?
+  performedById    String?        @db.Uuid
+  performedAt      DateTime?      @db.Timestamptz(3)
+  filmsUsed        Int?
+  version          Int            @default(1)
+  updatedAt        DateTime       @updatedAt @db.Timestamptz(3)
+  updatedById      String?        @db.Uuid
+  createdAt        DateTime       @default(now()) @db.Timestamptz(3)
+  createdById      String?        @db.Uuid
+  serviceRequest   ServiceRequest @relation("ImagingStudyServiceRequest", fields: [serviceRequestId], references: [id], onDelete: Restrict)
+  patient          Patient        @relation("ImagingStudyPatient", fields: [patientId], references: [id], onDelete: Restrict)
+  branch           Branch         @relation("ImagingStudyBranch", fields: [branchId], references: [id], onDelete: Restrict)
+  room             Location?      @relation("ImagingStudyRoom", fields: [roomId], references: [id], onDelete: Restrict)
+
+  @@index([branchId, status])
+  @@map("imaging_study")
+}
+
+model ReportTemplate {
+  id          String     @id @default(uuid(7)) @db.Uuid
+  hospitalId  String     @db.Uuid
+  serviceId   String?    @db.Uuid
+  type        RecordType
+  name        String
+  content     Json
+  isActive    Boolean    @default(true)
+  version     Int        @default(1)
+  updatedAt   DateTime   @updatedAt @db.Timestamptz(3)
+  updatedById String?    @db.Uuid
+  createdAt   DateTime   @default(now()) @db.Timestamptz(3)
+  createdById String?    @db.Uuid
+  hospital    Hospital   @relation("ReportTemplateHospital", fields: [hospitalId], references: [id], onDelete: Restrict)
+  service     Service?   @relation("ReportTemplateService", fields: [serviceId], references: [id], onDelete: Restrict)
+
+  @@unique([hospitalId, type, name])
+  @@map("report_template")
+}
+
+/// Form F, required by law for ultrasound in pregnancy. Frozen when signed.
+model PcpndtForm {
+  id               String         @id @default(uuid(7)) @db.Uuid
+  number           String         @unique
+  serviceRequestId String         @unique @db.Uuid
+  patientId        String         @db.Uuid
+  branchId         String         @db.Uuid
+  content          Json
+  signedById       String?        @db.Uuid
+  signedAt         DateTime?      @db.Timestamptz(3)
+  version          Int            @default(1)
+  updatedAt        DateTime       @updatedAt @db.Timestamptz(3)
+  updatedById      String?        @db.Uuid
+  createdAt        DateTime       @default(now()) @db.Timestamptz(3)
+  createdById      String?        @db.Uuid
+  serviceRequest   ServiceRequest @relation("PcpndtFormServiceRequest", fields: [serviceRequestId], references: [id], onDelete: Restrict)
+  patient          Patient        @relation("PcpndtFormPatient", fields: [patientId], references: [id], onDelete: Restrict)
+  branch           Branch         @relation("PcpndtFormBranch", fields: [branchId], references: [id], onDelete: Restrict)
+  signedBy         User?          @relation("PcpndtFormSignedBy", fields: [signedById], references: [id], onDelete: Restrict)
+
+  @@map("pcpndt_form")
+}

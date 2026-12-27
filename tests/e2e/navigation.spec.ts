@@ -25,11 +25,8 @@ test("all 20 sidebar items open their page", async ({ page }) => {
     await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
     await expect(link).toHaveAttribute("aria-current", "page");
     // Built screens tell this account, which holds no role, what it cannot open.
-    const built: Record<string, string> = {
-      patients: "No access for your role", appointments: "Access denied", opd: "Access denied",
-      "my-work": "Your role has no queue or appointments to show.",
-    };
-    if (slug !== "dashboard") await expect(page.getByText(built[slug] ?? "Not implemented")).toBeVisible();
+    const own: Record<string, string> = { patients: "No access for your role", "my-work": "Your role has no queue or appointments to show." };
+    if (slug !== "dashboard") await expect(page.getByText(own[slug] ?? "Access denied", { exact: true }).first()).toBeVisible();
   }
 });
 

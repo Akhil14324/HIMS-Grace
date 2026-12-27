@@ -9,6 +9,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import { ACTION_LETTERS, RESOURCES, ROLES, type Action, type Resource } from "@/modules/access/catalogue";
 import { AccessDenied, loadActor, permits, requirePermission } from "@/modules/access/service";
+import { patientWhere } from "@/modules/access/policy";
 import { listAudit } from "@/modules/audit/review";
 import { listEncounters, listVisits } from "@/modules/care/service";
 import {
@@ -80,6 +81,7 @@ function documentedMatrix() {
     "Allergies and history": "clinical-history", "Insurance details": "coverage", "Emergency access": "emergency-access",
     Appointments: "appointment", Visits: "visit", Queue: "queue", "Encounters and notes": "encounter", Orders: "order",
     "Results and reports": "result", Dispensing: "dispensing", Billing: "billing", Insurance: "insurance", "Work items": "work-item",
+    Prices: "price", Payments: "payment", Approvals: "approval", Stock: "stock", Admissions: "admission", Settings: "setting",
   };
   const names: Record<string, string> = { "Lab Technician": "LAB_TECHNICIAN" };
   const expected: Record<string, Set<string>> = {};
@@ -106,9 +108,9 @@ describe("every role, against the matrix in the plan", () => {
   const expected = documentedMatrix();
   const actions = Object.values(ACTION_LETTERS) as Action[];
 
-  it("reads all twelve working roles from the document", () => {
-    expect(Object.keys(expected)).toHaveLength(12);
-    expect(ROLES.filter((r) => r.isActive !== false)).toHaveLength(12);
+  it("reads all seventeen working roles from the document", () => {
+    expect(Object.keys(expected)).toHaveLength(17);
+    expect(ROLES.filter((r) => r.isActive !== false)).toHaveLength(17);
   });
 
   it.each(ROLES.filter((r) => r.isActive !== false).map((r) => r.code))("%s: allows exactly its cells", async (code) => {
@@ -145,6 +147,13 @@ describe("every role, against the matrix in the plan", () => {
     await expect(requirePermission(who, "visit", "create", B)).rejects.toThrow(AccessDenied);
     const denial = await db().auditLog.findFirst({ where: { requestId: who.requestId, outcome: "DENIED" } });
     expect(denial).toMatchObject({ action: "access.denied", actorId: who.userId, metadata: { permission: "visit:create" } });
+  });
+
+  it("a filter with no grants matches nothing, also beside other conditions", async () => {
+    const nobody = { userId: randomUUID(), grants: [], emergencyPatientIds: [] };
+    expect(await db().patient.count()).toBeGreaterThan(0);
+    expect(await db().patient.count({ where: { AND: [patientWhere(nobody), {}] } })).toBe(0);
+    expect(await db().patient.count({ where: { AND: [patientWhere(nobody), { sex: { not: "OTHER" } }] } })).toBe(0);
   });
 
   it("refuses a user with no role before any query runs", async () => {

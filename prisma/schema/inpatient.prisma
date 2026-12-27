@@ -1,0 +1,364 @@
+// Beds, admission, nursing and discharge.
+
+enum BedState {
+  READY
+  CLEANING
+  OUT_OF_USE
+}
+
+enum AdmissionKind {
+  PLANNED
+  EMERGENCY
+  DAY_CARE
+}
+
+enum AdmissionStatus {
+  ADMITTED
+  DISCHARGED
+  CANCELLED
+}
+
+enum AdmissionRequestStatus {
+  REQUESTED
+  ADMITTED
+  CANCELLED
+}
+
+enum DischargeOutcome {
+  CURED
+  IMPROVED
+  REFERRED
+  AGAINST_ADVICE
+  ABSCONDED
+  DIED
+}
+
+enum CareOrderKind {
+  DIET
+  INSTRUCTION
+  MONITORING
+  FLUID
+}
+
+enum IncidentKind {
+  FALL
+  MEDICINE_ERROR
+  NEAR_MISS
+  DRUG_REACTION
+  PRESSURE_SORE
+  OTHER
+}
+
+model BedType {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  hospitalId  String   @db.Uuid
+  code        String
+  name        String
+  isCritical  Boolean  @default(false)
+  isActive    Boolean  @default(true)
+  version     Int      @default(1)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+  updatedById String?  @db.Uuid
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  createdById String?  @db.Uuid
+  hospital    Hospital @relation("BedTypeHospital", fields: [hospitalId], references: [id], onDelete: Restrict)
+
+  payers            Payer[]            @relation("PayerBedType")
+  bedTypeCharges    BedTypeCharge[]    @relation("BedTypeChargeBedType")
+  beds              Bed[]              @relation("BedBedType")
+  admissionRequests AdmissionRequest[] @relation("AdmissionRequestBedType")
+
+  @@unique([hospitalId, code])
+  @@map("bed_type")
+}
+
+/// Services charged for each bed day: bed, duty doctor, nursing.
+model BedTypeCharge {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  bedTypeId   String   @db.Uuid
+  serviceId   String   @db.Uuid
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  createdById String?  @db.Uuid
+  bedType     BedType  @relation("BedTypeChargeBedType", fields: [bedTypeId], references: [id], onDelete: Restrict)
+  service     Service  @relation("BedTypeChargeService", fields: [serviceId], references: [id], onDelete: Restrict)
+
+  @@unique([bedTypeId, serviceId])
+  @@map("bed_type_charge")
+}
+
+/// "Occupied" is not stored: a bed is occupied while it has a stay with no end.
+model Bed {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  branchId      String    @db.Uuid
+  locationId    String    @db.Uuid
+  bedTypeId     String    @db.Uuid
+  code          String
+  state         BedState  @default(READY)
+  reservedForId String?   @db.Uuid
+  reservedUntil DateTime? @db.Timestamptz(3)
+  isActive      Boolean   @default(true)
+  version       Int       @default(1)
+  updatedAt     DateTime  @updatedAt @db.Timestamptz(3)
+  updatedById   String?   @db.Uuid
+  createdAt     DateTime  @default(now()) @db.Timestamptz(3)
+  createdById   String?   @db.Uuid
+  branch        Branch    @relation("BedBranch", fields: [branchId], references: [id], onDelete: Restrict)
+  location      Location  @relation("BedLocation", fields: [locationId], references: [id], onDelete: Restrict)
+  bedType       BedType   @relation("BedBedType", fields: [bedTypeId], references: [id], onDelete: Restrict)
+  reservedFor   Patient?  @relation("BedReservedFor", fields: [reservedForId], references: [id], onDelete: Restrict)
+
+  bedStays BedStay[] @relation("BedStayBed")
+
+  @@unique([branchId, code])
+  @@index([locationId])
+  @@map("bed")
+}
+
+model AdmissionRequest {
+  id           String                 @id @default(uuid(7)) @db.Uuid
+  patientId    String                 @db.Uuid
+  visitId      String                 @db.Uuid
+  encounterId  String?                @db.Uuid
+  branchId     String                 @db.Uuid
+  departmentId String                 @db.Uuid
+  doctorId     String                 @db.Uuid
+  reason       String
+  expectedDays Int?
+  bedTypeId    String?                @db.Uuid
+  priority     Priority               @default(ROUTINE)
+  status       AdmissionRequestStatus @default(REQUESTED)
+  cancelReason String?
+  version      Int                    @default(1)
+  updatedAt    DateTime               @updatedAt @db.Timestamptz(3)
+  updatedById  String?                @db.Uuid
+  createdAt    DateTime               @default(now()) @db.Timestamptz(3)
+  createdById  String?                @db.Uuid
+  patient      Patient                @relation("AdmissionRequestPatient", fields: [patientId], references: [id], onDelete: Restrict)
+  visit        Visit                  @relation("AdmissionRequestVisit", fields: [visitId], references: [id], onDelete: Restrict)
+  encounter    Encounter?             @relation("AdmissionRequestEncounter", fields: [encounterId], references: [id], onDelete: Restrict)
+  branch       Branch                 @relation("AdmissionRequestBranch", fields: [branchId], references: [id], onDelete: Restrict)
+  department   Department             @relation("AdmissionRequestDepartment", fields: [departmentId], references: [id], onDelete: Restrict)
+  doctor       User                   @relation("AdmissionRequestDoctor", fields: [doctorId], references: [id], onDelete: Restrict)
+  bedType      BedType?               @relation("AdmissionRequestBedType", fields: [bedTypeId], references: [id], onDelete: Restrict)
+
+  admission Admission? @relation("AdmissionRequest")
+
+  @@index([branchId, status])
+  @@map("admission_request")
+}
+
+model Admission {
+  id                   String            @id @default(uuid(7)) @db.Uuid
+  number               String            @unique
+  patientId            String            @db.Uuid
+  visitId              String            @unique @db.Uuid
+  branchId             String            @db.Uuid
+  accountId            String            @unique @db.Uuid
+  departmentId         String            @db.Uuid
+  requestId            String?           @unique @db.Uuid
+  /// The in-patient encounter, which puts the patient under the department's care.
+  encounterId          String?           @db.Uuid
+  kind                 AdmissionKind
+  status               AdmissionStatus   @default(ADMITTED)
+  mainDoctorId         String            @db.Uuid
+  secondDoctorId       String?           @db.Uuid
+  attendantName        String?
+  attendantRelation    String?
+  attendantPhone       String?
+  diagnosis            String?
+  admittedAt           DateTime          @default(now()) @db.Timestamptz(3)
+  expectedDischargeOn  DateTime?         @db.Date
+  dischargeDecidedAt   DateTime?         @db.Timestamptz(3)
+  dischargeDecidedById String?           @db.Uuid
+  dischargedAt         DateTime?         @db.Timestamptz(3)
+  outcome              DischargeOutcome?
+  causeOfDeath         String?
+  requestKey           String?           @unique
+  version              Int               @default(1)
+  updatedAt            DateTime          @updatedAt @db.Timestamptz(3)
+  updatedById          String?           @db.Uuid
+  createdAt            DateTime          @default(now()) @db.Timestamptz(3)
+  createdById          String?           @db.Uuid
+  patient              Patient           @relation("AdmissionPatient", fields: [patientId], references: [id], onDelete: Restrict)
+  visit                Visit             @relation("AdmissionVisit", fields: [visitId], references: [id], onDelete: Restrict)
+  branch               Branch            @relation("AdmissionBranch", fields: [branchId], references: [id], onDelete: Restrict)
+  account              PatientAccount    @relation("AdmissionAccount", fields: [accountId], references: [id], onDelete: Restrict)
+  department           Department        @relation("AdmissionDepartment", fields: [departmentId], references: [id], onDelete: Restrict)
+  request              AdmissionRequest? @relation("AdmissionRequest", fields: [requestId], references: [id], onDelete: Restrict)
+  encounter            Encounter?        @relation("AdmissionEncounter", fields: [encounterId], references: [id], onDelete: Restrict)
+  mainDoctor           User              @relation("AdmissionMainDoctor", fields: [mainDoctorId], references: [id], onDelete: Restrict)
+  secondDoctor         User?             @relation("AdmissionSecondDoctor", fields: [secondDoctorId], references: [id], onDelete: Restrict)
+
+  medicineRequests        MedicineRequest[]        @relation("MedicineRequestAdmission")
+  clinicalRecords         ClinicalRecord[]         @relation("ClinicalRecordAdmission")
+  vitalReadings           VitalReading[]           @relation("VitalReadingAdmission")
+  diagnoses               Diagnosis[]              @relation("DiagnosisAdmission")
+  prescriptions           Prescription[]           @relation("PrescriptionAdmission")
+  medicineAdministrations MedicineAdministration[] @relation("MedicineAdministrationAdmission")
+  admissionEvents         AdmissionEvent[]         @relation("AdmissionEventAdmission")
+  bedStays                BedStay[]                @relation("BedStayAdmission")
+  careOrders              CareOrder[]              @relation("CareOrderAdmission")
+  fluidEntries            FluidEntry[]             @relation("FluidEntryAdmission")
+  handovers               Handover[]               @relation("HandoverAdmission")
+  dischargeClearances     DischargeClearance[]     @relation("DischargeClearanceAdmission")
+  surgeryBookings         SurgeryBooking[]         @relation("SurgeryBookingAdmission")
+
+  @@unique([patientId], map: "admission_one_open_per_patient", where: raw("(status = 'ADMITTED'::\"AdmissionStatus\")"))
+  @@index([branchId, status])
+  @@index([patientId])
+  @@map("admission")
+}
+
+/// Append-only history: bed, doctor and payer changes, discharge steps.
+model AdmissionEvent {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  admissionId String    @db.Uuid
+  type        String
+  details     Json?
+  note        String?
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  createdById String?   @db.Uuid
+  admission   Admission @relation("AdmissionEventAdmission", fields: [admissionId], references: [id], onDelete: Restrict)
+
+  @@index([admissionId, createdAt])
+  @@map("admission_event")
+}
+
+model BedStay {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  admissionId String    @db.Uuid
+  bedId       String    @db.Uuid
+  fromAt      DateTime  @db.Timestamptz(3)
+  toAt        DateTime? @db.Timestamptz(3)
+  reason      String?
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  createdById String?   @db.Uuid
+  admission   Admission @relation("BedStayAdmission", fields: [admissionId], references: [id], onDelete: Restrict)
+  bed         Bed       @relation("BedStayBed", fields: [bedId], references: [id], onDelete: Restrict)
+
+  @@index([admissionId])
+  @@index([bedId])
+  @@map("bed_stay")
+}
+
+model CareOrder {
+  id          String        @id @default(uuid(7)) @db.Uuid
+  admissionId String        @db.Uuid
+  kind        CareOrderKind
+  description String
+  orderedById String        @db.Uuid
+  stoppedAt   DateTime?     @db.Timestamptz(3)
+  stoppedById String?       @db.Uuid
+  stopReason  String?
+  createdAt   DateTime      @default(now()) @db.Timestamptz(3)
+  createdById String?       @db.Uuid
+  admission   Admission     @relation("CareOrderAdmission", fields: [admissionId], references: [id], onDelete: Restrict)
+  orderedBy   User          @relation("CareOrderOrderedBy", fields: [orderedById], references: [id], onDelete: Restrict)
+
+  @@index([admissionId])
+  @@map("care_order")
+}
+
+/// Append-only.
+model FluidEntry {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  admissionId String    @db.Uuid
+  isIntake    Boolean
+  kind        String
+  amountMl    Int
+  occurredAt  DateTime  @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  createdById String?   @db.Uuid
+  admission   Admission @relation("FluidEntryAdmission", fields: [admissionId], references: [id], onDelete: Restrict)
+
+  @@index([admissionId, occurredAt])
+  @@map("fluid_entry")
+}
+
+model Handover {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  admissionId    String    @db.Uuid
+  situation      String
+  background     String
+  assessment     String
+  recommendation String
+  givenById      String    @db.Uuid
+  takenById      String?   @db.Uuid
+  takenAt        DateTime? @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+  createdById    String?   @db.Uuid
+  admission      Admission @relation("HandoverAdmission", fields: [admissionId], references: [id], onDelete: Restrict)
+  givenBy        User      @relation("HandoverGivenBy", fields: [givenById], references: [id], onDelete: Restrict)
+  takenBy        User?     @relation("HandoverTakenBy", fields: [takenById], references: [id], onDelete: Restrict)
+
+  @@index([admissionId, createdAt])
+  @@map("handover")
+}
+
+model Incident {
+  id           String       @id @default(uuid(7)) @db.Uuid
+  number       String       @unique
+  branchId     String       @db.Uuid
+  departmentId String?      @db.Uuid
+  patientId    String?      @db.Uuid
+  kind         IncidentKind
+  occurredAt   DateTime     @db.Timestamptz(3)
+  description  String
+  severity     String
+  actionTaken  String?
+  reportedById String       @db.Uuid
+  reviewedById String?      @db.Uuid
+  reviewedAt   DateTime?    @db.Timestamptz(3)
+  reviewNote   String?
+  version      Int          @default(1)
+  updatedAt    DateTime     @updatedAt @db.Timestamptz(3)
+  updatedById  String?      @db.Uuid
+  createdAt    DateTime     @default(now()) @db.Timestamptz(3)
+  createdById  String?      @db.Uuid
+  branch       Branch       @relation("IncidentBranch", fields: [branchId], references: [id], onDelete: Restrict)
+  department   Department?  @relation("IncidentDepartment", fields: [departmentId], references: [id], onDelete: Restrict)
+  patient      Patient?     @relation("IncidentPatient", fields: [patientId], references: [id], onDelete: Restrict)
+  reportedBy   User         @relation("IncidentReportedBy", fields: [reportedById], references: [id], onDelete: Restrict)
+
+  @@index([branchId, occurredAt])
+  @@map("incident")
+}
+
+model DischargeClearance {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  admissionId String    @db.Uuid
+  step        String
+  doneAt      DateTime? @db.Timestamptz(3)
+  doneById    String?   @db.Uuid
+  delayReason String?
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  createdById String?   @db.Uuid
+  admission   Admission @relation("DischargeClearanceAdmission", fields: [admissionId], references: [id], onDelete: Restrict)
+
+  @@unique([admissionId, step])
+  @@map("discharge_clearance")
+}
+
+model MedicoLegalCase {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  number        String    @unique
+  patientId     String    @db.Uuid
+  visitId       String    @unique @db.Uuid
+  branchId      String    @db.Uuid
+  policeStation String?
+  policeNumber  String?
+  broughtBy     String?
+  injuries      String
+  informedAt    DateTime? @db.Timestamptz(3)
+  version       Int       @default(1)
+  updatedAt     DateTime  @updatedAt @db.Timestamptz(3)
+  updatedById   String?   @db.Uuid
+  createdAt     DateTime  @default(now()) @db.Timestamptz(3)
+  createdById   String?   @db.Uuid
+  patient       Patient   @relation("MedicoLegalCasePatient", fields: [patientId], references: [id], onDelete: Restrict)
+  visit         Visit     @relation("MedicoLegalCaseVisit", fields: [visitId], references: [id], onDelete: Restrict)
+  branch        Branch    @relation("MedicoLegalCaseBranch", fields: [branchId], references: [id], onDelete: Restrict)
+
+  @@map("medico_legal_case")
+}

@@ -32,6 +32,7 @@ describe("request status", () => {
     expect(requestStatus([t("COMPLETED"), t("REJECTED")])).toBe("ROUTED");
     expect(requestStatus([t("CANCELLED"), t("CANCELLED", false)])).toBe("CANCELLED");
     expect(requestStatus([t("CANCELLED"), t("COMPLETED")])).toBe("ROUTED");
+    expect(requestStatus([t("REJECTED")])).toBe("CANCELLED");
     expect(requestStatus([t("PENDING", false)])).toBe("ROUTED");
   });
 });

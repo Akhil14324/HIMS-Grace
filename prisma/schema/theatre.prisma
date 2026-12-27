@@ -1,0 +1,182 @@
+// Operation theatre.
+
+enum BookingStatus {
+  BOOKED
+  IN_THEATRE
+  RECOVERY
+  COMPLETED
+  CANCELLED
+}
+
+enum AnaesthesiaType {
+  NONE
+  LOCAL
+  REGIONAL
+  SPINAL
+  GENERAL
+  SEDATION
+}
+
+enum ConsentKind {
+  SURGERY
+  ANAESTHESIA
+  BLOOD
+  PROCEDURE
+}
+
+enum ChecklistStage {
+  SIGN_IN
+  TIME_OUT
+  SIGN_OUT
+}
+
+/// A surgery is a service with a usual length and anaesthesia; its price is the service's price.
+model Surgery {
+  id          String          @id @default(uuid(7)) @db.Uuid
+  serviceId   String          @unique @db.Uuid
+  anaesthesia AnaesthesiaType @default(GENERAL)
+  minutes     Int             @default(60)
+  isActive    Boolean         @default(true)
+  version     Int             @default(1)
+  updatedAt   DateTime        @updatedAt @db.Timestamptz(3)
+  updatedById String?         @db.Uuid
+  createdAt   DateTime        @default(now()) @db.Timestamptz(3)
+  createdById String?         @db.Uuid
+  service     Service         @relation("SurgeryService", fields: [serviceId], references: [id], onDelete: Restrict)
+
+  surgeryBookingProcedures SurgeryBookingProcedure[] @relation("SurgeryBookingProcedureSurgery")
+
+  @@map("surgery")
+}
+
+model SurgeryBooking {
+  id                String          @id @default(uuid(7)) @db.Uuid
+  number            String          @unique
+  patientId         String          @db.Uuid
+  visitId           String          @db.Uuid
+  admissionId       String?         @db.Uuid
+  branchId          String          @db.Uuid
+  departmentId      String          @db.Uuid
+  theatreId         String          @db.Uuid
+  scheduledStart    DateTime        @db.Timestamptz(3)
+  scheduledEnd      DateTime        @db.Timestamptz(3)
+  status            BookingStatus   @default(BOOKED)
+  diagnosis         String
+  anaesthesia       AnaesthesiaType
+  startedAt         DateTime?       @db.Timestamptz(3)
+  finishedAt        DateTime?       @db.Timestamptz(3)
+  changeReason      String?
+  timesMoved        Int             @default(0)
+  isReturnToTheatre Boolean         @default(false)
+  patientPackageId  String?         @db.Uuid
+  requestKey        String?         @unique
+  version           Int             @default(1)
+  updatedAt         DateTime        @updatedAt @db.Timestamptz(3)
+  updatedById       String?         @db.Uuid
+  createdAt         DateTime        @default(now()) @db.Timestamptz(3)
+  createdById       String?         @db.Uuid
+  patient           Patient         @relation("SurgeryBookingPatient", fields: [patientId], references: [id], onDelete: Restrict)
+  visit             Visit           @relation("SurgeryBookingVisit", fields: [visitId], references: [id], onDelete: Restrict)
+  admission         Admission?      @relation("SurgeryBookingAdmission", fields: [admissionId], references: [id], onDelete: Restrict)
+  branch            Branch          @relation("SurgeryBookingBranch", fields: [branchId], references: [id], onDelete: Restrict)
+  department        Department      @relation("SurgeryBookingDepartment", fields: [departmentId], references: [id], onDelete: Restrict)
+  theatre           Location        @relation("SurgeryBookingTheatre", fields: [theatreId], references: [id], onDelete: Restrict)
+  patientPackage    PatientPackage? @relation("SurgeryBookingPatientPackage", fields: [patientPackageId], references: [id], onDelete: Restrict)
+
+  clinicalRecords          ClinicalRecord[]          @relation("ClinicalRecordSurgeryBooking")
+  vitalReadings            VitalReading[]            @relation("VitalReadingSurgeryBooking")
+  surgeryBookingProcedures SurgeryBookingProcedure[] @relation("SurgeryBookingProcedureBooking")
+  surgeryTeamMembers       SurgeryTeamMember[]       @relation("SurgeryTeamMemberBooking")
+  procedureConsents        ProcedureConsent[]        @relation("ProcedureConsentBooking")
+  safetyChecklists         SafetyChecklist[]         @relation("SafetyChecklistBooking")
+  anaesthesiaRecord        AnaesthesiaRecord?        @relation("AnaesthesiaRecordBooking")
+
+  @@index([branchId, scheduledStart])
+  @@index([patientId])
+  @@map("surgery_booking")
+}
+
+model SurgeryBookingProcedure {
+  id        String         @id @default(uuid(7)) @db.Uuid
+  bookingId String         @db.Uuid
+  surgeryId String         @db.Uuid
+  booking   SurgeryBooking @relation("SurgeryBookingProcedureBooking", fields: [bookingId], references: [id], onDelete: Restrict)
+  surgery   Surgery        @relation("SurgeryBookingProcedureSurgery", fields: [surgeryId], references: [id], onDelete: Restrict)
+
+  @@unique([bookingId, surgeryId])
+  @@map("surgery_booking_procedure")
+}
+
+model SurgeryTeamMember {
+  id           String         @id @default(uuid(7)) @db.Uuid
+  bookingId    String         @db.Uuid
+  userId       String         @db.Uuid
+  role         String
+  feeServiceId String?        @db.Uuid
+  booking      SurgeryBooking @relation("SurgeryTeamMemberBooking", fields: [bookingId], references: [id], onDelete: Restrict)
+  user         User           @relation("SurgeryTeamMemberUser", fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([bookingId, userId, role])
+  @@map("surgery_team_member")
+}
+
+/// Append-only.
+model ProcedureConsent {
+  id             String          @id @default(uuid(7)) @db.Uuid
+  patientId      String          @db.Uuid
+  visitId        String          @db.Uuid
+  bookingId      String?         @db.Uuid
+  kind           ConsentKind
+  procedure      String
+  language       String
+  risksExplained Boolean
+  givenBy        ConsentGiver
+  contactId      String?         @db.Uuid
+  obtainedById   String          @db.Uuid
+  createdAt      DateTime        @default(now()) @db.Timestamptz(3)
+  createdById    String?         @db.Uuid
+  patient        Patient         @relation("ProcedureConsentPatient", fields: [patientId], references: [id], onDelete: Restrict)
+  visit          Visit           @relation("ProcedureConsentVisit", fields: [visitId], references: [id], onDelete: Restrict)
+  booking        SurgeryBooking? @relation("ProcedureConsentBooking", fields: [bookingId], references: [id], onDelete: Restrict)
+  contact        PatientContact? @relation("ProcedureConsentContact", fields: [contactId], references: [id], onDelete: Restrict)
+  obtainedBy     User            @relation("ProcedureConsentObtainedBy", fields: [obtainedById], references: [id], onDelete: Restrict)
+
+  @@index([bookingId])
+  @@map("procedure_consent")
+}
+
+/// Append-only.
+model SafetyChecklist {
+  id          String         @id @default(uuid(7)) @db.Uuid
+  bookingId   String         @db.Uuid
+  stage       ChecklistStage
+  answers     Json
+  createdAt   DateTime       @default(now()) @db.Timestamptz(3)
+  createdById String?        @db.Uuid
+  booking     SurgeryBooking @relation("SafetyChecklistBooking", fields: [bookingId], references: [id], onDelete: Restrict)
+
+  @@unique([bookingId, stage])
+  @@map("safety_checklist")
+}
+
+model AnaesthesiaRecord {
+  id             String          @id @default(uuid(7)) @db.Uuid
+  bookingId      String          @unique @db.Uuid
+  type           AnaesthesiaType
+  preInduction   Json
+  medicines      Json
+  events         String?
+  afterStatus    String?
+  fitToLeaveAt   DateTime?       @db.Timestamptz(3)
+  anaesthetistId String          @db.Uuid
+  signedAt       DateTime?       @db.Timestamptz(3)
+  version        Int             @default(1)
+  updatedAt      DateTime        @updatedAt @db.Timestamptz(3)
+  updatedById    String?         @db.Uuid
+  createdAt      DateTime        @default(now()) @db.Timestamptz(3)
+  createdById    String?         @db.Uuid
+  booking        SurgeryBooking  @relation("AnaesthesiaRecordBooking", fields: [bookingId], references: [id], onDelete: Restrict)
+  anaesthetist   User            @relation("AnaesthesiaRecordAnaesthetist", fields: [anaesthetistId], references: [id], onDelete: Restrict)
+
+  @@map("anaesthesia_record")
+}

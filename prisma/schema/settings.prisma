@@ -1,0 +1,70 @@
+// Settings, doctor details and referrers.
+
+enum BillHeading {
+  ADMISSION
+  BED
+  CONSULTATION
+  CROSS_CONSULTATION
+  INVESTIGATION
+  SERVICE
+  PHARMACY
+  CONSUMABLE
+  SURGERY
+  PACKAGE
+  OTHER
+}
+
+/// One value of one setting from a moment on. Append-only: a change adds a row. Keys, types and defaults: src/modules/settings/catalogue.ts.
+model Setting {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  hospitalId    String?   @db.Uuid
+  branchId      String?   @db.Uuid
+  key           String
+  value         Json
+  effectiveFrom DateTime  @default(now()) @db.Timestamptz(3)
+  createdAt     DateTime  @default(now()) @db.Timestamptz(3)
+  createdById   String?   @db.Uuid
+  hospital      Hospital? @relation("SettingHospital", fields: [hospitalId], references: [id], onDelete: Restrict)
+  branch        Branch?   @relation("SettingBranch", fields: [branchId], references: [id], onDelete: Restrict)
+
+  @@index([key, effectiveFrom])
+  @@map("setting")
+}
+
+model DoctorProfile {
+  id                 String   @id @default(uuid(7)) @db.Uuid
+  userId             String   @unique @db.Uuid
+  registrationNumber String?
+  qualification      String?
+  speciality         String?
+  version            Int      @default(1)
+  updatedAt          DateTime @updatedAt @db.Timestamptz(3)
+  updatedById        String?  @db.Uuid
+  createdAt          DateTime @default(now()) @db.Timestamptz(3)
+  createdById        String?  @db.Uuid
+  user               User     @relation("DoctorProfileUser", fields: [userId], references: [id], onDelete: Restrict)
+
+  @@map("doctor_profile")
+}
+
+/// Doctors and hospitals that send patients.
+model Referrer {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  hospitalId  String   @db.Uuid
+  name        String
+  kind        String   @default("DOCTOR")
+  phone       String?
+  address     String?
+  isActive    Boolean  @default(true)
+  version     Int      @default(1)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+  updatedById String?  @db.Uuid
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  createdById String?  @db.Uuid
+  hospital    Hospital @relation("ReferrerHospital", fields: [hospitalId], references: [id], onDelete: Restrict)
+
+  visits Visit[] @relation("VisitReferrer")
+
+  @@index([hospitalId, name])
+  @@map("referrer")
+}

@@ -1,5 +1,50 @@
 # Progress
 
+## Waves 1 to 3 — every department of the core plan (2026-12-27; on a branch, not deployed)
+
+The owner approved the Wave 1 tables with the changes listed in [MODULE_DATA_SPEC.md](MODULE_DATA_SPEC.md) and
+asked for every module to be built, joined and tested.
+
+| Part | Works |
+| --- | --- |
+| Counter, billing, insurance | New visit with payment, dues, concessions, refunds and cancellations by approval, cash counters, packages, claims, prints |
+| Doctor's screen | Day list, vitals, note with autosave, diagnosis codes, orders, prescribing with warnings, referrals, corrections |
+| Admission, beds, emergency, intensive care | Bed board, admission, transfers, running bill, bed days, triage, medico-legal form |
+| Laboratory and radiology | Samples and labels, results with ranges, critical values, signing, corrections, scans, Form F |
+| Stores and pharmacy | Orders, receipts, issues, counts, recalls, sales, ward requests, returns, registers |
+| Nursing and discharge | Medicine chart, assessments, fluids, handover, incidents, summary, final bill, same-day undo |
+| Operation theatre | Booking, consents, safety checklists, anaesthesia record, items, note, charges |
+| Administration | Settings, prices, fees, payers, packages, limits, beds, tests, templates, people, role permissions, audit log, file loading |
+| Registration | Payer from the list, contacts, record status, bills tab, faster search |
+| Reports and dashboard | 40 reports with print and file, each limited to the role; today's figures for each role |
+| Live updates | Screens refresh through `/api/live`; `npm run worker` adds bed days |
+
+`npm run db:demo` now also fills these departments with fictional work.
+
+`tests/db/journey.test.ts` takes one fictional patient through all of them; bills, stock, beds and cash agree.
+
+Added after the first joining: medicines of one family share an allergy warning (penicillin and amoxicillin);
+an admission made by mistake can be cancelled; what an insurer refuses can be moved to the patient; a hospital
+logo, doctors' signatures and scan pictures (JPEG or PNG); Form F wording under Settings; the bell shows real work.
+
+Measured on one 4-core machine with the demonstration data: 150 people opening pages got them in 0.06 s in the
+middle and 0.2 s for 95 of 100, without errors. The journey test also passes with 27 ms added to every database call.
+Not measured: 150 people saving at once, or several years of clinical data.
+
+**Before real use** (none of these is optional):
+- Every rule and price is a starting value. No hospital has confirmed them
+- A senior doctor checks the allergy families and supplies the medicine-clash list, which holds samples only
+- Form F's indications and declarations are not checked against the official form
+- The role permissions, more of them now, are unreviewed
+
+**Not built:** pictures straight from scan machines (DICOM); bill-number settings; a second nurse confirming by
+their own sign-in; selling in packs. Of the 45 listed modules, those marked `planned` in
+[MODULE_REGISTRY.md](MODULE_REGISTRY.md) (blood bank, dialysis, staff, housekeeping, kitchen, ambulance and others)
+have no screens; the older system has none of them either.
+
+**Not deployed.** Steps, rehearsed on a copy built from `main` with its demonstration data:
+[BACKEND_SETUP.md](BACKEND_SETUP.md#upgrading-to-waves-1-to-3).
+
 ## Wave 0 — Preparing for the parallel build (2026-12-27, local; not yet checked by hand)
 
 The owner approved [BUILD_BLUEPRINT.md](BUILD_BLUEPRINT.md), which now sets the order of work.
@@ -20,6 +65,11 @@ Checked on a Mac on 2026-12-27, on this code combined with step 2i: lint, types,
 160 database tests and 55 browser tests pass. Not checked: the hosted site after this push.
 
 A new agent starts with [AGENT_HANDOFF.md](AGENT_HANDOFF.md).
+
+[MODULE_DATA_SPEC.md](MODULE_DATA_SPEC.md) (2026-12-26, documentation only): every module
+is written and waits for the owner's check. Open questions have starting values from NABH's hospital software tests and 6th
+edition standard, other products and web extracts, all changeable by an administrator. No hospital has confirmed them. Its
+measurements show that patient search reads the whole patient table; not fixed.
 
 ## Phase 2, step 2i — Hardening and release readiness (2026-12-26; deployed to Railway)
 
@@ -228,7 +278,10 @@ PHASE_2G_VERIFICATION.md.
 - The project owner signed in on Railway: database, sign-in and two-step verification work there
 - Added `npm run db:demo` (BACKEND_SETUP.md, "Demo data"), at the owner's request. The local-only seed keeps its check
 - Tried locally: about 200 patients, 2,400 appointments, 1,570 visits; repeated safely; refuses other hospitals.
-  Reception, doctor, administrator and reviewer screens opened with data. Not yet run on the hosted database
+  Reception, doctor, administrator and reviewer screens opened with data locally
+- Loaded into the hosted database on 2026-12-26 by a one-off Railway pre-deploy step, since removed: 204 patients,
+  2,400 appointments, 1,567 visits. That database is a demonstration from now on, never a real one
+- The hosted application connects as `hims_app` (shown in its start-up log)
 
 ## Earlier days (2026-12-26, local; checked by hand the same day)
 

@@ -8,6 +8,7 @@ import { authorize, requirePermission, type Actor } from "@/modules/access/servi
 import { auditedChange } from "@/modules/audit/service";
 import { getDb } from "@/server/db/client";
 
+import { hospitalDefaults } from "./defaults";
 import { ownBranches } from "./policy";
 
 export const LOCATION_TYPES: LocationType[] = ["BUILDING", "FLOOR", "WARD", "ROOM", "COUNTER", "OTHER"];
@@ -55,7 +56,11 @@ async function writableBranch(actor: Actor, branchId: string, action: "create" |
 export async function createHospital(actor: Actor, input: { code: string; name: string }) {
   await requirePermission(actor, "organisation", "create", {}); // Installation-wide roles only.
   const data = { code: code(input.code), name: text(input.name, "Name"), createdById: actor.userId };
-  return auditedChange(actor, { action: "hospital.created", entityType: "hospital" }, (tx) => tx.hospital.create({ data }));
+  return auditedChange(actor, { action: "hospital.created", entityType: "hospital" }, async (tx) => {
+    const row = await tx.hospital.create({ data });
+    await hospitalDefaults(tx, row.id);
+    return row;
+  });
 }
 
 export async function setHospitalActive(actor: Actor, id: string, isActive: boolean) {
@@ -205,6 +210,15 @@ export async function renameBranch(actor: Actor, id: string, name: string) {
     tx.branch.update({ where: { id }, data: { name: text(name, "Name"), updatedById: actor.userId } }));
 }
 
+/** Printed at the top of every paper of the branch. */
+export async function updateBranchDetails(actor: Actor, id: string, input: { address: string; phone: string; gstin: string }) {
+  await writableBranch(actor, id, "update");
+  const gstin = input.gstin.trim().toUpperCase();
+  if (gstin && !/^[0-9A-Z]{15}$/.test(gstin)) throw new Invalid("A GST number has 15 letters and digits.");
+  const data = { address: input.address.trim().slice(0, 300) || null, phone: input.phone.trim().slice(0, 40) || null, gstin: gstin || null, updatedById: actor.userId };
+  return auditedChange(actor, { action: "branch.updated", entityType: "branch", branchId: id, fields: ["address", "phone", "gstin"] }, (tx) => tx.branch.update({ where: { id }, data }));
+}
+
 export async function renameLocation(actor: Actor, id: string, name: string) {
   const row = await getDb().location.findUnique({ where: { id }, select: { branchId: true } });
   if (!row) throw new Invalid("No such location.");
@@ -254,4 +268,11 @@ export function openDepartments(branchIds: string[]) {
     select: { id: true, name: true, branchId: true },
     orderBy: { name: "asc" },
   });
+}
+
+/** The time zone in which a hospital's or branch's days begin. Grants nothing. */
+export async function getHospitalTimezone(place: { hospitalId?: string | null; branchId?: string | null }): Promise<string> {
+  const where = place.branchId ? { id: place.branchId } : place.hospitalId ? { hospitalId: place.hospitalId, isActive: true } : null;
+  const branch = where && await getDb().branch.findFirst({ where, orderBy: { code: "asc" }, select: { timezone: true } });
+  return branch?.timezone ?? "Asia/Kolkata";
 }

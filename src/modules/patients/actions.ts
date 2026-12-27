@@ -22,21 +22,38 @@ const registration = (f: (name: string) => string) => ({
   mobile: f("mobile"), noMobileReason: f("noMobileReason"), email: f("email"), addressLine: f("addressLine"),
   city: f("city"), state: f("state"), postalCode: f("postalCode"), guardianName: f("guardianName"),
   guardianRelationship: f("guardianRelationship"), guardianPhone: f("guardianPhone"),
+  title: f("title"), mandal: f("mandal"), district: f("district"), origin: f("origin"), preferredLanguage: f("preferredLanguage"),
+  isVip: f("isVip") === "on", ageUnit: f("ageUnit"),
 });
 
-/** Every change shows on the patient pages. */
+const allergy = (f: (name: string) => string) => ({ substance: f("substance"), reaction: f("reaction"), severity: f("severity") });
+const coverage = (f: (name: string) => string) => ({
+  payerId: f("payerId"), payerName: f("payerName"), tpaName: f("tpaName"), policyNumber: f("policyNumber"), memberId: f("memberId"), relationship: f("relationship"),
+  validFrom: f("validFrom"), validTo: f("validTo"), letterNumber: f("letterNumber"), letterDate: f("letterDate"), employeeName: f("employeeName"), employeeNumber: f("employeeNumber"),
+});
+
+/** Refreshes the record that changed. A merge changes two, so it refreshes them all, and the requests. */
 async function change(form: FormData, work: Parameters<typeof runAction>[1]) {
   const state = await runAction(form, work);
-  revalidatePath("/patients", "layout");
+  const id = form.get("patientId") ?? form.get("id");
+  if (typeof id === "string" && /^[0-9a-f-]{36}$/i.test(id)) revalidatePath(`/patients/${id}`);
+  return state;
+}
+
+async function changeMerge(form: FormData, work: Parameters<typeof runAction>[1]) {
+  const state = await runAction(form, work);
+  revalidatePath("/patients/[id]", "page");
+  revalidatePath("/patients/merges");
   return state;
 }
 
 export async function registerPatient(_: RegisterState, form: FormData): Promise<RegisterState> {
   let matches: Match[] | undefined;
   let id: string | undefined;
-  const state = await change(form, async (actor, f) => {
+  const state = await runAction(form, async (actor, f) => {
     const result = await patients.registerPatient(actor, {
       ...registration(f), identifierType: f("identifierType"), identifierValue: f("identifierValue"), duplicateReason: f("duplicateReason"),
+      requestKey: f("requestKey"), noKnownAllergies: f("noKnownAllergies") === "on", allergy: allergy(f), coverage: coverage(f),
     });
     if ("matches" in result) matches = result.matches;
     else id = result.patient.id;
@@ -56,9 +73,23 @@ export async function addContact(_: ActionState, form: FormData) {
   })));
 }
 
+export async function updateContact(_: ActionState, form: FormData) {
+  return change(form, async (actor, f) => void (await patients.updateContact(actor, f("patientId"), f("contactId"), {
+    name: f("name"), relationship: f("relationship"), phone: f("phone"), isGuardian: f("isGuardian") === "on", isActive: f("isActive") === "on", version: Number(f("version")),
+  })));
+}
+
+export async function markDeceased(_: ActionState, form: FormData) {
+  return change(form, async (actor, f) => void (await patients.markDeceased(actor, f("patientId"), { date: f("date"), time: f("time"), reason: f("reason"), version: Number(f("version")) })));
+}
+
+export async function setPatientActive(_: ActionState, form: FormData) {
+  return change(form, async (actor, f) => void (await patients.setPatientActive(actor, f("patientId"), f("active") === "true", { reason: f("reason"), version: Number(f("version")) })));
+}
+
 export async function addAllergy(_: ActionState, form: FormData) {
   return change(form, async (actor, f) => {
-    await patients.addAllergy(actor, f("patientId"), { substance: f("substance"), reaction: f("reaction"), severity: f("severity") });
+    await patients.addAllergy(actor, f("patientId"), allergy(f));
     return "Allergy recorded.";
   });
 }
@@ -69,7 +100,7 @@ export async function recordNoKnownAllergies(_: ActionState, form: FormData) {
 
 export async function addCondition(_: ActionState, form: FormData) {
   return change(form, async (actor, f) => {
-    await patients.addCondition(actor, f("patientId"), f("description"));
+    await patients.addCondition(actor, f("patientId"), f("description"), f("kind") || undefined, f("since"));
     return "Condition recorded.";
   });
 }
@@ -81,9 +112,7 @@ export async function reviewClinicalEntry(_: ActionState, form: FormData) {
 }
 
 export async function addCoverage(_: ActionState, form: FormData) {
-  return change(form, async (actor, f) => void (await patients.addCoverage(actor, f("patientId"), {
-    payerName: f("payerName"), tpaName: f("tpaName"), policyNumber: f("policyNumber"), relationship: f("relationship"), validTo: f("validTo"),
-  })));
+  return change(form, async (actor, f) => void (await patients.addCoverage(actor, f("patientId"), coverage(f))));
 }
 
 export async function endCoverage(_: ActionState, form: FormData) {
@@ -91,22 +120,22 @@ export async function endCoverage(_: ActionState, form: FormData) {
 }
 
 export async function requestMerge(_: ActionState, form: FormData) {
-  return change(form, async (actor, f) => {
+  return changeMerge(form, async (actor, f) => {
     await merge.requestMerge(actor, f("sourceId"), f("survivorUhid"), f("reason"));
     return "Merge requested. A Hospital Admin has to approve it.";
   });
 }
 
 export async function approveMerge(_: ActionState, form: FormData) {
-  return change(form, async (actor, f) => void (await merge.approveMerge(actor, f("id"))));
+  return changeMerge(form, async (actor, f) => void (await merge.approveMerge(actor, f("id"))));
 }
 
 export async function rejectMerge(_: ActionState, form: FormData) {
-  return change(form, async (actor, f) => void (await merge.rejectMerge(actor, f("id"))));
+  return changeMerge(form, async (actor, f) => void (await merge.rejectMerge(actor, f("id"))));
 }
 
 export async function reverseMerge(_: ActionState, form: FormData) {
-  return change(form, async (actor, f) => void (await merge.reverseMerge(actor, f("id"))));
+  return changeMerge(form, async (actor, f) => void (await merge.reverseMerge(actor, f("id"))));
 }
 
 export async function addIdentifier(_: ActionState, form: FormData) {

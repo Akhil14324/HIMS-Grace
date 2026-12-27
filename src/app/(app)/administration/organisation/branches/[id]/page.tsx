@@ -43,6 +43,19 @@ export default async function BranchPage({ params, searchParams }: PageProps<"/a
       >
         <Link className="text-sm underline" href="/administration/organisation">Back to organisation</Link>
       </PageHeader>
+      <Card>
+        <CardHeader>
+          <CardTitle>Printed on papers</CardTitle>
+          <CardDescription>The top of every bill, receipt, prescription and report of this branch.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <ActionForm keep action={actions.updateBranchDetails} hidden={{ id }} submit="Save details" variant="outline">
+            <TextField label="Address" name="address" maxLength={300} defaultValue={branch.address ?? ""} className="w-96 max-w-full" />
+            <TextField label="Phone" name="phone" maxLength={40} defaultValue={branch.phone ?? ""} />
+            <TextField label="GST number" name="gstin" maxLength={15} defaultValue={branch.gstin ?? ""} />
+          </ActionForm>
+        </CardContent>
+      </Card>
       <FilterBar filter={filter} label="Find department or location" />
 
       <Card>

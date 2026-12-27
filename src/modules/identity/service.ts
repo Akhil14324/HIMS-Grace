@@ -7,13 +7,14 @@ import { redirect } from "next/navigation";
 import { cache } from "react";
 
 import { countAudit, lastAuditAt, recordAudit } from "@/modules/audit/service";
+import { settingOf } from "@/modules/settings/service";
 import { getAuth } from "@/server/auth";
 import { getDb } from "@/server/db/client";
 import { getAuthEnv } from "@/server/env";
 
 import {
   isSessionExpired, LOCKOUT_MS, MAX_PASSWORD_ATTEMPTS, MAX_SOURCE_FAILURES, mfaEnforced, newPasswordProblem,
-  passkeyPending, requiredStep, SESSION_TOUCH_MS,
+  passkeyPending, passwordExpired, requiredStep, SESSION_TOUCH_MS,
 } from "./policy";
 
 export interface CurrentUser {
@@ -40,7 +41,12 @@ export const secondFactorRequired = () =>
  * The signed-in user, or null. Also applies the idle limit. Cached for one request.
  * A valid session is not enough to use the application: see `requireUser`.
  */
-export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
+export const getCurrentUser = cache(() => readSession(true));
+
+/** The same, without counting as activity: a screen asking for news by itself must not keep someone signed in. */
+export const peekCurrentUser = cache(() => readSession(false));
+
+async function readSession(touch: boolean): Promise<CurrentUser | null> {
   // Read the request first: that marks the page as per-request, so a build never needs the
   // sign-in settings.
   const requestHeaders = await headers();
@@ -49,17 +55,24 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
 
   const db = getDb();
   const now = new Date();
-  const session = await db.session.findUnique({
-    where: { id: found.session.id },
-    include: { user: { include: { _count: { select: { passkeys: true } } } } },
-  });
+  const [session, idleMinutes, passwordDays] = await Promise.all([
+    db.session.findUnique({
+      where: { id: found.session.id },
+      include: { user: { include: {
+        _count: { select: { passkeys: true } },
+        // Nothing but a password change writes this row, so its last update is when the password was set.
+        accounts: { where: { providerId: "credential" }, select: { updatedAt: true } },
+      } } },
+    }),
+    settingOf("security.idleMinutes", {}), settingOf("security.passwordDays", {}),
+  ]);
   if (!session) return null;
-  if (isSessionExpired(session, now) || session.user.status !== "ACTIVE") {
+  if (isSessionExpired(session, now, idleMinutes * 60_000) || session.user.status !== "ACTIVE") {
     await db.session.deleteMany({ where: { id: session.id } });
     await recordAudit({ action: "auth.session_ended", outcome: "DENIED", entityType: "session", entityId: session.id, actorId: session.userId });
     return null;
   }
-  if (now.getTime() - session.updatedAt.getTime() > SESSION_TOUCH_MS) {
+  if (touch && now.getTime() - session.updatedAt.getTime() > SESSION_TOUCH_MS) {
     await db.session.updateMany({ where: { id: session.id }, data: { updatedAt: now } });
   }
 
@@ -80,12 +93,12 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     name: session.user.name,
     employeeId: session.user.employeeId,
     twoFactorEnabled: session.user.twoFactorEnabled,
-    mustChangePassword: session.user.mustChangePassword,
+    mustChangePassword: session.user.mustChangePassword || passwordExpired(session.user.accounts.at(0)?.updatedAt, now, passwordDays),
     hasPasskey: session.user._count.passkeys > 0,
     passkeyVerified: session.passkeyVerifiedAt !== null,
     roleCodes: roles.map((r) => r.role.code),
   };
-});
+}
 
 /**
  * The guard for every page, action and service that needs a signed-in user. It redirects when

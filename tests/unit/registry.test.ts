@@ -27,6 +27,8 @@ describe("module registry", () => {
       dashboard: "scaffolded", // Appointment and queue figures are real.
       "patient-registration": "in-progress", appointments: "in-progress", opd: "in-progress", "department-master": "in-progress", "users-access": "in-progress", "hospital-configuration": "in-progress",
       "work-queues": "in-progress", routing: "in-progress",
+      ipd: "in-progress", emergency: "in-progress", emr: "in-progress", icu: "in-progress", laboratory: "in-progress", radiology: "in-progress", billing: "in-progress", insurance: "in-progress", pharmacy: "in-progress", inventory: "in-progress", procurement: "in-progress",
+      nursing: "in-progress", "discharge-transfer": "in-progress", "operation-theatre": "in-progress", "audit-logs": "in-progress", "doctor-management": "in-progress", reports: "in-progress",
     });
   });
 });

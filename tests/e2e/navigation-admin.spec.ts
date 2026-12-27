@@ -116,7 +116,7 @@ test("a Hospital Admin cannot open another hospital's branch, and others get no 
   await staff.getByRole("button", { name: "Sign in" }).click();
   await expect(staff).toHaveURL(/\/dashboard$/, { timeout: 15_000 });
   await staff.goto("/departments");
-  await expect(main(staff).getByText("Not implemented")).toBeVisible();
+  await expect(main(staff).getByText("Access denied")).toBeVisible();
   await expect(staff.getByRole("list", { name: "Departments" })).toHaveCount(0);
   await staff.goto(`/administration/organisation/branches/${process.env.E2E_CARD_BRANCH}`);
   await expect(staff.getByRole("heading", { name: "Page not found" })).toBeVisible();

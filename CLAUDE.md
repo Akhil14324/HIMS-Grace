@@ -7,6 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 Hospital Information Management System, built from scratch as a modular monolith.
 Read `docs/PROGRESS.md` first, then `docs/ARCHITECTURE.md`. Parts of the latter predate the code (it
 still calls the schema an unmigrated draft and Phase 2 unbuilt); trust `PROGRESS.md` and the code.
+`npm run worker` adds bed days (`-- --once` for one run); `tests/db/journey.test.ts` runs one patient through every department.
 
 Original requirements: `HIMS_ChatGPT_Handoff.md`. Its section 14 was written for a ChatGPT
 research session and is not an instruction for work in this repository.
@@ -78,9 +79,9 @@ Page or server action → `requireActor()` → module `service.ts` → scoped re
   section 3, which a database test compares.
 - A merged patient (`mergedIntoId`) is read-only, and its history belongs to the survivor: patient queries
   must include merged records.
-- Giving a placeholder section real pages: add `src/app/(app)/<slug>/page.tsx` and exclude the slug in
-  `generateStaticParams` of `src/app/(app)/[section]/page.tsx`. `tests/unit/registry.test.ts` pins module
-  statuses, so change it with the registry.
+- Every section has its own page; one with nothing built shows `SectionPlaceholder`. `tests/unit/registry.test.ts`
+  pins module statuses, so change it with the registry.
+- Building on the shared core (prices, billing, stock, records, settings): `docs/BUILDING_A_MODULE.md`.
 
 ## Conventions
 

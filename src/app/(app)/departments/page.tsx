@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { FilterBar, matches, readFilter } from "@/components/shared/filter-bar";
-import { SectionPlaceholder } from "@/components/shared/section-placeholder";
+import { AccessDenied } from "@/components/shared/access-denied";
+import { PageHeader } from "@/components/shared/page-header";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { requireActor } from "@/modules/access/current";
 import { permits } from "@/modules/access/service";
@@ -12,12 +13,12 @@ import { DEPARTMENT_TYPES, listBranches, listDepartments } from "@/modules/organ
 
 export const metadata: Metadata = { title: "Departments" };
 
-/** Department Master for administrators; routing and the rest of this section are not built. */
+/** Department Master, for administrators. */
 export default async function DepartmentsPage({ searchParams }: PageProps<"/departments">) {
   await requireUser();
   const actor = await requireActor();
   if (!permits(actor, "organisation", "create")) {
-    return <SectionPlaceholder slug="departments" title="Departments" description="Department Master is open to administrators. Nothing else here is built yet." />;
+    return <AccessDenied title="Departments" needs="Departments are set up by administrators." />;
   }
 
   const params = await searchParams;
@@ -28,7 +29,8 @@ export default async function DepartmentsPage({ searchParams }: PageProps<"/depa
   const departments = all.filter((d) => matches(filter, d.isActive, d.name, d.code));
 
   return (
-    <SectionPlaceholder slug="departments" title="Departments" description="Department Master. Routing and communication are planned." badge="Partly built">
+    <>
+      <PageHeader title="Departments" description="Add, rename and switch off departments. Where each request goes is under Administration, Department routes." />
       {selected ? (
         <>
           <nav aria-label="Branches" className="flex flex-wrap gap-3 text-sm">
@@ -55,6 +57,6 @@ export default async function DepartmentsPage({ searchParams }: PageProps<"/depa
       ) : (
         <p className="text-sm">No branch yet. <Link className="underline" href="/administration/organisation">Add one in Organisation.</Link></p>
       )}
-    </SectionPlaceholder>
+    </>
   );
 }

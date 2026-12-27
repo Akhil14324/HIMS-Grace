@@ -1,0 +1,35 @@
+// Print layouts and printed copies.
+
+model PrintTemplate {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  hospitalId  String   @db.Uuid
+  kind        String
+  version     Int
+  layout      Json
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  createdById String?  @db.Uuid
+  hospital    Hospital @relation("PrintTemplateHospital", fields: [hospitalId], references: [id], onDelete: Restrict)
+
+  printedDocuments PrintedDocument[] @relation("PrintedDocumentTemplate")
+
+  @@unique([hospitalId, kind, version])
+  @@map("print_template")
+}
+
+/// Append-only. The second copy is marked Duplicate.
+model PrintedDocument {
+  id          String         @id @default(uuid(7)) @db.Uuid
+  kind        String
+  entityId    String         @db.Uuid
+  patientId   String?        @db.Uuid
+  templateId  String?        @db.Uuid
+  copyNumber  Int
+  createdAt   DateTime       @default(now()) @db.Timestamptz(3)
+  createdById String?        @db.Uuid
+  patient     Patient?       @relation("PrintedDocumentPatient", fields: [patientId], references: [id], onDelete: Restrict)
+  template    PrintTemplate? @relation("PrintedDocumentTemplate", fields: [templateId], references: [id], onDelete: Restrict)
+
+  @@unique([kind, entityId, copyNumber])
+  @@map("printed_document")
+}

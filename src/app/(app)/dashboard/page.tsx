@@ -1,107 +1,70 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import {
-  Ambulance, BedDouble, CalendarDays, CalendarPlus, ClipboardList, FlaskConical,
-  Receipt, Stethoscope, UserPlus, Users, BedSingle, ListOrdered,
+  Ambulance, BedDouble, BedSingle, CalendarDays, CalendarPlus, FlaskConical, IndianRupee, ListOrdered, PackageOpen, Pill, Receipt, ScanLine,
+  ShieldCheck, Stethoscope, UserPlus, Users, type LucideIcon,
 } from "lucide-react";
 
-import { requireActor } from "@/modules/access/current";
-import { permits } from "@/modules/access/service";
-import { addDays, localParts, zonedTime } from "@/modules/appointments/policy";
-import { countAppointments } from "@/modules/appointments/service";
-import { countVisits } from "@/modules/care/service";
-import { shownBranch } from "@/modules/organization/current";
-import { myBranches } from "@/modules/organization/service";
-import { countWaiting } from "@/modules/queue/service";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import type { Action, Resource } from "@/modules/access/catalogue";
+import { requireActor } from "@/modules/access/current";
+import { permits } from "@/modules/access/service";
 import { MetricCard } from "@/modules/dashboard/components/metric-card";
 import { requireUser } from "@/modules/identity/service";
+import { shownBranch } from "@/modules/organization/current";
+import { myBranches } from "@/modules/organization/service";
+import { todaysFigures, type FigureKey } from "@/modules/reports/dashboard";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
-const quickActions = [
-  { label: "Register patient", href: "/patients/new", icon: UserPlus },
-  { label: "Book appointment", href: "/appointments/new", icon: CalendarPlus },
-  { label: "Patient queue", href: "/appointments/queue", icon: ListOrdered },
-  { label: "Admit patient", href: "/ipd", icon: BedDouble },
-  { label: "Emergency case", href: "/emergency", icon: Ambulance },
-  { label: "Lab order", href: "/laboratory", icon: FlaskConical },
-  { label: "New bill", href: "/billing", icon: Receipt },
+const CARDS: [FigureKey, string, LucideIcon][] = [
+  ["patients", "Registered patients", Users], ["appointments", "Today's appointments", CalendarDays], ["outpatients", "OPD patients", Stethoscope], ["waiting", "Waiting in queue", ListOrdered],
+  ["admitted", "Admitted patients", BedDouble], ["beds", "Available beds", BedSingle], ["emergency", "Emergency cases", Ambulance],
+  ["collections", "Collections", IndianRupee], ["laboratory", "Laboratory tests", FlaskConical], ["radiology", "Scans", ScanLine], ["prescriptions", "Prescriptions waiting", Pill], ["stock", "Stock alerts", PackageOpen], ["approvals", "Approvals waiting", ShieldCheck],
+];
+/** Shown to someone without a role, so that the screen is not blank. */
+const FIRST = 7;
+
+/** Shown to those who may do it. */
+const ACTIONS: { label: string; href: string; icon: LucideIcon; needs: [Resource, Action]; without?: string }[] = [
+  { label: "Register patient", href: "/patients/new", icon: UserPlus, needs: ["patient", "create"], without: "/patients" },
+  { label: "Book appointment", href: "/appointments/new", icon: CalendarPlus, needs: ["appointment", "create"], without: "/appointments" },
+  { label: "Patient queue", href: "/appointments/queue", icon: ListOrdered, needs: ["queue", "update"] },
+  { label: "Admit patient", href: "/ipd", icon: BedDouble, needs: ["admission", "create"] },
+  { label: "Emergency case", href: "/emergency", icon: Ambulance, needs: ["visit", "create"] },
+  { label: "Lab order", href: "/laboratory", icon: FlaskConical, needs: ["result", "read"] },
+  { label: "New bill", href: "/billing", icon: Receipt, needs: ["billing", "create"] },
 ];
 
 export default async function DashboardPage() {
   await requireUser();
   const actor = await requireActor();
-  // Without the permission, the button leads to the page that explains who has it.
-  const fallback: Record<string, string> = {
-    ...(permits(actor, "patient", "create") ? {} : { "/patients/new": "/patients" }),
-    ...(permits(actor, "appointment", "create") ? {} : { "/appointments/new": "/appointments" }),
-  };
-  const actions = quickActions.map((a) => ({ ...a, href: fallback[a.href] ?? a.href }));
-
   // Counted for the branch in the header, and only what the role may read.
   const branch = await shownBranch(await myBranches(actor));
-  let appointments: number | undefined, outpatients: number | undefined, waiting: number | undefined;
-  if (branch) {
-    const { date } = localParts(new Date(), branch.timezone);
-    const from = zonedTime(date, 0, branch.timezone);
-    const to = zonedTime(addDays(date, 1), 0, branch.timezone);
-    if (permits(actor, "appointment", "read")) appointments = await countAppointments(actor, branch.id, from, to);
-    if (permits(actor, "visit", "read")) {
-      outpatients = await countVisits(actor, branch.id, "OUTPATIENT", from, to);
-      waiting = await countWaiting(actor, branch.id, branch.timezone);
-    }
-  }
-  const note = `Today · ${branch?.name}`;
+  const figures = new Map(branch ? (await todaysFigures(actor, branch)).map((f) => [f.key, f]) : []);
+  const cards = figures.size ? CARDS.filter(([key]) => figures.has(key)) : CARDS.slice(0, FIRST);
+  const may = ACTIONS.filter((a) => permits(actor, ...a.needs));
+  // Without a role, each button leads to the page that explains who may use it.
+  const actions = figures.size ? may : ACTIONS.map((a) => ({ ...a, href: a.without ?? a.href }));
 
   return (
     <>
-      <PageHeader title="Dashboard" description="Today at the branch chosen above" />
-
-      <section aria-label="Key figures" className="grid grid-cols-2 gap-3 lg:grid-cols-4 2xl:grid-cols-7">
-        <MetricCard label="Registered patients" icon={Users} />
-        <MetricCard label="Today's appointments" icon={CalendarDays} value={appointments} note={note} />
-        <MetricCard label="OPD patients" icon={Stethoscope} value={outpatients} note={note} />
-        <MetricCard label="Waiting in queue" icon={ListOrdered} value={waiting} note={note} />
-        <MetricCard label="Admitted patients" icon={BedDouble} />
-        <MetricCard label="Available beds" icon={BedSingle} />
-        <MetricCard label="Emergency cases" icon={Ambulance} />
+      <PageHeader title="Dashboard" description={branch ? `${branch.name}, ${branch.hospital.name}` : "Today at the branch chosen above"} />
+      <section aria-label="Key figures" className="grid grid-cols-1 gap-3 min-[400px]:grid-cols-2 lg:grid-cols-4">
+        {cards.map(([key, label, icon]) => <MetricCard key={key} label={label} icon={icon} figure={figures.get(key)} />)}
       </section>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Quick actions</CardTitle>
-          <CardDescription>Registration, appointments and the queue are built. The others open placeholder pages.</CardDescription>
-        </CardHeader>
-        <CardContent className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
+      {actions.length > 0 && <Card>
+        <CardHeader><CardTitle>Quick actions</CardTitle></CardHeader>
+        <CardContent className="grid grid-cols-1 gap-2 min-[400px]:grid-cols-2 sm:grid-cols-3 xl:grid-cols-4">
           {actions.map((action) => (
             <Button key={action.href} variant="outline" asChild className="justify-start">
-              <Link href={action.href}><action.icon />{action.label}</Link>
+              <Link href={action.href}><action.icon aria-hidden />{action.label}</Link>
             </Button>
           ))}
         </CardContent>
-      </Card>
-
-      <div className="grid gap-4 xl:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <ClipboardList aria-hidden className="size-4" />
-              Pending department work
-            </CardTitle>
-            <CardDescription>Not available yet. Department work is not counted on this screen.</CardDescription>
-          </CardHeader>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Recent patient activity</CardTitle>
-            <CardDescription>Not available yet.</CardDescription>
-          </CardHeader>
-        </Card>
-      </div>
+      </Card>}
     </>
   );
 }

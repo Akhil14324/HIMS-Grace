@@ -23,6 +23,18 @@ model Hospital {
   branches  Branch[]
   userRoles UserRole[]
 
+  settings        Setting[]        @relation("SettingHospital")
+  referrers       Referrer[]       @relation("ReferrerHospital")
+  payers          Payer[]          @relation("PayerHospital")
+  priceLists      PriceList[]      @relation("PriceListHospital")
+  packages        Package[]        @relation("PackageHospital")
+  approvalLimits  ApprovalLimit[]  @relation("ApprovalLimitHospital")
+  printTemplates  PrintTemplate[]  @relation("PrintTemplateHospital")
+  vendors         Vendor[]         @relation("VendorHospital")
+  reportTemplates ReportTemplate[] @relation("ReportTemplateHospital")
+  bedTypes        BedType[]        @relation("BedTypeHospital")
+  storedImages    StoredImage[]    @relation("StoredImageHospital")
+
   @@map("hospital")
 }
 
@@ -51,6 +63,32 @@ model Branch {
   visits             Visit[]
   serviceRequests    ServiceRequest[]
   emergencyAccesses  EmergencyAccess[]
+
+  phone             String?
+  gstin             String?
+  settings          Setting[]          @relation("SettingBranch")
+  prices            Price[]            @relation("PriceBranch")
+  doctorFees        DoctorFee[]        @relation("DoctorFeeBranch")
+  numberSerieses    NumberSeries[]     @relation("NumberSeriesBranch")
+  patientAccounts   PatientAccount[]   @relation("PatientAccountBranch")
+  bills             Bill[]             @relation("BillBranch")
+  payments          Payment[]          @relation("PaymentBranch")
+  approvalRequests  ApprovalRequest[]  @relation("ApprovalRequestBranch")
+  cashierSessions   CashierSession[]   @relation("CashierSessionBranch")
+  estimates         Estimate[]         @relation("EstimateBranch")
+  stores            Store[]            @relation("StoreBranch")
+  pharmacySales     PharmacySale[]     @relation("PharmacySaleBranch")
+  clinicalRecords   ClinicalRecord[]   @relation("ClinicalRecordBranch")
+  prescriptions     Prescription[]     @relation("PrescriptionBranch")
+  samples           Sample[]           @relation("SampleBranch")
+  imagingStudies    ImagingStudy[]     @relation("ImagingStudyBranch")
+  pcpndtForms       PcpndtForm[]       @relation("PcpndtFormBranch")
+  beds              Bed[]              @relation("BedBranch")
+  admissionRequests AdmissionRequest[] @relation("AdmissionRequestBranch")
+  admissions        Admission[]        @relation("AdmissionBranch")
+  incidents         Incident[]         @relation("IncidentBranch")
+  medicoLegalCases  MedicoLegalCase[]  @relation("MedicoLegalCaseBranch")
+  surgeryBookings   SurgeryBooking[]   @relation("SurgeryBookingBranch")
 
   @@unique([hospitalId, code])
   @@map("branch")
@@ -90,6 +128,16 @@ model Department {
   workItemsAsSourceDepartment      WorkItem[]          @relation("WorkSource")
   workItemsAsDestinationDepartment WorkItem[]          @relation("WorkDestination")
 
+  charges           Charge[]           @relation("ChargeDepartment")
+  stores            Store[]            @relation("StoreDepartment")
+  medicineRequests  MedicineRequest[]  @relation("MedicineRequestDepartment")
+  clinicalRecords   ClinicalRecord[]   @relation("ClinicalRecordDepartment")
+  referrals         Referral[]         @relation("ReferralToDepartment")
+  admissionRequests AdmissionRequest[] @relation("AdmissionRequestDepartment")
+  admissions        Admission[]        @relation("AdmissionDepartment")
+  incidents         Incident[]         @relation("IncidentDepartment")
+  surgeryBookings   SurgeryBooking[]   @relation("SurgeryBookingDepartment")
+
   @@unique([branchId, code])
   @@unique([id, branchId])
   @@index([parentId])
@@ -118,6 +166,10 @@ model Location {
   appointments      Appointment[]
   encounters        Encounter[]
   queueEntries      QueueEntry[]
+
+  imagingStudies  ImagingStudy[]   @relation("ImagingStudyRoom")
+  beds            Bed[]            @relation("BedLocation")
+  surgeryBookings SurgeryBooking[] @relation("SurgeryBookingTheatre")
 
   @@unique([branchId, code])
   @@unique([id, branchId])

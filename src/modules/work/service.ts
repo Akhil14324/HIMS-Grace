@@ -5,16 +5,26 @@
  */
 import "server-only";
 
-import type { Prisma, Priority, VisitType } from "@/generated/prisma/client";
+import type { Prisma, Priority, VisitType, WorkItemStatus } from "@/generated/prisma/client";
 import { Invalid, text } from "@/modules/access/errors";
 import { workItemWhere } from "@/modules/access/policy";
 import { auditDenied, authorize, permits, requirePermission, type Actor } from "@/modules/access/service";
 import { recordAudit } from "@/modules/audit/service";
-import { encounterInReach } from "@/modules/care/service";
+import { payerAt } from "@/modules/billing/accounts";
+import { rupees } from "@/modules/billing/money";
+import { chargeRequest, unchargeRequest, type GivenPrice } from "@/modules/billing/orders";
+import { encounterInReach, visitInReach } from "@/modules/care/service";
+import { announce } from "@/modules/events/service";
 import { patientLabels, patientWorkState } from "@/modules/patients/service";
+import { pricesOf } from "@/modules/pricing/service";
+import { settingOf } from "@/modules/settings/service";
+import { doctorsIn } from "@/modules/users/service";
 import { getDb } from "@/server/db/client";
 
-import { mayTake, PRIORITIES, QUEUE_STATES, requestStatus, STEPS, UNFINISHED, type QueueState, type Standing, type Step } from "./policy";
+import {
+  BEFORE_WORK, groupOf, mayTake, NOT_ORDERED, ORDER_GROUPS, ownScreen, PRIORITIES, QUEUE_STATES, requestStatus, STEPS, UNFINISHED, type OrderGroup, type QueueState,
+  type Standing, type Step,
+} from "./policy";
 import { countUnfinished, requestDetail, stepsWithTasks, workItemsScoped, type RequestRow, type TaskRow } from "./repository";
 import { planRoute, type Plan } from "./routing";
 
@@ -42,15 +52,6 @@ async function number(tx: Prisma.TransactionClient, prefix: "SR" | "T", at: Date
   return `${prefix}${String(at.getUTCFullYear()).slice(2)}-${String(n).padStart(7, "0")}`;
 }
 
-/** Services that can be asked for. */
-export async function listServices(actor: Actor) {
-  await authorize(actor, "work-item", "create");
-  return getDb().service.findMany({
-    where: { isActive: true, module: { isActive: true } },
-    select: { id: true, name: true, defaultPriority: true }, orderBy: { name: "asc" },
-  });
-}
-
 /** Active departments of a branch in which the person may raise a request, for those with no own one. */
 export async function sourceDepartments(actor: Actor, branchId: string) {
   await authorize(actor, "work-item", "create");
@@ -67,7 +68,16 @@ export interface NewRequest {
   /** One per form, so a double click raises one request. */
   key: string;
   encounterId?: string;
-  /** Needed only without an encounter. */
+  /** The reason, or a question for the department. */
+  note?: string;
+  quantity?: number;
+  /** The doctor who asked for it, when someone else enters it. */
+  orderedById?: string;
+  /** For a counter, whose people do not open encounters: the request belongs to the visit's latest one. */
+  visitId?: string;
+  /** A price or discount the counter has checked it may give. */
+  charge?: GivenPrice;
+  /** Needed only without an encounter or a visit. */
   patientId?: string;
   branchId?: string;
   departmentId?: string;
@@ -82,7 +92,7 @@ interface Origin {
   visitType: VisitType | null;
 }
 
-async function originOf(actor: Actor, input: NewRequest): Promise<Origin> {
+async function originOf(actor: Actor, input: Pick<NewRequest, "encounterId" | "visitId" | "patientId" | "branchId" | "departmentId">): Promise<Origin> {
   if (input.encounterId) {
     const encounter = await encounterInReach(actor, input.encounterId);
     if (!encounter) throw new Invalid("No such encounter.");
@@ -90,6 +100,15 @@ async function originOf(actor: Actor, input: NewRequest): Promise<Origin> {
     return {
       patientId: encounter.patientId, branchId: encounter.branchId, visitId: encounter.visitId,
       encounterId: encounter.id, sourceDepartmentId: encounter.departmentId, visitType: encounter.visit.type,
+    };
+  }
+  if (input.visitId) {
+    const visit = await visitInReach(actor, input.visitId);
+    if (!visit?.encounter) throw new Invalid("No such visit.");
+    if (visit.status !== "OPEN") throw new Invalid("This visit has ended.");
+    return {
+      patientId: visit.patientId, branchId: visit.branchId, visitId: visit.id,
+      encounterId: visit.encounter.id, sourceDepartmentId: visit.encounter.departmentId, visitType: visit.type,
     };
   }
   const { patientId = "", branchId = "", departmentId = "" } = input;
@@ -110,7 +129,7 @@ async function createTasks(
     id: string; patientId: string; branchId: string; visitId: string | null; encounterId: string | null;
     sourceDepartmentId: string; requestedById: string; priority: Priority;
   },
-  plan: Plan, now: Date,
+  plan: Plan, now: Date, charge?: GivenPrice,
 ) {
   const { id: requestId, ...shared } = request;
   const ids = new Map<string, string>();
@@ -135,52 +154,285 @@ async function createTasks(
       await tx.workItemDependency.create({ data: { workItemId: ids.get(step.stepKey)!, dependsOnId: ids.get(on)! } });
     }
   }
+  await chargeRequest(tx, actor.userId, requestId, charge);
+  await announce(tx, "order", request.branchId, requestId);
 }
 
-export async function raiseRequest(actor: Actor, input: NewRequest) {
+/** The doctor an order is for, when someone who may not order enters it from a consultation or ward. */
+async function orderingDoctor(actor: Actor, origin: Origin, orderedById?: string) {
+  if (!origin.encounterId || permits(actor, "order", "create", { branchId: origin.branchId })) return null;
+  if (!orderedById) throw new Invalid("Choose the doctor who ordered this.");
+  if (!(await doctorsIn([origin.sourceDepartmentId])).some((d) => d.id === orderedById)) throw new Invalid("Choose a doctor of this department.");
+  return orderedById;
+}
+
+/** Doctors to choose from; null when the person orders for themselves. */
+export async function orderingDoctors(actor: Actor, encounterId: string) {
+  const origin = await originOf(actor, { encounterId });
+  if (permits(actor, "order", "create", { branchId: origin.branchId })) return null;
+  return (await doctorsIn([origin.sourceDepartmentId])).map(({ id, name }) => ({ id, name }));
+}
+
+interface Wanted {
+  serviceId: string;
+  priority: string;
+  note?: string;
+  quantity?: number;
+}
+
+/** Checks what was asked for against the catalogue and the hospital's rules. */
+async function checkWanted(origin: Origin, wanted: Wanted[], atCounter = false) {
+  const ids = wanted.map((w) => w.serviceId);
+  if (!ids.every(uuid)) throw new Invalid("Choose a service.");
+  const services = new Map((await getDb().service.findMany({ where: { id: { in: ids }, isActive: true, module: { isActive: true } } })).map((s) => [s.id, s]));
+  const scanNeedsReason = !atCounter && await settingOf("clinical.scanNeedsReason", { branchId: origin.branchId });
+  return wanted.map((w) => {
+    const priority = PRIORITIES.find((p) => p === w.priority);
+    if (!priority) throw new Invalid("Choose a priority.");
+    const service = services.get(w.serviceId);
+    if (!service) throw new Invalid("Choose a service.");
+    if (service.requiresEncounter && !origin.encounterId) throw new Invalid("This service is requested from an encounter.");
+    const quantity = w.quantity ?? 1;
+    if (!(quantity > 0 && quantity <= 1000)) throw new Invalid("Quantity must be from 1 to 1000.");
+    const note = w.note?.trim().slice(0, 300) || null;
+    if (!note && scanNeedsReason && groupOf(service.category) === "SCAN") throw new Invalid(`${service.name}: write the reason for the scan.`);
+    return { service, priority, quantity, note };
+  });
+}
+
+/** Creates one request and its tasks. The caller holds the lock on its key. */
+async function createRequest(
+  tx: Prisma.TransactionClient, actor: Actor, origin: Origin, wanted: Awaited<ReturnType<typeof checkWanted>>[number],
+  given: { idempotencyKey: string; orderedById: string | null; now: Date; insured: boolean; charge?: GivenPrice },
+) {
+  const { visitType, ...where } = origin;
+  const plan = await planRoute(tx, {
+    serviceId: wanted.service.id, branchId: origin.branchId, visitType, priority: wanted.priority, insured: given.insured,
+  }, given.now);
+  const unrouted = plan.missing.length > 0;
+  const request = await tx.serviceRequest.create({
+    data: {
+      ...where, number: await number(tx, "SR", given.now), serviceId: wanted.service.id, requestedById: actor.userId,
+      priority: wanted.priority, status: unrouted ? "UNROUTED" : "ROUTED", routingRuleId: plan.ruleId, idempotencyKey: given.idempotencyKey,
+      clinicalNote: wanted.note, quantity: wanted.quantity, orderedById: given.orderedById,
+    },
+    select: { id: true, number: true, status: true },
+  });
+  if (!unrouted) {
+    await createTasks(tx, actor, { ...where, id: request.id, requestedById: actor.userId, priority: wanted.priority }, plan, given.now, given.charge);
+  }
+  await recordAudit({
+    ...by(actor), action: unrouted ? "service_request.unrouted" : "service_request.raised", outcome: "SUCCESS",
+    entityType: "service_request", entityId: request.id, patientId: origin.patientId, branchId: origin.branchId,
+  }, tx);
+  return request;
+}
+
+async function originFor(actor: Actor, input: Omit<NewRequest, "serviceId" | "priority">) {
   await authorize(actor, "work-item", "create");
   if (!uuid(input.key)) throw new Invalid("Reload the page and try again.");
-  const priority = PRIORITIES.find((p) => p === input.priority);
-  if (!priority) throw new Invalid("Choose a priority.");
   const origin = await originOf(actor, input);
   await requirePermission(actor, "work-item", "create", {
     branchId: origin.branchId, departmentId: origin.sourceDepartmentId, patientId: origin.patientId,
   });
-  const service = uuid(input.serviceId)
-    ? await getDb().service.findFirst({ where: { id: input.serviceId, isActive: true, module: { isActive: true } } })
-    : null;
-  if (!service) throw new Invalid("Choose a service.");
-  if (service.requiresEncounter && !origin.encounterId) throw new Invalid("This service is requested from an encounter.");
+  return origin;
+}
 
+async function openRecord(tx: Prisma.TransactionClient, patientId: string, now: Date) {
+  const state = await patientWorkState(patientId, now, tx);
+  if (!state.open) throw new Invalid("This patient record is closed. Open the current record.");
+  return state;
+}
+
+/** Saves by itself, or as part of the caller's transaction when one is given. */
+export async function raiseRequest(actor: Actor, input: NewRequest, given?: Prisma.TransactionClient) {
+  const origin = await originFor(actor, input);
+  // Added at a billing counter, it is what the patient asked to buy: nobody ordered it.
+  const atCounter = !input.encounterId;
+  const orderedById = atCounter ? null : await orderingDoctor(actor, origin, input.orderedById);
+  const [wanted] = await checkWanted(origin, [input], atCounter);
   const idempotencyKey = `${actor.userId}:${input.key}`;
-  return getDb().$transaction(async (tx) => {
+  const save = async (tx: Prisma.TransactionClient) => {
     await lock(tx, "request:" + idempotencyKey);
     const repeated = await tx.serviceRequest.findUnique({ where: { idempotencyKey }, select: { id: true, number: true, status: true } });
     if (repeated) return { ...repeated, repeated: true };
     const now = new Date();
-    if (!(await patientWorkState(origin.patientId, now, tx)).open) {
-      throw new Invalid("This patient record is closed. Open the current record.");
+    const { insured } = await openRecord(tx, origin.patientId, now);
+    return { ...await createRequest(tx, actor, origin, wanted, { idempotencyKey, orderedById, now, insured, charge: input.charge }), repeated: false };
+  };
+  return given ? save(given) : getDb().$transaction(save);
+}
+
+export interface NewRequests {
+  encounterId: string;
+  /** One per form, so a double click sends them once. */
+  key: string;
+  items: Wanted[];
+  orderedById?: string;
+  /** Send although the same test was asked for in the last 24 hours. */
+  repeatAnyway?: boolean;
+}
+
+/** The person was not told yet that the same test was asked for in the last 24 hours. */
+export class AskedBefore extends Invalid {}
+
+/** Sends several tests at once: all of them, or none. */
+export async function raiseRequests(actor: Actor, input: NewRequests) {
+  const origin = await originFor(actor, input);
+  if (!input.items.length) throw new Invalid("Add at least one test or service.");
+  if (input.items.length > 30) throw new Invalid("Send up to 30 at a time.");
+  if (new Set(input.items.map((i) => i.serviceId)).size < input.items.length) throw new Invalid("The same test is listed twice. Change its quantity instead.");
+  const orderedById = await orderingDoctor(actor, origin, input.orderedById);
+  const wanted = await checkWanted(origin, input.items);
+  const key = `${actor.userId}:${input.key}:`;
+  return getDb().$transaction(async (tx) => {
+    // One at a time for a patient, so that two people sending the same test see each other's.
+    await lock(tx, "orders:" + origin.patientId);
+    const sent = await tx.serviceRequest.findMany({ where: { idempotencyKey: { startsWith: key } }, select: { id: true, number: true, status: true }, orderBy: { number: "asc" } });
+    if (sent.length) return sent;
+    const now = new Date();
+    const { insured } = await openRecord(tx, origin.patientId, now);
+    if (!input.repeatAnyway) {
+      const earlier = await tx.serviceRequest.findMany({
+        where: {
+          serviceId: { in: input.items.map((i) => i.serviceId) }, status: { not: "CANCELLED" }, createdAt: { gt: new Date(now.getTime() - 86_400_000) },
+          patient: { OR: [{ id: origin.patientId }, { mergedIntoId: origin.patientId }] },
+        },
+        select: { number: true, service: { select: { name: true } } }, distinct: ["serviceId"],
+      });
+      if (earlier.length) {
+        throw new AskedBefore(`Already asked for in the last 24 hours: ${earlier.map((e) => `${e.service.name} (${e.number})`).join(", ")}. Nothing was sent.`);
+      }
     }
-    const { visitType, ...where } = origin;
-    const plan = await planRoute(tx, {
-      serviceId: service.id, branchId: origin.branchId, visitType, priority, insured: await insured(tx, origin.patientId, now),
-    }, now);
-    const unrouted = plan.missing.length > 0;
-    const request = await tx.serviceRequest.create({
-      data: {
-        ...where, number: await number(tx, "SR", now), serviceId: service.id, requestedById: actor.userId,
-        priority, status: unrouted ? "UNROUTED" : "ROUTED", routingRuleId: plan.ruleId, idempotencyKey,
-      },
-      select: { id: true, number: true, status: true },
-    });
-    if (!unrouted) {
-      await createTasks(tx, actor, { ...where, id: request.id, requestedById: actor.userId, priority }, plan, now);
+    const made = [];
+    for (const item of wanted) {
+      made.push(await createRequest(tx, actor, origin, item, { idempotencyKey: key + item.service.id, orderedById, now, insured }));
     }
+    return made;
+  });
+}
+
+/** Tests and services to order, by typing or by group, with the price for this patient's payer. */
+export async function findTests(actor: Actor, input: { encounterId: string; query?: string; group?: string }) {
+  await authorize(actor, "work-item", "create");
+  const origin = await originOf(actor, input);
+  const words = (input.query ?? "").trim().split(/\s+/).filter(Boolean).slice(0, 5);
+  const group = input.group && Object.hasOwn(ORDER_GROUPS, input.group) ? ORDER_GROUPS[input.group as OrderGroup] : null;
+  if (words.join("").length < 2 && !group) return [];
+  const listed = Object.values(ORDER_GROUPS).flatMap((g) => g.categories);
+  const found = await getDb().service.findMany({
+    where: { AND: [
+      { isActive: true, module: { isActive: true }, category: { notIn: NOT_ORDERED }, billHeading: { not: "ADMISSION" } },
+      group ? { category: group.categories.length ? { in: group.categories } : { notIn: listed } } : {},
+      ...words.map((w) => ({ OR: [{ name: { contains: w, mode: "insensitive" as const } }, { code: { contains: w, mode: "insensitive" as const } }] })),
+    ] },
+    select: { id: true, name: true, category: true, defaultPriority: true }, orderBy: { name: "asc" }, take: 20,
+  });
+  const prices = await pricesFor(actor, origin, found.map((s) => s.id));
+  return found.map((s) => ({ id: s.id, name: s.name, group: groupOf(s.category), priority: s.defaultPriority, price: prices.get(s.id) ?? null }));
+}
+
+/** In rupees, or nothing when the role or the hospital does not show prices to clinicians. */
+async function pricesFor(actor: Actor, origin: Origin, serviceIds: string[]): Promise<Map<string, string>> {
+  if (!serviceIds.length || !permits(actor, "price", "read", { branchId: origin.branchId })) return new Map();
+  if (!(await settingOf("clinical.doctorsSeePrices", { branchId: origin.branchId }))) return new Map();
+  const [branch, account] = await Promise.all([
+    getDb().branch.findUniqueOrThrow({ where: { id: origin.branchId }, select: { hospitalId: true } }),
+    origin.visitId ? getDb().patientAccount.findUnique({ where: { visitId: origin.visitId }, select: { id: true } }) : null,
+  ]);
+  const payer = account && await payerAt(account.id);
+  const prices = await pricesOf({ serviceIds }, { hospitalId: branch.hospitalId, branchId: origin.branchId, payerId: payer?.payerId });
+  return new Map([...prices].map(([id, amount]) => [id, rupees(amount)]));
+}
+
+/** Withdraws a whole request before any department has started on it. */
+export async function cancelRequest(actor: Actor, requestId: string, reason: string) {
+  const access = await authorize(actor, "work-item", "read");
+  const request = uuid(requestId) ? await getDb().serviceRequest.findFirst({
+    where: { id: requestId, OR: [{ workItems: { some: workItemWhere(access) } }, { requestedById: actor.userId }, { orderedById: actor.userId }] },
+  }) : null;
+  if (!request) {
+    await auditDenied(actor, "work-item", "update");
+    throw new Invalid("No such request.");
+  }
+  await requirePermission(actor, "work-item", "update", {
+    branchId: request.branchId, departmentId: request.sourceDepartmentId, patientId: request.patientId, requestedById: request.requestedById,
+  });
+  const mine = [request.requestedById, request.orderedById].includes(actor.userId) || departmentsFor(actor, "update").includes(request.sourceDepartmentId);
+  if (!mine) throw new Invalid("Only the department that asked for this can cancel it.");
+  const why = text(reason, "A reason", 300);
+  await getDb().$transaction(async (tx) => {
+    await lock(tx, "sr:" + requestId);
+    const now = await tx.serviceRequest.findUniqueOrThrow({ where: { id: requestId }, select: { status: true, workItems: { select: { id: true, status: true } } } });
+    if (now.status === "CANCELLED") throw new Invalid("This request is already cancelled.");
+    const open = now.workItems.filter((t) => t.status !== "CANCELLED" && t.status !== "REJECTED");
+    if (now.status === "COMPLETED" || open.some((t) => !BEFORE_WORK.includes(t.status))) {
+      throw new Invalid("The department has started this. Ask them to stop it.");
+    }
+    for (const task of open) {
+      await tx.workItem.update({ where: { id: task.id }, data: { status: "CANCELLED", cancelReason: why, pendingOn: "NONE", version: { increment: 1 } } });
+      await tx.workItemEvent.create({ data: { workItemId: task.id, actorId: actor.userId, type: "status", fromStatus: task.status, toStatus: "CANCELLED" } });
+    }
+    if (now.workItems.length) await settle(tx, actor, requestId);
+    else await tx.serviceRequest.update({ where: { id: requestId }, data: { status: "CANCELLED", version: { increment: 1 } } });
     await recordAudit({
-      ...by(actor), action: unrouted ? "service_request.unrouted" : "service_request.raised", outcome: "SUCCESS",
-      entityType: "service_request", entityId: request.id, patientId: origin.patientId, branchId: origin.branchId,
+      ...by(actor), action: "service_request.cancelled", outcome: "SUCCESS", entityType: "service_request", entityId: requestId,
+      patientId: request.patientId, branchId: request.branchId,
     }, tx);
-    return { ...request, repeated: false };
+  });
+}
+
+/** What was asked for in a visit, briefly: for the consultation screen. */
+export async function visitOrders(actor: Actor, visitId: string) {
+  const access = await authorize(actor, "work-item", "read");
+  const visible = workItemWhere(access);
+  const departments = departmentsFor(actor, "update");
+  const rows = await getDb().serviceRequest.findMany({
+    where: { AND: [{ visitId }, { OR: [{ workItems: { some: visible } }, { requestedById: actor.userId }, { orderedById: actor.userId }] }] },
+    select: {
+      id: true, number: true, status: true, priority: true, createdAt: true, clinicalNote: true, quantity: true, confirmedAt: true,
+      orderedById: true, requestedById: true, sourceDepartmentId: true,
+      service: { select: { name: true } }, requestedBy: { select: { name: true } }, orderedBy: { select: { name: true } },
+      workItems: { select: { id: true, status: true, service: { select: { name: true } }, destinationDepartment: { select: { name: true } }, outcome: true, rejectionReason: true, cancelReason: true }, orderBy: { number: "asc" } },
+      clinicalRecords: { where: { type: { in: ["LAB_REPORT", "RADIOLOGY_REPORT"] }, clinicalRecordVersions: { some: { status: "SIGNED" } } }, select: { id: true } },
+    },
+    orderBy: { createdAt: "desc" }, take: 50,
+  });
+  const mayUpdate = permits(actor, "work-item", "update");
+  return rows.map(({ clinicalRecords, quantity, ...r }) => ({
+    ...r, quantity: Number(quantity), reportId: clinicalRecords[0]?.id ?? null,
+    mayCancel: mayUpdate && (r.status === "ROUTED" || r.status === "UNROUTED") && r.workItems.every((t) => BEFORE_WORK.includes(t.status) || t.status === "REJECTED" || t.status === "CANCELLED")
+      && ([r.requestedById, r.orderedById].includes(actor.userId) || departments.includes(r.sourceDepartmentId)),
+  }));
+}
+export type VisitOrder = Awaited<ReturnType<typeof visitOrders>>[number];
+
+/** Orders others entered in this doctor's name that the doctor has not confirmed yet. */
+export async function ordersToConfirm(actor: Actor) {
+  await authorize(actor, "order", "update");
+  const rows = await getDb().serviceRequest.findMany({
+    where: { orderedById: actor.userId, confirmedAt: null, status: { not: "CANCELLED" } },
+    select: {
+      id: true, number: true, patientId: true, encounterId: true, createdAt: true, priority: true, clinicalNote: true,
+      service: { select: { name: true } }, requestedBy: { select: { name: true } }, branch: { select: { timezone: true } },
+    },
+    orderBy: { createdAt: "asc" }, take: 50,
+  });
+  const labels = await patientLabels(actor, rows.map((r) => r.patientId));
+  return rows.map((r) => ({ ...r, patient: labels.get(r.patientId) ?? null }));
+}
+
+export async function confirmOrders(actor: Actor, ids: string[]) {
+  await authorize(actor, "order", "update");
+  const chosen = ids.filter(uuid);
+  if (!chosen.length) throw new Invalid("Choose an order to confirm.");
+  return getDb().$transaction(async (tx) => {
+    const { count } = await tx.serviceRequest.updateMany({
+      where: { id: { in: chosen }, orderedById: actor.userId, confirmedAt: null }, data: { confirmedAt: new Date(), version: { increment: 1 } },
+    });
+    if (!count) throw new Invalid("Nothing here is waiting for you to confirm.");
+    await recordAudit({ ...by(actor), action: "service_request.confirmed", outcome: "SUCCESS", entityType: "service_request", entityId: chosen[0], metadata: { ids: chosen, count } }, tx);
+    return count;
   });
 }
 
@@ -205,6 +457,11 @@ async function taskInReach(actor: Actor, id: string) {
     throw new Invalid("No such task.");
   }
   return task;
+}
+
+async function finishedElsewhere(task: { serviceId: string; visitId: string | null }) {
+  const service = await getDb().service.findUniqueOrThrow({ where: { id: task.serviceId }, select: { labTestSetup: { select: { id: true } }, module: { select: { code: true } } } });
+  return !!ownScreen({ visitId: task.visitId, service });
 }
 
 const guard = (actor: Actor, action: "update" | "approve", task: Awaited<ReturnType<typeof taskInReach>>, departmentId: string) =>
@@ -236,7 +493,82 @@ async function settle(tx: Prisma.TransactionClient, actor: Actor, requestId: str
   const status = requestStatus(request.workItems.map((t) => ({ status: t.status, isMandatory: !optional.has(t.stepKey ?? "") })));
   if (status !== request.status) {
     await tx.serviceRequest.update({ where: { id: requestId }, data: { status, version: { increment: 1 } } });
+    // Nobody will do it, so nobody pays for it.
+    if (status === "CANCELLED") await unchargeRequest(tx, actor.userId, requestId, "The request was cancelled or refused");
   }
+  await announce(tx, "order", request.branchId, requestId);
+}
+
+/**
+ * Moves a department's task along as its own screens do the work, so that nobody ticks it by hand:
+ * collecting a sample starts it, signing the report completes it. The caller has checked that the
+ * person may do that work in the department, and runs this in the same transaction.
+ */
+export async function advanceRequest(
+  tx: Prisma.TransactionClient, actor: Actor, requestId: string, input: {
+    to: "IN_PROGRESS" | "COMPLETED"; departmentIds: string[]; outcome?: string;
+    /** False when the person helps from another department, such as a nurse who takes the sample. */
+    assign?: boolean;
+  },
+) {
+  await lock(tx, "sr:" + requestId);
+  const task = await tx.workItem.findFirst({ where: { requestId, destinationDepartmentId: { in: input.departmentIds }, status: { in: UNFINISHED } }, orderBy: { number: "asc" } });
+  if (!task) throw new Invalid("This request is finished, cancelled or for another department.");
+  if (task.status === "BLOCKED") throw new Invalid("This request is waiting for another department.");
+  const now = new Date();
+  const path: WorkItemStatus[] = ["ACCEPTED", "IN_PROGRESS", "COMPLETED"];
+  const goal = path.indexOf(input.to);
+  let from: WorkItemStatus = task.status;
+  for (const [i, to] of path.entries()) {
+    if (i > goal || (path.includes(from) && path.indexOf(from) >= i) || (from === "ON_HOLD" && to === "ACCEPTED")) continue;
+    await tx.workItemEvent.create({ data: { workItemId: task.id, actorId: actor.userId, type: "status", fromStatus: from, toStatus: to } });
+    from = to;
+  }
+  if (from === task.status) return;
+  await tx.workItem.update({ where: { id: task.id }, data: {
+    status: from, version: { increment: 1 }, acceptedAt: task.acceptedAt ?? now, assignedUserId: task.assignedUserId ?? (input.assign === false ? null : actor.userId), pendingOn: from === "COMPLETED" ? "NONE" : "USER",
+    ...(from === "COMPLETED" ? { completedAt: now, completedById: actor.userId, outcome: input.outcome?.slice(0, 200) ?? "Done" } : {}),
+  } });
+  await recordAudit(taskAudit(actor, `work_item.${from.toLowerCase()}`, task), tx);
+  await settle(tx, actor, requestId);
+}
+
+// ───── For billing, when a counter cancels what was ordered. Its approval is the permission. ─────
+
+const BEGUN: WorkItemStatus[] = ["IN_PROGRESS", "ON_HOLD", "COMPLETED"];
+
+/** Keeps departments from starting these until the transaction ends. */
+export async function holdRequests(tx: Prisma.TransactionClient, requestIds: string[]) {
+  for (const id of [...new Set(requestIds)].sort()) await lock(tx, "sr:" + id);
+}
+
+export async function startedRequests(tx: Prisma.TransactionClient, requestIds: string[]): Promise<Set<string>> {
+  const rows = await tx.workItem.findMany({ where: { requestId: { in: requestIds }, status: { in: BEGUN } }, select: { requestId: true } });
+  return new Set(rows.map((r) => r.requestId!));
+}
+
+/** Stops an order nobody has started. One under way stays with its department. */
+export async function withdrawRequest(tx: Prisma.TransactionClient, actor: Actor, requestId: string, reason: string) {
+  await holdRequests(tx, [requestId]);
+  if ((await startedRequests(tx, [requestId])).size) return;
+  const tasks = await tx.workItem.findMany({ where: { requestId, status: { in: UNFINISHED } } });
+  for (const task of tasks) {
+    await tx.workItem.update({ where: { id: task.id }, data: { status: "CANCELLED", pendingOn: "NONE", cancelReason: reason.slice(0, 300), version: { increment: 1 } } });
+    await tx.workItemEvent.create({ data: { workItemId: task.id, actorId: actor.userId, type: "status", fromStatus: task.status, toStatus: "CANCELLED" } });
+    await recordAudit(taskAudit(actor, "work_item.cancelled", task), tx);
+  }
+  if (tasks.length) await settle(tx, actor, requestId);
+}
+
+/** Part of an order was cancelled before it was started. */
+export async function reduceRequest(tx: Prisma.TransactionClient, actor: Actor, requestId: string, quantity: Prisma.Decimal) {
+  await holdRequests(tx, [requestId]);
+  if ((await startedRequests(tx, [requestId])).size) return;
+  const request = await tx.serviceRequest.update({ where: { id: requestId }, data: { quantity, version: { increment: 1 } } });
+  await recordAudit({
+    ...by(actor), action: "service_request.reduced", outcome: "SUCCESS", entityType: "service_request", entityId: requestId, patientId: request.patientId, branchId: request.branchId,
+  }, tx);
+  await announce(tx, "order", request.branchId, requestId);
 }
 
 export interface TaskChange {
@@ -257,6 +589,7 @@ export async function changeTask(actor: Actor, id: string, input: TaskChange) {
     await auditDenied(actor, "work-item", "update", task.patientId);
     throw new Invalid("That is for another department, or for a Department Manager.");
   }
+  if (step === "complete" && await finishedElsewhere(task)) throw new Invalid("Finish this in the laboratory or radiology screen: signing the report completes it.");
   // Cancelling work that has started is the manager's decision.
   const asManager = step === "cancel" && who.manages;
   const forRequester = step === "cancel" && !who.manages && !who.performs;
@@ -364,7 +697,9 @@ async function present(actor: Actor, requests: RequestRow[]) {
     const open = UNFINISHED.includes(task.status);
     return {
       ...task,
-      steps: (Object.keys(STEPS) as Step[]).filter((s) => mayTake(s, task.status, who)),
+      steps: (Object.keys(STEPS) as Step[]).filter((s) => mayTake(s, task.status, who) && !(s === "complete" && ownScreen(task))),
+      /** Where the performing department does this work, when it has its own screen. */
+      screen: who.performs && ownScreen(task) ? `/${ownScreen(task)}/orders/${request.id}` : null,
       mayTick: open && who.performs,
       people: open && who.manages ? people.get(task.destinationDepartmentId) ?? [] : [],
       /** A prerequisite was refused or cancelled, so this will not start by itself. */
@@ -412,6 +747,13 @@ async function requestsFor(actor: Actor, filter: Prisma.ServiceRequestWhereInput
 
 export async function listEncounterRequests(actor: Actor, encounterId: string) {
   const rows = await requestsFor(actor, { encounterId });
+  await viewed(actor, rows.length, rows[0]?.patientId);
+  return rows;
+}
+
+/** Everything asked for during a visit, such as an admission, from any department. */
+export async function listVisitRequests(actor: Actor, visitId: string) {
+  const rows = await requestsFor(actor, { visitId });
   await viewed(actor, rows.length, rows[0]?.patientId);
   return rows;
 }

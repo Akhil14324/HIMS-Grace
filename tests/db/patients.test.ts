@@ -300,7 +300,7 @@ describe("printing, identifiers and change history", () => {
     await patients.updateDemographics(mine.desk, id, form({ givenName: "Corrected" }), { version: 1, reason: "Spelling" });
     const patient = await patients.getPatient(mine.desk, id);
     expect(patient?.identifiers).toHaveLength(1);
-    expect(patient?.changes?.[0]).toMatchObject({ reason: "Spelling" });
+    expect((await patients.patientChanges(mine.desk, id))[0]).toMatchObject({ reason: "Spelling" });
   });
 
   it("keeps a typed reason for a duplicate out of the audit log", async () => {

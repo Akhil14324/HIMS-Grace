@@ -15,6 +15,7 @@ repository. Goal: everything the older .NET system does, on this code, with a mo
 | B6 | Keep this modular monolith: Next.js, Prisma, PostgreSQL |
 | B7 | Uptime goal 99.9% |
 | B8 | Shared core first, then modules in parallel |
+| B9 | Anything a hospital could want different is a setting an administrator changes on a screen: names, prices, fees, rules, access, layouts. Passwords are reset, never shown. Finished bills and signed records are corrected by a new record, never overwritten (owner, 2026-12-26; list in [MODULE_DATA_SPEC.md](MODULE_DATA_SPEC.md), Part B) |
 
 ## Core rules
 
@@ -53,10 +54,12 @@ Server time for 95 of 100 requests, 150 staff active, several years of fictional
 
 ## Waves
 
+Waves 0 to 3 are built (2026-12-27); see [PROGRESS.md](PROGRESS.md).
+
 | Wave | Work | Finished when |
 | --- | --- | --- |
 | 0 | Local database and tests, known problems, routing screen, split schema | The full existing test suite passes |
-| 1 | Prices, payers, accounts, bills, payments, approvals, cashier sessions; items, batches, stock; beds; live updates; worker; print templates; shared screen parts | A charge, a sale and a bed stay work; tests prove no double billing, negative stock or shared bed |
+| 1 | Prices, payers, accounts, bills, payments, approvals, cashier sessions; items, batches, stock; beds; live updates; worker; print templates; administrator settings screen; shared screen parts | A charge, a sale and a bed stay work; tests prove no double billing, negative stock or shared bed |
 | 2A | Counter billing, vitals, notes, diagnosis, prescription | Walk-in to printed prescription |
 | 2B | Laboratory and radiology | Order to signed report |
 | 2C | Stores and pharmacy | Goods received to billed sale, by batch |

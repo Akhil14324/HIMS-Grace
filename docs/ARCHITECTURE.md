@@ -10,7 +10,7 @@ src/
   app/                 Routes and layouts only (thin)
     (app)/             Shell: sidebar + header
       dashboard/
-      [section]/       Placeholder for sections without their own folder
+      <section>/       One folder for each section; unbuilt ones show a placeholder
   components/
     ui/                shadcn/ui primitives
     layout/            Sidebar, header, search, branch selector, menus
@@ -34,7 +34,7 @@ prisma/schema/         Data model, one file per area
   read another module's tables.
 
 To give a section real pages, create `src/app/(app)/<slug>/page.tsx`; a static folder
-takes precedence over `[section]`. Also remove that slug from `generateStaticParams`.
+replaces the placeholder.
 
 ## Data model (draft, not migrated)
 

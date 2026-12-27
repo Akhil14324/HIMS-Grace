@@ -1,0 +1,629 @@
+// Prices, accounts, bills and payments. Money is numeric(12,2). See docs/WAVE_1_DATA_MODEL.md.
+
+enum PayerType {
+  SELF
+  INSURANCE
+  COMPANY
+  SCHEME
+}
+
+enum ConsultationKind {
+  FIRST
+  FOLLOW_UP
+  EMERGENCY
+  INPATIENT
+  CROSS
+}
+
+enum ChargeKind {
+  SERVICE
+  ITEM
+  CONSULTATION
+  BED
+  PACKAGE
+  CONCESSION
+  OTHER
+}
+
+enum AccountStatus {
+  OPEN
+  CLOSED
+}
+
+enum PaymentKind {
+  ADVANCE
+  SETTLEMENT
+  REFUND
+}
+
+enum PaymentMode {
+  CASH
+  UPI
+  CARD
+  BANK
+  CHEQUE
+}
+
+enum ApprovalKind {
+  CONCESSION
+  DUE
+  REFUND
+  CANCELLATION
+  CREDIT_LIMIT
+  DISCHARGE_OVERRIDE
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REFUSED
+  USED
+  WITHDRAWN
+}
+
+enum ClaimStatus {
+  PREAUTH_REQUESTED
+  PREAUTH_APPROVED
+  SUBMITTED
+  SETTLED
+  REJECTED
+}
+
+enum PackageKind {
+  TESTS
+  SURGERY
+}
+
+enum PackageStart {
+  ADMISSION
+  SURGERY
+  DAY_BEFORE_SURGERY
+}
+
+model Payer {
+  id                String     @id @default(uuid(7)) @db.Uuid
+  hospitalId        String     @db.Uuid
+  code              String
+  name              String
+  type              PayerType
+  priceListId       String?    @db.Uuid
+  allowsOp          Boolean    @default(true)
+  allowsIp          Boolean    @default(true)
+  allowsPharmacy    Boolean    @default(true)
+  /// Discount agreed with the payer, and the part of the discounted price the payer pays.
+  discountPercent   Decimal    @default(0) @db.Decimal(5, 2)
+  payerSharePercent Decimal    @default(0) @db.Decimal(5, 2)
+  letterRequired    Boolean    @default(false)
+  bedTypeId         String?    @db.Uuid
+  isActive          Boolean    @default(true)
+  version           Int        @default(1)
+  updatedAt         DateTime   @updatedAt @db.Timestamptz(3)
+  updatedById       String?    @db.Uuid
+  createdAt         DateTime   @default(now()) @db.Timestamptz(3)
+  createdById       String?    @db.Uuid
+  hospital          Hospital   @relation("PayerHospital", fields: [hospitalId], references: [id], onDelete: Restrict)
+  priceList         PriceList? @relation("PayerPriceList", fields: [priceListId], references: [id], onDelete: Restrict)
+  bedType           BedType?   @relation("PayerBedType", fields: [bedTypeId], references: [id], onDelete: Restrict)
+
+  accountPayers    AccountPayer[]    @relation("AccountPayerPayer")
+  charges          Charge[]          @relation("ChargePayer")
+  payments         Payment[]         @relation("PaymentPayer")
+  insuranceClaims  InsuranceClaim[]  @relation("InsuranceClaimPayer")
+  patientCoverages PatientCoverage[] @relation("PatientCoveragePayer")
+
+  @@unique([hospitalId, code])
+  @@map("payer")
+}
+
+model PriceList {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  hospitalId  String   @db.Uuid
+  code        String
+  name        String
+  isStandard  Boolean  @default(false)
+  isActive    Boolean  @default(true)
+  version     Int      @default(1)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+  updatedById String?  @db.Uuid
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  createdById String?  @db.Uuid
+  hospital    Hospital @relation("PriceListHospital", fields: [hospitalId], references: [id], onDelete: Restrict)
+
+  payers     Payer[]     @relation("PayerPriceList")
+  prices     Price[]     @relation("PricePriceList")
+  doctorFees DoctorFee[] @relation("DoctorFeePriceList")
+
+  @@unique([hospitalId, code])
+  @@unique([hospitalId], map: "price_list_one_standard", where: raw("\"isStandard\""))
+  @@map("price_list")
+}
+
+/// A price for one service or one package. Periods of the same price cannot overlap (exclusion constraint).
+model Price {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  priceListId   String    @db.Uuid
+  serviceId     String?   @db.Uuid
+  packageId     String?   @db.Uuid
+  branchId      String?   @db.Uuid
+  amount        Decimal   @db.Decimal(12, 2)
+  effectiveFrom DateTime  @default(now()) @db.Timestamptz(3)
+  effectiveTo   DateTime? @db.Timestamptz(3)
+  createdAt     DateTime  @default(now()) @db.Timestamptz(3)
+  createdById   String?   @db.Uuid
+  priceList     PriceList @relation("PricePriceList", fields: [priceListId], references: [id], onDelete: Restrict)
+  service       Service?  @relation("PriceService", fields: [serviceId], references: [id], onDelete: Restrict)
+  package       Package?  @relation("PricePackage", fields: [packageId], references: [id], onDelete: Restrict)
+  branch        Branch?   @relation("PriceBranch", fields: [branchId], references: [id], onDelete: Restrict)
+
+  @@index([serviceId, priceListId])
+  @@index([packageId, priceListId])
+  @@map("price")
+}
+
+model DoctorFee {
+  id            String           @id @default(uuid(7)) @db.Uuid
+  doctorId      String           @db.Uuid
+  branchId      String           @db.Uuid
+  priceListId   String           @db.Uuid
+  kind          ConsultationKind
+  amount        Decimal          @db.Decimal(12, 2)
+  sharePercent  Decimal          @default(0) @db.Decimal(5, 2)
+  effectiveFrom DateTime         @default(now()) @db.Timestamptz(3)
+  effectiveTo   DateTime?        @db.Timestamptz(3)
+  createdAt     DateTime         @default(now()) @db.Timestamptz(3)
+  createdById   String?          @db.Uuid
+  doctor        User             @relation("DoctorFeeDoctor", fields: [doctorId], references: [id], onDelete: Restrict)
+  branch        Branch           @relation("DoctorFeeBranch", fields: [branchId], references: [id], onDelete: Restrict)
+  priceList     PriceList        @relation("DoctorFeePriceList", fields: [priceListId], references: [id], onDelete: Restrict)
+
+  @@index([doctorId, branchId, kind])
+  @@map("doctor_fee")
+}
+
+model Package {
+  id          String       @id @default(uuid(7)) @db.Uuid
+  hospitalId  String       @db.Uuid
+  code        String
+  name        String
+  kind        PackageKind
+  days        Int?
+  countFrom   PackageStart @default(ADMISSION)
+  isActive    Boolean      @default(true)
+  version     Int          @default(1)
+  updatedAt   DateTime     @updatedAt @db.Timestamptz(3)
+  updatedById String?      @db.Uuid
+  createdAt   DateTime     @default(now()) @db.Timestamptz(3)
+  createdById String?      @db.Uuid
+  hospital    Hospital     @relation("PackageHospital", fields: [hospitalId], references: [id], onDelete: Restrict)
+
+  prices          Price[]          @relation("PricePackage")
+  packageItems    PackageItem[]    @relation("PackageItemPackage")
+  patientPackages PatientPackage[] @relation("PatientPackagePackage")
+  charges         Charge[]         @relation("ChargePackage")
+  estimates       Estimate[]       @relation("EstimatePackage")
+
+  @@unique([hospitalId, code])
+  @@map("package")
+}
+
+/// What a package covers: one service, one item, or everything under a bill heading.
+model PackageItem {
+  id          String       @id @default(uuid(7)) @db.Uuid
+  packageId   String       @db.Uuid
+  serviceId   String?      @db.Uuid
+  itemId      String?      @db.Uuid
+  heading     BillHeading?
+  maxQuantity Decimal?     @db.Decimal(14, 3)
+  maxAmount   Decimal?     @db.Decimal(12, 2)
+  isActive    Boolean      @default(true)
+  createdAt   DateTime     @default(now()) @db.Timestamptz(3)
+  createdById String?      @db.Uuid
+  package     Package      @relation("PackageItemPackage", fields: [packageId], references: [id], onDelete: Restrict)
+  service     Service?     @relation("PackageItemService", fields: [serviceId], references: [id], onDelete: Restrict)
+  item        Item?        @relation("PackageItemItem", fields: [itemId], references: [id], onDelete: Restrict)
+
+  @@index([packageId])
+  @@map("package_item")
+}
+
+model PatientPackage {
+  id          String         @id @default(uuid(7)) @db.Uuid
+  accountId   String         @db.Uuid
+  packageId   String         @db.Uuid
+  startsAt    DateTime       @db.Timestamptz(3)
+  endsAt      DateTime?      @db.Timestamptz(3)
+  cancelledAt DateTime?      @db.Timestamptz(3)
+  version     Int            @default(1)
+  createdAt   DateTime       @default(now()) @db.Timestamptz(3)
+  createdById String?        @db.Uuid
+  account     PatientAccount @relation("PatientPackageAccount", fields: [accountId], references: [id], onDelete: Restrict)
+  package     Package        @relation("PatientPackagePackage", fields: [packageId], references: [id], onDelete: Restrict)
+
+  charges         Charge[]         @relation("ChargePatientPackage")
+  surgeryBookings SurgeryBooking[] @relation("SurgeryBookingPatientPackage")
+
+  @@index([accountId])
+  @@map("patient_package")
+}
+
+/// The next number of a series. Taken inside the saving transaction, so a failed save leaves no gap.
+model NumberSeries {
+  id         String @id @default(uuid(7)) @db.Uuid
+  branchId   String @db.Uuid
+  kind       String
+  year       String
+  nextNumber Int    @default(1)
+  branch     Branch @relation("NumberSeriesBranch", fields: [branchId], references: [id], onDelete: Restrict)
+
+  @@unique([branchId, kind, year])
+  @@map("number_series")
+}
+
+/// Money owed and paid for one visit, or for one customer who is not a patient.
+model PatientAccount {
+  id             String        @id @default(uuid(7)) @db.Uuid
+  number         String        @unique
+  branchId       String        @db.Uuid
+  patientId      String?       @db.Uuid
+  visitId        String?       @unique @db.Uuid
+  customerName   String?
+  customerMobile String?
+  creditLimit    Decimal?      @db.Decimal(12, 2)
+  status         AccountStatus @default(OPEN)
+  version        Int           @default(1)
+  updatedAt      DateTime      @updatedAt @db.Timestamptz(3)
+  updatedById    String?       @db.Uuid
+  createdAt      DateTime      @default(now()) @db.Timestamptz(3)
+  createdById    String?       @db.Uuid
+  branch         Branch        @relation("PatientAccountBranch", fields: [branchId], references: [id], onDelete: Restrict)
+  patient        Patient?      @relation("PatientAccountPatient", fields: [patientId], references: [id], onDelete: Restrict)
+  visit          Visit?        @relation("PatientAccountVisit", fields: [visitId], references: [id], onDelete: Restrict)
+
+  patientPackages  PatientPackage[]  @relation("PatientPackageAccount")
+  accountPayers    AccountPayer[]    @relation("AccountPayerAccount")
+  charges          Charge[]          @relation("ChargeAccount")
+  bills            Bill[]            @relation("BillAccount")
+  payments         Payment[]         @relation("PaymentAccount")
+  approvalRequests ApprovalRequest[] @relation("ApprovalRequestAccount")
+  insuranceClaims  InsuranceClaim[]  @relation("InsuranceClaimAccount")
+  pharmacySales    PharmacySale[]    @relation("PharmacySaleAccount")
+  admission        Admission?        @relation("AdmissionAccount")
+
+  @@index([patientId])
+  @@index([branchId, status])
+  @@map("patient_account")
+}
+
+/// Who pays, and from when. Periods of one account cannot overlap.
+model AccountPayer {
+  id            String           @id @default(uuid(7)) @db.Uuid
+  accountId     String           @db.Uuid
+  payerId       String           @db.Uuid
+  coverageId    String?          @db.Uuid
+  effectiveFrom DateTime         @default(now()) @db.Timestamptz(3)
+  effectiveTo   DateTime?        @db.Timestamptz(3)
+  createdAt     DateTime         @default(now()) @db.Timestamptz(3)
+  createdById   String?          @db.Uuid
+  account       PatientAccount   @relation("AccountPayerAccount", fields: [accountId], references: [id], onDelete: Restrict)
+  payer         Payer            @relation("AccountPayerPayer", fields: [payerId], references: [id], onDelete: Restrict)
+  coverage      PatientCoverage? @relation("AccountPayerCoverage", fields: [coverageId], references: [id], onDelete: Restrict)
+
+  @@index([accountId])
+  @@map("account_payer")
+}
+
+/// Append-only. A mistake is reversed by another charge with negative amounts.
+model Charge {
+  id               String          @id @default(uuid(7)) @db.Uuid
+  accountId        String          @db.Uuid
+  kind             ChargeKind
+  heading          BillHeading
+  description      String
+  serviceId        String?         @db.Uuid
+  itemId           String?         @db.Uuid
+  batchId          String?         @db.Uuid
+  packageId        String?         @db.Uuid
+  quantity         Decimal         @db.Decimal(14, 3)
+  unitPrice        Decimal         @db.Decimal(12, 2)
+  discountAmount   Decimal         @default(0) @db.Decimal(12, 2)
+  /// Part covered by the patient's package.
+  patientPackageId String?         @db.Uuid
+  coveredAmount    Decimal         @default(0) @db.Decimal(12, 2)
+  taxPercent       Decimal         @default(0) @db.Decimal(5, 2)
+  taxAmount        Decimal         @default(0) @db.Decimal(12, 2)
+  /// True when unitPrice already contains the tax, as with a medicine's MRP.
+  taxIncluded      Boolean         @default(false)
+  total            Decimal         @db.Decimal(12, 2)
+  patientAmount    Decimal         @db.Decimal(12, 2)
+  payerAmount      Decimal         @default(0) @db.Decimal(12, 2)
+  payerId          String?         @db.Uuid
+  departmentId     String?         @db.Uuid
+  doctorId         String?         @db.Uuid
+  doctorShare      Decimal         @default(0) @db.Decimal(12, 2)
+  occurredAt       DateTime        @default(now()) @db.Timestamptz(3)
+  /// What it is for: one charge for each source and line. A bed day uses the date as its line.
+  sourceType       String
+  sourceId         String          @db.Uuid
+  sourceLine       String          @default("")
+  reversesId       String?         @db.Uuid
+  reason           String?
+  createdAt        DateTime        @default(now()) @db.Timestamptz(3)
+  createdById      String?         @db.Uuid
+  account          PatientAccount  @relation("ChargeAccount", fields: [accountId], references: [id], onDelete: Restrict)
+  service          Service?        @relation("ChargeService", fields: [serviceId], references: [id], onDelete: Restrict)
+  item             Item?           @relation("ChargeItem", fields: [itemId], references: [id], onDelete: Restrict)
+  batch            ItemBatch?      @relation("ChargeBatch", fields: [batchId], references: [id], onDelete: Restrict)
+  package          Package?        @relation("ChargePackage", fields: [packageId], references: [id], onDelete: Restrict)
+  patientPackage   PatientPackage? @relation("ChargePatientPackage", fields: [patientPackageId], references: [id], onDelete: Restrict)
+  payer            Payer?          @relation("ChargePayer", fields: [payerId], references: [id], onDelete: Restrict)
+  department       Department?     @relation("ChargeDepartment", fields: [departmentId], references: [id], onDelete: Restrict)
+  doctor           User?           @relation("ChargeDoctor", fields: [doctorId], references: [id], onDelete: Restrict)
+  reverses         Charge?         @relation("ChargeReverses", fields: [reversesId], references: [id], onDelete: Restrict)
+
+  reversals      Charge[]        @relation("ChargeReverses")
+  billLine       BillLine?       @relation("BillLineCharge")
+  creditNoteLine CreditNoteLine? @relation("CreditNoteLineCharge")
+
+  @@unique([sourceType, sourceId, sourceLine], map: "charge_one_per_source", where: raw("(\"reversesId\" IS NULL)"))
+  @@index([accountId, occurredAt])
+  @@index([reversesId])
+  @@index([occurredAt])
+  @@index([sourceType, sourceId])
+  @@map("charge")
+}
+
+/// Permanent once issued.
+model Bill {
+  id            String         @id @default(uuid(7)) @db.Uuid
+  number        String         @unique
+  series        String
+  accountId     String         @db.Uuid
+  branchId      String         @db.Uuid
+  isFinal       Boolean        @default(false)
+  total         Decimal        @db.Decimal(12, 2)
+  taxAmount     Decimal        @db.Decimal(12, 2)
+  patientAmount Decimal        @db.Decimal(12, 2)
+  payerAmount   Decimal        @db.Decimal(12, 2)
+  requestKey    String?        @unique
+  createdAt     DateTime       @default(now()) @db.Timestamptz(3)
+  createdById   String?        @db.Uuid
+  account       PatientAccount @relation("BillAccount", fields: [accountId], references: [id], onDelete: Restrict)
+  branch        Branch         @relation("BillBranch", fields: [branchId], references: [id], onDelete: Restrict)
+
+  billLines          BillLine[]          @relation("BillLineBill")
+  creditNotes        CreditNote[]        @relation("CreditNoteBill")
+  paymentAllocations PaymentAllocation[] @relation("PaymentAllocationBill")
+  approvalRequests   ApprovalRequest[]   @relation("ApprovalRequestBill")
+
+  @@index([accountId])
+  @@index([branchId, createdAt])
+  @@map("bill")
+}
+
+model BillLine {
+  id       String @id @default(uuid(7)) @db.Uuid
+  billId   String @db.Uuid
+  chargeId String @unique @db.Uuid
+  bill     Bill   @relation("BillLineBill", fields: [billId], references: [id], onDelete: Restrict)
+  charge   Charge @relation("BillLineCharge", fields: [chargeId], references: [id], onDelete: Restrict)
+
+  @@index([billId])
+  @@map("bill_line")
+}
+
+model CreditNote {
+  id          String           @id @default(uuid(7)) @db.Uuid
+  number      String           @unique
+  billId      String           @db.Uuid
+  amount      Decimal          @db.Decimal(12, 2)
+  reason      String
+  approvalId  String?          @db.Uuid
+  requestKey  String?          @unique
+  createdAt   DateTime         @default(now()) @db.Timestamptz(3)
+  createdById String?          @db.Uuid
+  bill        Bill             @relation("CreditNoteBill", fields: [billId], references: [id], onDelete: Restrict)
+  approval    ApprovalRequest? @relation("CreditNoteApproval", fields: [approvalId], references: [id], onDelete: Restrict)
+
+  creditNoteLines CreditNoteLine[] @relation("CreditNoteLineCreditNote")
+
+  @@index([billId])
+  @@map("credit_note")
+}
+
+model CreditNoteLine {
+  id           String     @id @default(uuid(7)) @db.Uuid
+  creditNoteId String     @db.Uuid
+  chargeId     String     @unique @db.Uuid
+  creditNote   CreditNote @relation("CreditNoteLineCreditNote", fields: [creditNoteId], references: [id], onDelete: Restrict)
+  charge       Charge     @relation("CreditNoteLineCharge", fields: [chargeId], references: [id], onDelete: Restrict)
+
+  @@index([creditNoteId])
+  @@map("credit_note_line")
+}
+
+model Payment {
+  id          String           @id @default(uuid(7)) @db.Uuid
+  number      String           @unique
+  accountId   String           @db.Uuid
+  branchId    String           @db.Uuid
+  kind        PaymentKind
+  mode        PaymentMode
+  amount      Decimal          @db.Decimal(12, 2)
+  reference   String?
+  sessionId   String?          @db.Uuid
+  /// Set when the insurer or company paid, not the patient.
+  payerId     String?          @db.Uuid
+  refundOfId  String?          @db.Uuid
+  approvalId  String?          @db.Uuid
+  requestKey  String           @unique
+  createdAt   DateTime         @default(now()) @db.Timestamptz(3)
+  createdById String?          @db.Uuid
+  account     PatientAccount   @relation("PaymentAccount", fields: [accountId], references: [id], onDelete: Restrict)
+  branch      Branch           @relation("PaymentBranch", fields: [branchId], references: [id], onDelete: Restrict)
+  session     CashierSession?  @relation("PaymentSession", fields: [sessionId], references: [id], onDelete: Restrict)
+  payer       Payer?           @relation("PaymentPayer", fields: [payerId], references: [id], onDelete: Restrict)
+  refundOf    Payment?         @relation("PaymentRefundOf", fields: [refundOfId], references: [id], onDelete: Restrict)
+  approval    ApprovalRequest? @relation("PaymentApproval", fields: [approvalId], references: [id], onDelete: Restrict)
+
+  payments           Payment[]           @relation("PaymentRefundOf")
+  paymentAllocations PaymentAllocation[] @relation("PaymentAllocationPayment")
+
+  @@index([accountId])
+  @@index([branchId, createdAt])
+  @@index([sessionId])
+  @@map("payment")
+}
+
+model PaymentAllocation {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  paymentId   String   @db.Uuid
+  billId      String   @db.Uuid
+  amount      Decimal  @db.Decimal(12, 2)
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  createdById String?  @db.Uuid
+  payment     Payment  @relation("PaymentAllocationPayment", fields: [paymentId], references: [id], onDelete: Restrict)
+  bill        Bill     @relation("PaymentAllocationBill", fields: [billId], references: [id], onDelete: Restrict)
+
+  @@index([paymentId])
+  @@index([billId])
+  @@map("payment_allocation")
+}
+
+model ApprovalRequest {
+  id            String          @id @default(uuid(7)) @db.Uuid
+  number        String          @unique
+  branchId      String          @db.Uuid
+  kind          ApprovalKind
+  status        ApprovalStatus  @default(PENDING)
+  accountId     String?         @db.Uuid
+  billId        String?         @db.Uuid
+  amount        Decimal         @db.Decimal(12, 2)
+  percent       Decimal?        @db.Decimal(5, 2)
+  reason        String
+  /// IDs of what is to be cancelled or refunded. No patient details.
+  details       Json?
+  requestedById String          @db.Uuid
+  decidedById   String?         @db.Uuid
+  decidedAt     DateTime?       @db.Timestamptz(3)
+  decisionNote  String?
+  version       Int             @default(1)
+  requestKey    String?         @unique
+  createdAt     DateTime        @default(now()) @db.Timestamptz(3)
+  createdById   String?         @db.Uuid
+  branch        Branch          @relation("ApprovalRequestBranch", fields: [branchId], references: [id], onDelete: Restrict)
+  account       PatientAccount? @relation("ApprovalRequestAccount", fields: [accountId], references: [id], onDelete: Restrict)
+  bill          Bill?           @relation("ApprovalRequestBill", fields: [billId], references: [id], onDelete: Restrict)
+  requestedBy   User            @relation("ApprovalRequestRequestedBy", fields: [requestedById], references: [id], onDelete: Restrict)
+  decidedBy     User?           @relation("ApprovalRequestDecidedBy", fields: [decidedById], references: [id], onDelete: Restrict)
+
+  creditNotes CreditNote[] @relation("CreditNoteApproval")
+  payments    Payment[]    @relation("PaymentApproval")
+
+  @@index([branchId, status])
+  @@index([accountId])
+  @@map("approval_request")
+}
+
+model ApprovalLimit {
+  id          String       @id @default(uuid(7)) @db.Uuid
+  hospitalId  String       @db.Uuid
+  roleCode    String
+  kind        ApprovalKind
+  maxPercent  Decimal?     @db.Decimal(5, 2)
+  maxAmount   Decimal?     @db.Decimal(12, 2)
+  version     Int          @default(1)
+  updatedAt   DateTime     @updatedAt @db.Timestamptz(3)
+  updatedById String?      @db.Uuid
+  createdAt   DateTime     @default(now()) @db.Timestamptz(3)
+  createdById String?      @db.Uuid
+  hospital    Hospital     @relation("ApprovalLimitHospital", fields: [hospitalId], references: [id], onDelete: Restrict)
+
+  @@unique([hospitalId, roleCode, kind])
+  @@map("approval_limit")
+}
+
+model CashierSession {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  cashierId    String    @db.Uuid
+  branchId     String    @db.Uuid
+  counter      String
+  openingCash  Decimal   @db.Decimal(12, 2)
+  closedAt     DateTime? @db.Timestamptz(3)
+  expectedCash Decimal?  @db.Decimal(12, 2)
+  countedCash  Decimal?  @db.Decimal(12, 2)
+  handedTo     String?
+  note         String?
+  version      Int       @default(1)
+  createdAt    DateTime  @default(now()) @db.Timestamptz(3)
+  createdById  String?   @db.Uuid
+  cashier      User      @relation("CashierSessionCashier", fields: [cashierId], references: [id], onDelete: Restrict)
+  branch       Branch    @relation("CashierSessionBranch", fields: [branchId], references: [id], onDelete: Restrict)
+
+  payments    Payment[]   @relation("PaymentSession")
+  cashEntries CashEntry[] @relation("CashEntrySession")
+
+  @@unique([cashierId, branchId], map: "cashier_session_one_open", where: raw("(\"closedAt\" IS NULL)"))
+  @@index([branchId, createdAt])
+  @@map("cashier_session")
+}
+
+model CashEntry {
+  id          String         @id @default(uuid(7)) @db.Uuid
+  sessionId   String         @db.Uuid
+  isIncome    Boolean
+  category    String
+  personName  String?
+  amount      Decimal        @db.Decimal(12, 2)
+  reason      String
+  requestKey  String?        @unique
+  createdAt   DateTime       @default(now()) @db.Timestamptz(3)
+  createdById String?        @db.Uuid
+  session     CashierSession @relation("CashEntrySession", fields: [sessionId], references: [id], onDelete: Restrict)
+
+  @@index([sessionId])
+  @@map("cash_entry")
+}
+
+model InsuranceClaim {
+  id              String         @id @default(uuid(7)) @db.Uuid
+  number          String         @unique
+  accountId       String         @db.Uuid
+  payerId         String         @db.Uuid
+  status          ClaimStatus    @default(PREAUTH_REQUESTED)
+  requestedAmount Decimal        @db.Decimal(12, 2)
+  approvedAmount  Decimal?       @db.Decimal(12, 2)
+  settledAmount   Decimal?       @db.Decimal(12, 2)
+  approvalNumber  String?
+  note            String?
+  requestKey      String?        @unique
+  version         Int            @default(1)
+  updatedAt       DateTime       @updatedAt @db.Timestamptz(3)
+  updatedById     String?        @db.Uuid
+  createdAt       DateTime       @default(now()) @db.Timestamptz(3)
+  createdById     String?        @db.Uuid
+  account         PatientAccount @relation("InsuranceClaimAccount", fields: [accountId], references: [id], onDelete: Restrict)
+  payer           Payer          @relation("InsuranceClaimPayer", fields: [payerId], references: [id], onDelete: Restrict)
+
+  @@index([accountId])
+  @@index([status])
+  @@map("insurance_claim")
+}
+
+model Estimate {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  patientId   String   @db.Uuid
+  branchId    String   @db.Uuid
+  visitId     String?  @db.Uuid
+  packageId   String?  @db.Uuid
+  amount      Decimal  @db.Decimal(12, 2)
+  details     String?
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  createdById String?  @db.Uuid
+  patient     Patient  @relation("EstimatePatient", fields: [patientId], references: [id], onDelete: Restrict)
+  branch      Branch   @relation("EstimateBranch", fields: [branchId], references: [id], onDelete: Restrict)
+  visit       Visit?   @relation("EstimateVisit", fields: [visitId], references: [id], onDelete: Restrict)
+  package     Package? @relation("EstimatePackage", fields: [packageId], references: [id], onDelete: Restrict)
+
+  @@index([patientId])
+  @@map("estimate")
+}

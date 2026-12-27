@@ -17,6 +17,23 @@ export async function resetPassword(_: ActionState, form: FormData) {
   return runAction(form, async (actor, f) => shown(await users.resetPassword(actor, f("id"))));
 }
 
+export async function setTemporaryPassword(_: ActionState, form: FormData) {
+  return runAction(form, async (actor, f) => {
+    await users.resetPassword(actor, f("id"), f("password"));
+    return "Temporary password set. They must change it when they next sign in.";
+  });
+}
+
+export async function updateContact(_: ActionState, form: FormData) {
+  return runAction(form, async (actor, f) => void (await users.updateContact(actor, f("id"), { employeeId: f("employeeId"), email: f("email"), phone: f("phone") })));
+}
+
+export async function updateDoctorProfile(_: ActionState, form: FormData) {
+  return runAction(form, async (actor, f) => void (await users.updateDoctorProfile(actor, f("id"), {
+    registrationNumber: f("registrationNumber"), qualification: f("qualification"), speciality: f("speciality"), version: Number(f("version")),
+  })));
+}
+
 export async function resetSecondStep(_: ActionState, form: FormData) {
   return runAction(form, async (actor, f) => void (await users.resetSecondStep(actor, f("id"))));
 }
@@ -44,4 +61,8 @@ export async function approveRole(_: ActionState, form: FormData) {
 
 export async function updateUser(_: ActionState, form: FormData) {
   return runAction(form, async (actor, f) => void (await users.updateUser(actor, f("id"), { name: f("name") })));
+}
+
+export async function setSignature(_: ActionState, form: FormData) {
+  return runAction(form, async (actor, f) => { await users.setSignature(actor, f("id"), form.get("file")); return "Signature saved. Papers signed from now on show it."; });
 }

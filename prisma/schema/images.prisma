@@ -1,0 +1,31 @@
+// Pictures kept in the database: logos, signatures and scans saved as JPEG or PNG.
+
+enum ImageKind {
+  LOGO
+  SIGNATURE
+  SCAN
+}
+
+/// Never changed or deleted. A wrong or replaced picture is withdrawn, because signed papers may show it.
+model StoredImage {
+  id               String          @id @default(uuid(7)) @db.Uuid
+  kind             ImageKind
+  hospitalId       String?         @db.Uuid
+  userId           String?         @db.Uuid
+  serviceRequestId String?         @db.Uuid
+  contentType      String
+  bytes            Bytes
+  withdrawnAt      DateTime?       @db.Timestamptz(3)
+  withdrawnById    String?         @db.Uuid
+  withdrawReason   String?
+  createdAt        DateTime        @default(now()) @db.Timestamptz(3)
+  createdById      String?         @db.Uuid
+  hospital         Hospital?       @relation("StoredImageHospital", fields: [hospitalId], references: [id], onDelete: Restrict)
+  user             User?           @relation("StoredImageUser", fields: [userId], references: [id], onDelete: Restrict)
+  serviceRequest   ServiceRequest? @relation("StoredImageServiceRequest", fields: [serviceRequestId], references: [id], onDelete: Restrict)
+
+  @@index([hospitalId])
+  @@index([userId])
+  @@index([serviceRequestId])
+  @@map("stored_image")
+}

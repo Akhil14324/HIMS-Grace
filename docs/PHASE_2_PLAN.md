@@ -112,6 +112,11 @@ R read, C create, U update, A approve, – none.
 | Insurance Executive | – | R | R | R | – | – |
 | Department Manager | R (own dept) | R | R | R | – | R (own dept tasks) |
 | Clinical Reviewer | – | R | R | – | – | – |
+| Pathologist | – | R | R | R | – | – |
+| Radiology Technician | – | R | R | R | – | – |
+| Billing Head | – | R | R | R | – | – |
+| Cashier | – | R | R | R | – | – |
+| Store Keeper | – | R | R | – | – | – |
 | Patient | – | – | – | R (self) | – | – |
 
 ### Clinical intake, coverage and emergency access
@@ -126,6 +131,8 @@ R read, C create, U update, A approve, – none.
 | Pharmacist | R | – | – |
 | Billing Executive | – | R | – |
 | Insurance Executive | – | RCU | – |
+| Billing Head | – | R | – |
+| Cashier | – | R | – |
 | All other roles | – | – | – |
 
 ### Care and business resources
@@ -134,16 +141,38 @@ R read, C create, U update, A approve, – none.
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Super Admin | – | – | – | – | – | – | – | – | – | – |
 | Hospital Admin | R | R | – | – | – | – | – | R | R | R |
-| Receptionist | RCU | RC | U | – | – | – | – | R | R | RC |
+| Receptionist | RCU | RC | U | – | – | – | – | RC | R | RC |
 | Doctor | R | RCU | U | RCUA | RCU | R | R | – | – | RCU |
 | Nurse | R | RU | U | RCU | R | R | R | – | – | RCU |
 | Lab Technician | – | R | – | – | R | RCU | – | – | – | RU |
 | Radiologist | – | R | – | R | R | RCUA | – | – | – | RU |
-| Pharmacist | – | R | – | – | R | R | RCU | R | – | RU |
+| Pharmacist | – | R | – | – | R | R | RCU | RC | – | RU |
 | Billing Executive | R | R | – | – | R | – | R | RCU | R | RU |
 | Insurance Executive | – | R | – | – | – | – | – | R | RCU | RCU |
 | Department Manager | R | R | – | – | R | – | – | – | – | RCUA |
+| Pathologist | – | R | – | – | R | RCUA | – | – | – | RU |
+| Radiology Technician | – | R | – | – | R | RCU | – | – | – | RU |
+| Billing Head | R | R | – | – | R | – | R | RCUA | R | RU |
+| Cashier | R | R | – | – | – | – | – | RC | R | – |
 | Patient | R (self) | R (self) | – | – | – | R (self, released) | – | R (self) | R (self) | – |
+
+### Money, stock, admission and settings (added 2026-12-26)
+
+Approved by the project owner with the module data specification; hospital management has not confirmed them.
+
+| Role | Prices | Payments | Approvals | Stock | Admissions | Settings |
+| --- | --- | --- | --- | --- | --- | --- |
+| Super Admin | RCU | – | – | – | – | RCU |
+| Hospital Admin | RCU | R | RCA | RA | RA | RCU |
+| Receptionist | R | RC | RC | – | RC | – |
+| Doctor | R | – | – | – | RCU | – |
+| Nurse | – | – | – | R | RU | – |
+| Pharmacist | R | RC | RC | RCU | R | – |
+| Billing Executive | R | RC | RC | – | R | – |
+| Billing Head | RCU | RCUA | RCA | – | R | – |
+| Cashier | R | RC | RC | – | R | – |
+| Store Keeper | – | – | – | RCU | – | – |
+| Insurance Executive | R | – | – | – | R | – |
 
 A = sign clinical notes and reports, or approve reassignment and cancellation of tasks.
 Nobody may change their own roles, approve their own merge request, or edit the audit log.

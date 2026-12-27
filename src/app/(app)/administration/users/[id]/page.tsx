@@ -9,9 +9,12 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { ADMIN_ROLES, ROLES } from "@/modules/access/catalogue";
 import { requireActor } from "@/modules/access/current";
 import { permits } from "@/modules/access/service";
+import { PASSWORD_MIN } from "@/modules/identity/policy";
 import { requireUser } from "@/modules/identity/service";
 import { listBranches, listDepartments } from "@/modules/organization/service";
 import * as actions from "@/modules/users/actions";
+import { UploadField } from "@/modules/images/components/upload-field";
+import { imageOf } from "@/modules/images/service";
 import { getUser } from "@/modules/users/service";
 
 export const metadata: Metadata = { title: "User" };
@@ -26,6 +29,7 @@ export default async function UserPage({ params }: PageProps<"/administration/us
 
   const installation = permits(actor, "user", "update", {});
   const branches = user.manageable ? await listBranches(actor) : [];
+  const signatureId = await imageOf({ userId: id });
   const departments = (await Promise.all(branches.map(async (b) =>
     (await listDepartments(actor, b.id)).filter((d) => d.isActive).map((d) => ({ id: d.id, label: `${b.name}: ${d.name}` })),
   ))).flat();
@@ -91,11 +95,40 @@ export default async function UserPage({ params }: PageProps<"/administration/us
               <ActionForm key={user.name} action={actions.updateUser} hidden={{ id }} submit="Save name" variant="outline">
                 <TextField label="Full name" name="name" required maxLength={120} defaultValue={user.name} />
               </ActionForm>
+              <ActionForm keep action={actions.updateContact} hidden={{ id }} submit="Save details" variant="outline">
+                <TextField label="Employee ID" name="employeeId" required maxLength={40} defaultValue={user.employeeId} />
+                <TextField label="Email (optional)" name="email" type="email" maxLength={200} defaultValue={user.emailIsPlaceholder ? "" : user.email} />
+                <TextField label="Phone" name="phone" type="tel" maxLength={20} defaultValue={user.phone ?? ""} />
+                <p className="basis-full text-sm text-muted-foreground">They sign in with the employee ID, so tell them when it changes.</p>
+              </ActionForm>
               <ActionForm action={actions.resetPassword} hidden={{ id }} submit="Reset password" variant="outline" />
+              <ActionForm keep="until-saved" action={actions.setTemporaryPassword} hidden={{ id }} submit="Set temporary password" variant="outline">
+                <TextField label={`or type a temporary password (${PASSWORD_MIN} or more characters)`} name="password" type="password" autoComplete="new-password" required minLength={PASSWORD_MIN} maxLength={128} className="w-72 max-w-full" />
+              </ActionForm>
               {(user.twoFactorEnabled || user._count.passkeys > 0) && <ActionForm action={actions.resetSecondStep} hidden={{ id }} submit="Reset two-step verification" variant="outline" />}
               <ActionForm action={actions.setUserActive} hidden={{ id, active: String(user.status !== "ACTIVE") }} submit={user.status === "ACTIVE" ? "Deactivate account" : "Reactivate account"} variant="outline" />
             </CardContent>
           </Card>
+          {user.userRoles.some((r) => r.role.code === "DOCTOR") && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Doctor&apos;s details</CardTitle>
+                <CardDescription>Printed on prescriptions and reports.{permits(actor, "price", "update") && <> Fees are <Link className="underline" href={`/administration/fees?q=${encodeURIComponent(user.employeeId)}`}>set separately</Link>.</>}</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <ActionForm keep action={actions.updateDoctorProfile} hidden={{ id, version: user.doctorProfile?.version ?? 0 }} submit="Save doctor's details" variant="outline">
+                  <TextField label="Registration number" name="registrationNumber" maxLength={120} defaultValue={user.doctorProfile?.registrationNumber ?? ""} />
+                  <TextField label="Qualification" name="qualification" maxLength={120} defaultValue={user.doctorProfile?.qualification ?? ""} />
+                  <TextField label="Speciality" name="speciality" maxLength={120} defaultValue={user.doctorProfile?.speciality ?? ""} />
+                </ActionForm>
+                <div className="mt-4 flex flex-wrap items-center gap-4 border-t pt-4">
+                  {/* eslint-disable-next-line @next/next/no-img-element -- served to this person only */}
+                  {signatureId ? <img src={`/api/images/${signatureId}`} alt="Signature" className="h-14 max-w-48 object-contain" /> : <p className="text-sm text-muted-foreground">No signature picture yet.</p>}
+                  <ActionForm action={actions.setSignature} hidden={{ id }} submit={signatureId ? "Replace signature" : "Add signature"} variant="outline"><UploadField label="Signature" hint="PNG or JPEG, up to 0.3 MB. Papers already signed do not change." /></ActionForm>
+                </div>
+              </CardContent>
+            </Card>
+          )}
         </>
       )}
     </>

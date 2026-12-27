@@ -29,7 +29,7 @@ test("reception registers, is warned of duplicates, and asks for a merge an admi
     await page.getByLabel("Given name", { exact: true }).fill(given);
     await page.getByLabel("Family name").fill("Testcase");
     await page.getByLabel("Sex").selectOption("FEMALE");
-    await page.getByLabel("or age in years").fill("9");
+    await page.getByLabel("or age", { exact: true }).fill("9");
     await page.getByLabel("Mobile", { exact: true }).fill(mobile);
     await page.getByRole("button", { name: "Register patient" }).click();
   };
@@ -154,6 +154,8 @@ test("reception works from the sidebar: list, filters, pages, profile and editin
 
   await page.getByLabel("Patient ID, mobile or name").fill("HSP-000101");
   await page.getByRole("button", { name: "Search", exact: true }).click();
+  // The earlier list stays on screen until the search has loaded.
+  await expect(table.getByRole("row")).toHaveCount(2);
   await table.getByRole("link", { name: /Asha/ }).click();
   await expect(sidebar(page)).toHaveAttribute("aria-current", "page");
   await page.getByText(/^(Complete or correct|Correct) details$/).click();

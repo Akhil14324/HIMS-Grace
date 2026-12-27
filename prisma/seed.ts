@@ -11,6 +11,7 @@ import { demoPatients } from "../src/modules/patients/demo-data";
 import { createAdapter } from "../src/server/db/adapter";
 import { syncModules } from "../scripts/lib/sync-modules";
 import { syncRoles } from "../scripts/lib/sync-roles";
+import { loadFees, loadMasters } from "./demo-masters";
 import { departmentModules, services } from "./demo-setup";
 import { departmentCatalogue } from "./department-catalogue";
 import { assertLocalDatabase } from "./local-only";
@@ -140,6 +141,9 @@ async function main() {
       create: { ...policy, version: "0.1-draft", statement: "DRAFT PLACEHOLDER. Hospital management has not approved any wording." },
     });
   }
+
+  await loadMasters(db);
+  await loadFees(db);
 
   // New registrations continue after the seeded IDs; the sequence never goes backwards.
   await db.$executeRaw`SELECT setval('patient_uhid_seq', GREATEST((SELECT last_value FROM patient_uhid_seq), ${Math.max(...patients.map((p) => p.number))}::bigint))`;

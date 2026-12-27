@@ -7,6 +7,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 
 import { departmentCatalogue } from "../../prisma/department-catalogue";
+import { loadFees, loadMasters } from "../../prisma/demo-masters";
 import { departmentModules } from "../../prisma/demo-setup";
 import { ADMIN_ROLES } from "../../src/modules/access/catalogue";
 import type { AppointmentStatus, EncounterStatus, Prisma, Priority, QueueStatus, VisitStatus } from "../../src/generated/prisma/client";
@@ -23,6 +24,7 @@ import * as users from "../../src/modules/users/service";
 import { getDb } from "../../src/server/db/client";
 import { approveFromServer } from "./approve-admin";
 import { createUser } from "./create-user";
+import { careUnderWay } from "./demo-care";
 import { addRouting } from "./demo-routing";
 
 const ZONE = "Asia/Kolkata";
@@ -85,13 +87,14 @@ async function places(): Promise<Branch[]> {
     }
   }
   await addRouting(db);
+  await loadMasters(db);
   return result;
 }
 
 // ───── Staff ─────
 
 interface Person { id: string; actor: Actor; department?: string }
-interface Staff { branch: Branch; admin: Actor; desks: Actor[]; doctors: Person[]; nurses: Person[] }
+interface Staff { branch: Branch; admin: Actor; desks: Actor[]; doctors: Person[]; nurses: Person[]; others: Map<string, Person> }
 
 const doctorNames = ["Dr Anita Demo", "Dr Rahul Demo", "Dr Kavya Demo", "Dr Imran Demo", "Dr Leela Demo", "Dr Thomas Demo"];
 const clinics = ["GENMED", "GENMED", "CARD", "PAED", "GENSURG", "EMERG"];
@@ -141,13 +144,18 @@ async function staff(setup: Actor, branches: Branch[], showPassword?: (line: str
       await account(`${tag}-NURSE1`, "Nisha Demo (nurse)", "NURSE", branch, "GENMED", admin, main),
       await account(`${tag}-NURSE2`, "Joseph Demo (nurse)", "NURSE", branch, "EMERG", admin),
     ];
+    const others = new Map<string, Person>();
     for (const [suffix, name, role, dept] of [
       ["LAB", "Lata Demo (laboratory)", "LAB_TECHNICIAN", "LAB"], ["RAD", "Dr Rohan Demo (radiology)", "RADIOLOGIST", "RAD"],
       ["PHARM", "Farida Demo (pharmacy)", "PHARMACIST", "PHARM"], ["BILL", "Bala Demo (billing)", "BILLING_EXECUTIVE", ""],
       ["INS", "Indira Demo (insurance)", "INSURANCE_EXECUTIVE", ""], ["MGR", "Mohan Demo (manager)", "DEPARTMENT_MANAGER", "GENMED"],
-    ]) await account(`${tag}-${suffix}`, name, role, branch, dept, admin, main);
-    teams.push({ branch, admin, desks, doctors, nurses });
+      ["PATH", "Dr Pooja Demo (pathology)", "PATHOLOGIST", "LAB"], ["XRAY", "Ganesh Demo (X-ray)", "RADIOLOGY_TECHNICIAN", "RAD"],
+      ["HEAD", "Harish Demo (billing head)", "BILLING_HEAD", ""], ["CASH", "Chandra Demo (cashier)", "CASHIER", ""], ["STORE", "Satish Demo (stores)", "STORE_KEEPER", ""],
+      ["ANAES", "Dr Arvind Demo (anaesthesia)", "DOCTOR", "ANAES"], ["NURSE3", "Reena Demo (nurse)", "NURSE", "GENMED"], ["NURSE4", "Sheela Demo (theatre nurse)", "NURSE", "GENSURG"],
+    ]) others.set(suffix, await account(`${tag}-${suffix}`, name, role, branch, dept, admin, main));
+    teams.push({ branch, admin, desks, doctors, nurses, others });
   }
+  await loadFees(db);
   return teams;
 }
 
@@ -510,6 +518,14 @@ export async function loadDemo({ say = console.log as (line: string) => void, sh
       say(`5/5 Merges, emergency access and checks of ${team.branch.code}`);
       await special(team, i);
     }));
+    say("Departments: in-patients, tests, medicines and a surgery");
+    for (const [number, team] of teams.entries()) {
+      const at = async (suffix: string) => loadActor(team.others.get(suffix)!.id);
+      await careUnderWay({
+        number, branch: team.branch, desk: await loadActor(team.desks[0].userId), physician: await loadActor(team.doctors[0].id), surgeon: await loadActor(team.doctors[4].id), nurse: await loadActor(team.nurses[0].id),
+        anaesthetist: await at("ANAES"), technician: await at("LAB"), pathologist: await at("PATH"),
+      });
+    }
   } finally {
     await db.userRole.updateMany({ where: { userId: setupId, revokedAt: null }, data: { revokedAt: new Date() } });
     await db.user.update({ where: { id: setupId }, data: { status: "DEACTIVATED" } });

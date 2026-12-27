@@ -3,6 +3,7 @@
  * first Super Admin. No hospitals, patients or other demonstration data.
  */
 import type { PrismaClient } from "../../src/generated/prisma/client";
+import { hospitalDefaults } from "../../src/modules/organization/defaults";
 import { createFirstAdmin, hasSuperAdmin } from "./first-admin";
 import { syncModules } from "./sync-modules";
 import { syncRoles } from "./sync-roles";
@@ -28,6 +29,8 @@ export async function runBootstrap(db: PrismaClient, prompt: Prompt, url: string
 
   await syncRoles(db);
   const modules = await syncModules(db);
+  // Hospitals made before prices and approvals existed get their starting rows.
+  for (const { id } of await db.hospital.findMany({ select: { id: true } })) await db.$transaction((tx) => hospitalDefaults(tx, id));
   await db.auditLog.create({
     data: { action: "system.bootstrap", outcome: "SUCCESS", entityType: "system", requestId: "script" },
   });

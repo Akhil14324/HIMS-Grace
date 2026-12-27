@@ -22,7 +22,7 @@ test("a theatre booking goes to anaesthesia first, and the theatre task opens wh
   await desk.getByLabel("Given name", { exact: true }).fill(`Zz${letters()}`);
   await desk.getByLabel("Family name").fill("Testcase");
   await desk.getByLabel("Sex").selectOption("FEMALE");
-  await desk.getByLabel("or age in years").fill("52");
+  await desk.getByLabel("or age", { exact: true }).fill("52");
   await desk.getByLabel("Mobile", { exact: true }).fill(`9${randomInt(100_000_000, 999_999_999)}`);
   await desk.getByRole("button", { name: "Register patient" }).click();
   await expect(desk.getByRole("status")).toContainText("Patient ID is HSP-");
@@ -42,7 +42,8 @@ test("a theatre booking goes to anaesthesia first, and the theatre task opens wh
   await signInAndEnrol(doctor, account("GMDOC"));
   await doctor.goto(record + "?tab=visits");
   await doctor.getByRole("list", { name: "Encounter history" }).getByRole("link").click();
-  await doctor.getByLabel("Service", { exact: true }).selectOption({ label: "Operation theatre booking" });
+  await doctor.getByLabel("Find a test or service").fill("theatre booking");
+  await doctor.getByRole("button", { name: "Add Operation theatre booking" }).click();
   await doctor.getByRole("button", { name: "Request service" }).click();
   await expect(doctor.getByText(/^Request SR\d\d-\d{7} raised/)).toBeVisible();
   const request = doctor.getByRole("list", { name: "Services requested" });

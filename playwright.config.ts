@@ -7,9 +7,11 @@ const baseURL = `http://localhost:${port}`;
 const demoURL = `http://localhost:${port + 1}`;
 // Uses the Edge already installed on Windows, so no browser download is needed.
 // Set E2E_BROWSER_CHANNEL=chrome (or another channel) to override.
-const browser = { ...devices["Desktop Chrome"], channel: process.env.E2E_BROWSER_CHANNEL ?? "msedge",
+// E2E_BROWSER_PATH points at a Chromium where neither is installed, as in a cloud container.
+const executablePath = process.env.E2E_BROWSER_PATH;
+const browser = { ...devices["Desktop Chrome"], channel: executablePath ? undefined : process.env.E2E_BROWSER_CHANNEL ?? "msedge",
   // The server listens on IPv4 only; trying ::1 first made pages time out.
-  launchOptions: { args: ["--host-resolver-rules=MAP localhost 127.0.0.1"] },
+  launchOptions: { executablePath, args: ["--host-resolver-rules=MAP localhost 127.0.0.1"] },
 };
 
 /** Needs the local PostgreSQL: the application under test runs against hims_test. */
