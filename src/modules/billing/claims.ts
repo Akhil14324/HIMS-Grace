@@ -33,7 +33,7 @@ export async function listInsured(actor: Actor, branchId: string) {
     where: { branchId, OR: [{ accountPayers: { some: live } }, { insuranceClaims: { some: {} } }] },
     select: {
       id: true, number: true, patientId: true, createdAt: true, accountPayers: { where: live, select: { payer: { select: { id: true, name: true } }, coverage: { select: { policyNumber: true, letterNumber: true } } }, take: 1 },
-      insuranceClaims: { include: { payer: { select: { name: true } } }, orderBy: { createdAt: "desc" } },
+      insuranceClaims: { include: { payer: { select: { name: true } }, claimEnhancements: { orderBy: { createdAt: "asc" } } }, orderBy: { createdAt: "desc" } },
     },
     orderBy: { createdAt: "desc" }, take: 50,
   });
@@ -100,6 +100,8 @@ export async function moveClaim(actor: Actor, id: string, input: { step: string;
   await getDb().$transaction(async (tx) => {
     await lockAccount(tx, claim.accountId);
     if (step.to === "SETTLED" && amount!.gt((await balanceOf(claim.accountId, tx)).payerOwes)) throw new Invalid("That is more than the payer owes on this account.");
+    if (step.to === "SUBMITTED" && await tx.claimEnhancement.count({ where: { claimId: id, status: "REQUESTED" } })) throw new Invalid("The payer has not answered the request for more money. Record the answer first.");
+    if (step.to === "REJECTED") await tx.claimEnhancement.updateMany({ where: { claimId: id, status: "REQUESTED" }, data: { status: "REJECTED", answer: "The claim was rejected", version: { increment: 1 }, updatedById: actor.userId } });
     const { count } = await tx.insuranceClaim.updateMany({ where: { id, version: input.version }, data: {
       status: step.to, note: step.to === "REJECTED" ? text(input.note ?? "", "Why it was rejected", 300) : note, version: { increment: 1 }, updatedById: actor.userId,
       ...(step.to === "PREAUTH_APPROVED" ? { approvedAmount: amount, approvalNumber: text(input.approvalNumber ?? "", "The approval number", 60) } : {}),
@@ -107,6 +109,52 @@ export async function moveClaim(actor: Actor, id: string, input: { step: string;
     } });
     if (!count) throw new Invalid("Someone else changed this claim. Reload and try again.");
     await audit(tx, actor, `claim.${step.to.toLowerCase()}`, claim, claim.account);
+    await announce(tx, "billing", claim.account.branchId, claim.accountId);
+  });
+}
+
+async function claimToChange(actor: Actor, id: string) {
+  const claim = uuid(id) ? await getDb().insuranceClaim.findUnique({ where: { id }, include: { account: true } }) : null;
+  if (!claim) throw new Invalid("No such claim.");
+  await requireAtBranch(actor, "insurance", "update", claim.account.branchId);
+  return claim;
+}
+
+/** The stay costs more than was approved: the payer is asked for the rest before the patient leaves. One question at a time. */
+export async function askForMore(actor: Actor, id: string, input: { amount: string; reason: string; requestKey: string }) {
+  const claim = await claimToChange(actor, id);
+  if (!uuid(input.requestKey)) throw new Invalid("Reload the page and try again.");
+  const requestedAmount = amountOf(input.amount), reason = text(input.reason, "Why more is needed", 300);
+  if (requestedAmount.lte(0)) throw new Invalid("Enter the amount.");
+  return getDb().$transaction(async (tx) => {
+    await lockAccount(tx, claim.accountId);
+    const repeated = await tx.claimEnhancement.findUnique({ where: { requestKey: input.requestKey } });
+    if (repeated) return repeated;
+    if ((await tx.insuranceClaim.findUniqueOrThrow({ where: { id }, select: { status: true } })).status !== "PREAUTH_APPROVED") throw new Invalid("More can be asked once the payer has approved the first amount, and before the claim is sent.");
+    if (await tx.claimEnhancement.count({ where: { claimId: id, status: "REQUESTED" } })) throw new Invalid("The payer has not answered the last request yet.");
+    const row = await tx.claimEnhancement.create({ data: { claimId: id, requestedAmount, reason, requestKey: input.requestKey, createdById: actor.userId } });
+    await audit(tx, actor, "claim.more_asked", claim, claim.account);
+    await announce(tx, "billing", claim.account.branchId, claim.accountId);
+    return row;
+  });
+}
+
+/** The payer's answer. What is approved is added to the claim's approved amount. */
+export async function answerMore(actor: Actor, enhancementId: string, input: { approved: boolean; amount?: string; approvalNumber?: string; note?: string; version: number }) {
+  const row = uuid(enhancementId) ? await getDb().claimEnhancement.findUnique({ where: { id: enhancementId } }) : null;
+  if (!row) throw new Invalid("No such request.");
+  const claim = await claimToChange(actor, row.claimId);
+  const approvedAmount = input.approved ? amountOf(input.amount ?? "") : null;
+  if (approvedAmount?.lte(0)) throw new Invalid("Enter the amount approved.");
+  const data = input.approved
+    ? { status: "APPROVED" as const, approvedAmount, approvalNumber: text(input.approvalNumber ?? "", "The approval number", 60), answer: input.note?.trim().slice(0, 300) || null }
+    : { status: "REJECTED" as const, answer: text(input.note ?? "", "Why it was refused", 300) };
+  await getDb().$transaction(async (tx) => {
+    await lockAccount(tx, claim.accountId);
+    const { count } = await tx.claimEnhancement.updateMany({ where: { id: row.id, status: "REQUESTED", version: input.version }, data: { ...data, version: { increment: 1 }, updatedById: actor.userId } });
+    if (!count) throw new Invalid("This request was already answered. Reload the page.");
+    if (approvedAmount) await tx.insuranceClaim.update({ where: { id: claim.id }, data: { approvedAmount: { increment: approvedAmount }, version: { increment: 1 }, updatedById: actor.userId } });
+    await audit(tx, actor, approvedAmount ? "claim.more_approved" : "claim.more_refused", claim, claim.account);
     await announce(tx, "billing", claim.account.branchId, claim.accountId);
   });
 }

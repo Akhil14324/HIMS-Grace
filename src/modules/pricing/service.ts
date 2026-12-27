@@ -49,9 +49,27 @@ export async function feeOf(doctorId: string, kind: ConsultationKind, q: PriceQu
   return rows.sort((a, b) => order.indexOf(a.priceListId) - order.indexOf(b.priceListId))[0] ?? null;
 }
 
+/** A check-up after a stay, with a doctor or department that looked after the patient. Its days and visits are settings of their own. */
+async function afterDischarge(
+  input: { patientId: string; branchId: string; departmentId: string }, at: Date, place: { branchId: string }, who: { providerId?: string }, db: Db,
+): Promise<{ kind: "FOLLOW_UP"; free: boolean } | null> {
+  const [days, visits] = await Promise.all([settingOf("billing.dischargeFollowUpDays", place, db), settingOf("billing.dischargeFollowUpVisits", place, db)]);
+  if (!days) return null;
+  const { patientId, branchId, departmentId } = input;
+  // Any doctor who looked after the patient there: the main doctor, the second, or the surgeon.
+  const stay = await db.admission.findFirst({
+    where: { patientId, branchId, status: "DISCHARGED", dischargedAt: { gte: new Date(at.getTime() - days * 86_400_000), lt: at }, visit: { encounters: { some: { departmentId, status: "COMPLETED", ...who } } } },
+    orderBy: { dischargedAt: "desc" }, select: { dischargedAt: true },
+  });
+  if (!stay) return null;
+  const used = await db.encounter.count({ where: { patientId, branchId, departmentId, ...who, status: "COMPLETED", visit: { type: "OUTPATIENT" }, startedAt: { gt: stay.dischargedAt!, lt: at } } });
+  return { kind: "FOLLOW_UP", free: used < visits };
+}
+
 /**
  * Whether this consultation is a first visit or a follow-up, and whether the follow-up is free: so
- * many visits within so many days of the last paid consultation. Both numbers are settings.
+ * many visits within so many days of the last paid consultation,
+ * or of leaving the hospital. All numbers are settings.
  */
 export async function followUpOf(
   input: { patientId: string; branchId: string; departmentId: string; doctorId: string | null; at?: Date }, db: Db = getDb(),
@@ -62,6 +80,8 @@ export async function followUpOf(
     settingOf("billing.followUpDays", place, db), settingOf("billing.followUpVisits", place, db), settingOf("billing.followUpSameDoctor", place, db),
   ]);
   const who = sameDoctor && input.doctorId ? { providerId: input.doctorId } : {};
+  const home = await afterDischarge(input, at, place, who, db);
+  if (home) return home;
   const before = await db.encounter.findMany({
     where: {
       patientId: input.patientId, branchId: input.branchId, departmentId: input.departmentId, ...who, status: "COMPLETED",

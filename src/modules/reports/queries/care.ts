@@ -182,7 +182,7 @@ const critical: Report = {
 // ───── Theatre ─────
 
 const BOOKINGS = (q: Query) => S`b."branchId" = ${q.branchId}::uuid AND ${inPeriod(q, S`b."scheduledStart"`)} ${within(q, S`b."departmentId"`)} ${is(S`b."departmentId"`, q.departmentId)}`;
-const PROCEDURES = S`(SELECT string_agg(v."name", ', ' ORDER BY v."name") FROM surgery_booking_procedure s JOIN surgery g ON g."id" = s."surgeryId" JOIN service v ON v."id" = g."serviceId" WHERE s."bookingId" = b."id")`;
+const PROCEDURES = S`(SELECT string_agg(v."name" || CASE s."side" WHEN 'LEFT' THEN ', left side' WHEN 'RIGHT' THEN ', right side' WHEN 'BOTH' THEN ', both sides' ELSE '' END, '; ' ORDER BY v."name") FROM surgery_booking_procedure s JOIN surgery g ON g."id" = s."surgeryId" JOIN service v ON v."id" = g."serviceId" WHERE s."bookingId" = b."id")`;
 const SURGEON = S`(SELECT string_agg(u."name", ', ' ORDER BY u."name") FROM surgery_team_member t JOIN "user" u ON u."id" = t."userId" WHERE t."bookingId" = b."id" AND t."role" ILIKE 'surgeon%')`;
 const HOURS = (from: Sql, to: Sql) => S`extract(epoch FROM ${to} - ${from}) / 3600`;
 

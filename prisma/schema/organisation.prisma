@@ -89,6 +89,7 @@ model Branch {
   incidents         Incident[]         @relation("IncidentBranch")
   medicoLegalCases  MedicoLegalCase[]  @relation("MedicoLegalCaseBranch")
   surgeryBookings   SurgeryBooking[]   @relation("SurgeryBookingBranch")
+  storedImages      StoredImage[]      @relation("StoredImageBranch")
 
   @@unique([hospitalId, code])
   @@map("branch")

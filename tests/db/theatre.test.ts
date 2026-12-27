@@ -29,7 +29,7 @@ let day = 1;
 const slot = (over: Partial<theatre.When> = {}) => ({ theatreId: h.theatre.id, date: addDays(localParts(new Date(), "Asia/Kolkata").date, day++), time: "09:00", minutes: 60, ...over });
 const visit = (patientId?: string) => makeVisit(h, { departmentId: h.surg, doctor: h.surgeon, patientId });
 const request = (visitId: string, over: Partial<theatre.NewBooking> = {}): theatre.NewBooking => ({
-  ...slot(), visitId, departmentId: h.surg, surgeryIds: [surgeryId], diagnosis: "Appendicitis (fictional)", anaesthesia: "GENERAL", requestKey: randomUUID(),
+  ...slot(), visitId, departmentId: h.surg, surgeryIds: [surgeryId], sides: { [surgeryId]: "NOT_APPLICABLE" }, diagnosis: "Appendicitis (fictional)", anaesthesia: "GENERAL", requestKey: randomUUID(),
   team: [{ userId: h.surgeon.userId, role: "SURGEON" }, { userId: h.anaesthetist.userId, role: "ANAESTHETIST" }], ...over,
 });
 async function booked(over: Partial<theatre.NewBooking> = {}, patientId?: string) {
@@ -164,8 +164,8 @@ describe("before the surgery", () => {
     await expect(start(id, "Emergency")).rejects.toThrow(/Consent for the surgery/);
     await ready_(id);
     const second = await db().surgery.create({ data: { serviceId: await makeService(h, { name: "Test second surgery", category: "SURGERY", module: "operation-theatre" }) } });
-    await expect(theatre.addSurgery(h.theatreNurse, id, { surgeryId: second.id, version: await version(id) })).rejects.toThrow(/surgeon/);
-    await theatre.addSurgery(h.surgeon, id, { surgeryId: second.id, version: await version(id) });
+    await expect(theatre.addSurgery(h.theatreNurse, id, { surgeryId: second.id, side: "LEFT", version: await version(id) })).rejects.toThrow(/surgeon/);
+    await theatre.addSurgery(h.surgeon, id, { surgeryId: second.id, side: "LEFT", version: await version(id) });
     await expect(start(id)).rejects.toThrow(/Consent for the surgery/);
     await consent(h.surgeon, id, "SURGERY");
     await start(id);

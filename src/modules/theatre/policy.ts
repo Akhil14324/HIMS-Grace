@@ -1,5 +1,5 @@
 /** Names, team roles and what must be done before each step. Pure. */
-import type { AnaesthesiaType, BookingStatus, ChecklistStage, ConsentKind } from "@/generated/prisma/client";
+import type { AnaesthesiaType, BookingStatus, ChecklistStage, ConsentKind, SurgerySide } from "@/generated/prisma/client";
 
 export const STATUS_LABEL: Record<BookingStatus, string> = {
   BOOKED: "Booked", IN_THEATRE: "In theatre", RECOVERY: "Recovery", COMPLETED: "Completed", CANCELLED: "Cancelled",
@@ -7,6 +7,15 @@ export const STATUS_LABEL: Record<BookingStatus, string> = {
 export const ANAESTHESIA_LABEL: Record<AnaesthesiaType, string> = {
   NONE: "None", LOCAL: "Local", REGIONAL: "Regional", SPINAL: "Spinal", GENERAL: "General", SEDATION: "Sedation",
 };
+export const SIDE_LABEL: Record<SurgerySide, string> = { LEFT: "Left", RIGHT: "Right", BOTH: "Both sides", NOT_APPLICABLE: "Not applicable" };
+export const isSide = (value: unknown): value is SurgerySide => typeof value === "string" && Object.hasOwn(SIDE_LABEL, value);
+/** "Cataract removal, left side; Hernia repair". */
+export const surgeryNames = (rows: { side?: SurgerySide | null; surgery: { service: { name: string } } }[]) => rows.map(({ side, surgery }) =>
+  surgery.service.name + (!side || side === "NOT_APPLICABLE" ? "" : side === "BOTH" ? ", both sides" : `, ${side.toLowerCase()} side`)).join("; ");
+
+export interface Implant { name: string; batch: string; serial?: string }
+export const implantText = (i: Implant) => `${i.name}, batch ${i.batch}${i.serial ? `, serial number ${i.serial}` : ""}`;
+
 export const TEAM_ROLES = {
   SURGEON: "Surgeon", ASSISTANT: "Assistant surgeon", ANAESTHETIST: "Anaesthetist", SCRUB_NURSE: "Scrub nurse", CIRCULATING_NURSE: "Circulating nurse",
 } as const;
@@ -37,6 +46,8 @@ export interface Readiness {
   anaesthesia: AnaesthesiaType;
   /** Outcome of the signed assessment, if there is one. */
   fitness: string | null;
+  /** The side of every surgery is written, or that there is none. */
+  sides: boolean;
   surgeryConsent: boolean;
   anaesthesiaConsent: boolean;
   stages: ChecklistStage[];
@@ -48,6 +59,7 @@ export function startBlockers(b: Readiness, emergency = false): string[] {
   const fit = b.fitness === "FIT" || b.fitness === "FIT_WITH_CONDITIONS";
   return [
     team && !emergency && !fit ? (b.fitness === "NOT_FIT" ? "The anaesthetist found the patient not fit" : "Signed pre-anaesthesia assessment") : "",
+    b.sides ? "" : "The side of each surgery: left, right, both or not applicable",
     b.surgeryConsent ? "" : "Consent for the surgery",
     team && !b.anaesthesiaConsent ? "Consent for anaesthesia" : "",
     b.stages.includes("SIGN_IN") ? "" : "Safety checklist: before anaesthesia",

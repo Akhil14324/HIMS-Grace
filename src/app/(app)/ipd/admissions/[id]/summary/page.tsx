@@ -27,7 +27,7 @@ export default async function SummaryPage({ params }: PageProps<"/ipd/admissions
       <PageHeader title="Discharge summary" description={`${patient ? `${patient.name} · ${patient.uhid} · ` : ""}${view.admission.number}. Filled in from the records; check and change what is needed.`}>
         <Link className="text-sm underline" href={`/ipd/admissions/${id}?tab=discharge`}>Back to the patient</Link>
       </PageHeader>
-      <SummaryForm key={`${view.version}:${view.signedAt?.getTime() ?? 0}`} admissionId={id} initial={view.content} reports={view.reports} choices={view.choices} version={view.version} correcting={view.correcting} reason={view.reason} />
+      <SummaryForm key={`${view.version}:${view.signedAt?.getTime() ?? 0}`} admissionId={id} initial={view.content} reports={view.reports} choices={view.choices} version={view.version} correcting={view.correcting} gone={view.admission.status !== "ADMITTED"} reason={view.reason} />
     </>
   );
 }

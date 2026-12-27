@@ -80,7 +80,7 @@ export async function careUnderWay(team: CareTeam): Promise<void> {
       const surgery = await db.surgery.findFirstOrThrow({ where: { service: { code: "SUR-APPX" } } });
       const { timezone } = await db.branch.findUniqueOrThrow({ where: { id: branch.id } });
       await createBooking(team.surgeon, {
-        theatreId: theatre.id, date: addDays(localParts(new Date(), timezone).date, 1), time: "10:00", minutes: 60, visitId, departmentId: department("GENSURG"), surgeryIds: [surgery.id], diagnosis: stay.diagnosis, anaesthesia: "GENERAL",
+        theatreId: theatre.id, date: addDays(localParts(new Date(), timezone).date, 1), time: "10:00", minutes: 60, visitId, departmentId: department("GENSURG"), surgeryIds: [surgery.id], sides: { [surgery.id]: "NOT_APPLICABLE" }, diagnosis: stay.diagnosis, anaesthesia: "GENERAL",
         team: [{ userId: team.surgeon.userId, role: "SURGEON" }, { userId: team.anaesthetist.userId, role: "ANAESTHETIST" }], requestKey: randomUUID(),
       });
       continue;

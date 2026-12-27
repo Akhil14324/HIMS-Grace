@@ -199,6 +199,16 @@ export async function moveClaim(_: ActionState, form: FormData) {
   })));
 }
 
+export async function askForMore(_: ActionState, form: FormData) {
+  return change(form, async (actor, f) => { await claims.askForMore(actor, f("id"), { amount: f("amount"), reason: f("reason"), requestKey: f("requestKey") }); return "Recorded. Enter the payer's answer when it comes."; });
+}
+
+export async function answerMore(_: ActionState, form: FormData) {
+  return change(form, async (actor, f) => void (await claims.answerMore(actor, f("id"), {
+    approved: f("answer") === "approved", amount: f("amount"), approvalNumber: f("approvalNumber"), note: f("note"), version: Number(f("version")),
+  })));
+}
+
 export async function postSettlement(_: ActionState, form: FormData) {
   return change(form, async (actor, f) => { await claims.postSettlement(actor, f("id"), { mode: f("mode"), reference: f("reference") }); return "The payer's payment is recorded."; });
 }

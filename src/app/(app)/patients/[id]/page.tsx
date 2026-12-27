@@ -19,6 +19,7 @@ import { ALLERGY_STATUS, PatientHeader } from "./header";
 import { ResultsTab } from "@/modules/results/components/results-tab";
 import { ConsentCard } from "@/modules/patients/components/consent-card";
 import { CoverageFields } from "@/modules/patients/components/coverage-fields";
+import { DocumentsTab } from "@/modules/patients/components/documents-tab";
 import { DemographicsFields } from "@/modules/patients/components/demographics-fields";
 import { ageOn, CHILD_UNDER, IDENTIFIER_TYPES } from "@/modules/patients/policy";
 import { coverageChoices, getPatient, mayChangeStatus, patientChanges, registrationChoices } from "@/modules/patients/service";
@@ -50,7 +51,7 @@ export default async function PatientPage({ params, searchParams }: PageProps<"/
   const { registered, tab, open, parameter } = await searchParams;
   const now = new Date();
   const summary = <PatientHeader actor={actor} patient={patient} />;
-  if (tab === "appointments" || tab === "visits" || tab === "requests" || tab === "results" || tab === "prescriptions" || tab === "notes" || tab === "bills") {
+  if (tab === "appointments" || tab === "visits" || tab === "requests" || tab === "results" || tab === "papers" || tab === "prescriptions" || tab === "notes" || tab === "bills") {
     return (
       <>
         {summary}
@@ -58,6 +59,7 @@ export default async function PatientPage({ params, searchParams }: PageProps<"/
         {tab === "appointments" ? <AppointmentsTab actor={actor} patientId={id} />
           : tab === "visits" ? <VisitsTab actor={actor} patientId={id} />
             : tab === "results" ? <ResultsTab actor={actor} patientId={id} parameterId={typeof parameter === "string" ? parameter : undefined} />
+              : tab === "papers" ? <DocumentsTab actor={actor} patientId={id} />
               : tab === "prescriptions" ? <PrescriptionsTab actor={actor} patientId={id} />
                 : tab === "notes" ? <NotesTab actor={actor} patientId={id} />
                   : tab === "bills" ? <BillsTab actor={actor} patientId={id} />

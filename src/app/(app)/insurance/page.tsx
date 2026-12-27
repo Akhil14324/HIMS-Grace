@@ -55,6 +55,39 @@ export default async function InsurancePage() {
                   {c.settledAmount && <span>settled {rupees(c.settledAmount)}</span>}
                   {c.note && <span className="text-muted-foreground">{c.note}</span>}
                 </p>
+                {!!c.claimEnhancements.length && (
+                  <ul aria-label={`More money asked for ${c.number}`} className="flex flex-col gap-2 border-l pl-3">
+                    {c.claimEnhancements.map((m) => (
+                      <li key={m.id}>
+                        <p className="flex flex-wrap items-baseline gap-x-3">
+                          <Badge variant={m.status === "REJECTED" ? "destructive" : m.status === "APPROVED" ? "secondary" : "outline"}>{m.status === "REQUESTED" ? "Waiting for the payer" : m.status === "APPROVED" ? "Approved" : "Refused"}</Badge>
+                          <span>{rupees(m.requestedAmount)} more asked: {m.reason}</span>
+                          {m.approvedAmount && <span>approved {rupees(m.approvedAmount)}, number {m.approvalNumber}</span>}
+                          {m.answer && <span className="text-muted-foreground">{m.answer}</span>}
+                        </p>
+                        {mayMove && m.status === "REQUESTED" && (["approved", "refused"] as const).map((answer) => (
+                          <details key={answer}>
+                            <summary className="cursor-pointer underline">{answer === "approved" ? "The payer approved more" : "The payer refused"}</summary>
+                            <ActionForm keep action={actions.answerMore} hidden={{ id: m.id, version: m.version, answer }} submit="Save" variant="outline" className="mt-2 flex flex-wrap items-end gap-2">
+                              {answer === "approved" && <><TextField label="Further amount approved (₹)" name="amount" inputMode="decimal" required className="w-44" /><TextField label="Approval number" name="approvalNumber" required maxLength={60} /></>}
+                              <TextField label={answer === "approved" ? "Note" : "Why it was refused"} name="note" required={answer === "refused"} maxLength={300} className="w-64 max-w-full" />
+                            </ActionForm>
+                          </details>
+                        ))}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {c.status === "PREAUTH_APPROVED" && c.approvedAmount && a.payerOwes.gt(c.approvedAmount) && <p role="note" className="font-medium text-destructive">The payer&apos;s share is now {rupees(a.payerOwes)}, more than the {rupees(c.approvedAmount)} approved.</p>}
+                {mayMove && c.status === "PREAUTH_APPROVED" && !c.claimEnhancements.some((m) => m.status === "REQUESTED") && (
+                  <details>
+                    <summary className="cursor-pointer underline">Ask the payer for more</summary>
+                    <ActionForm keep="until-saved" action={actions.askForMore} hidden={{ id: c.id, requestKey: randomUUID() }} submit="Record the request" variant="outline" className="mt-2 flex flex-wrap items-end gap-2">
+                      <TextField label="Further amount asked (₹)" name="amount" inputMode="decimal" required className="w-44" />
+                      <TextField label="Why more is needed" name="reason" required maxLength={300} className="w-64 max-w-full" />
+                    </ActionForm>
+                  </details>
+                )}
                 {mayMove && claimSteps(c.status).map((step) => (
                   <details key={step}>
                     <summary className="cursor-pointer underline">{STEP[step]}</summary>

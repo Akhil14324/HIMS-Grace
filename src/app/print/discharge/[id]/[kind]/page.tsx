@@ -8,6 +8,7 @@ import { AccessDenied as Refused, permits } from "@/modules/access/service";
 import { dateTimeIn } from "@/modules/appointments/policy";
 import { rupees } from "@/modules/billing/money";
 import { MODE_LABEL, PAYMENT_LABEL } from "@/modules/billing/policy";
+import { dayText } from "@/modules/consultation/policy";
 import { DECISION_LABEL, OUTCOME_LABEL, SUMMARY_FIELDS } from "@/modules/discharge/policy";
 import { dischargeView, finalBill, summaryForPrint } from "@/modules/discharge/service";
 import { requireUser } from "@/modules/identity/service";
@@ -54,6 +55,8 @@ export default async function DischargePrint({ params }: PageProps<"/print/disch
         <Facts rows={[...person(s.patient), ["Admission", a.number], ["Doctor", s.doctor], ["Department", s.department], ["Admitted", dateTimeIn(a.admittedAt, zone)], ["Discharged", left], ...(content.outcome ? [["How the patient left", OUTCOME_LABEL[content.outcome as keyof typeof OUTCOME_LABEL]] as [string, string]] : [])]} />
         {shown(["diagnosis", "icdCode", "reason", "history", "findings"])}
         {!!content.results.length && <Part title="Results">{content.results.map((r) => <p key={r.id}><span className="font-medium">{r.title}</span>, {r.day}: {r.text}</p>)}</Part>}
+        {!!content.awaited?.length && <Part title="Reports still to come">{content.awaited.join(", ")}. Ask the hospital for them.</Part>}
+        {!!content.implants?.length && <Part title="Implants">{content.implants.join("\n")}</Part>}
         {shown(["procedures", "course", "treatment", "condition", "delivery"])}
         {died && <Part title="Cause of death">{content.causeOfDeath}{content.diedAt && `\nTime of death: ${content.diedAt.replace("T", " ")}`}</Part>}
         {!!content.earlier.length && !died && <Part title="Medicines taken before admission"><ul>{content.earlier.map((m, i) => <li key={i}>{m.name}: {m.decision ? DECISION_LABEL[m.decision].toLowerCase() : "not decided"}{m.note && `, ${m.note}`}</li>)}</ul></Part>}
@@ -67,7 +70,9 @@ export default async function DischargePrint({ params }: PageProps<"/print/disch
             ) : content.noMedicines ? "None" : "Not written yet"}
           </Part>
         )}
-        {!died && shown(["advice", "diet", "review", "urgentHelp"])}
+        {!died && shown(["advice", "diet", "review"])}
+        {!died && content.reviewOn && <Part title="Come again on">{dayText(content.reviewOn)}</Part>}
+        {!died && shown(["urgentHelp"])}
         {s.corrected && <p>Corrected: {s.reason}</p>}
         <div className="flex justify-between gap-10 pt-10"><p className="border-t border-black pt-1">Received by, name and signature</p><p className="border-t border-black pt-1 text-right">{s.signedBy ? `Signed by ${s.signedBy}, ${dateTimeIn(s.signedAt!, zone)}` : "Not signed"}</p></div>
       </Paper>

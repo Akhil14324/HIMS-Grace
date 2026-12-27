@@ -128,6 +128,7 @@ model Patient {
   medicoLegalCases        MedicoLegalCase[]        @relation("MedicoLegalCasePatient")
   surgeryBookings         SurgeryBooking[]         @relation("SurgeryBookingPatient")
   procedureConsents       ProcedureConsent[]       @relation("ProcedureConsentPatient")
+  storedImages            StoredImage[]            @relation("StoredImagePatient")
 
   @@index([mobile])
   @@index([dateOfBirth])

@@ -39,6 +39,8 @@ export const SETTINGS = define({
   "billing.followUpDays": { group: "Billing", label: "Free follow-up: days", type: "integer", default: 7, min: 0, max: 365, scope: "branch" },
   "billing.followUpVisits": { group: "Billing", label: "Free follow-up: visits", type: "integer", default: 1, min: 0, max: 20, scope: "branch" },
   "billing.followUpSameDoctor": { group: "Billing", label: "Free follow-up only with the same doctor", help: "When off, any doctor of the same department.", type: "boolean", default: true, scope: "branch" },
+  "billing.dischargeFollowUpDays": { group: "Billing", label: "Free check-up after discharge: days", help: "Counted from the day the patient left. 0 means none.", type: "integer", default: 7, min: 0, max: 365, scope: "branch" },
+  "billing.dischargeFollowUpVisits": { group: "Billing", label: "Free check-up after discharge: visits", type: "integer", default: 1, min: 0, max: 20, scope: "branch" },
   "billing.cashLimit": { group: "Billing", label: "Refuse cash of this amount or more from one person in a day", type: "decimal", default: 200000, min: 0, max: 100000000, scope: "hospital" },
   "billing.maxDuplicates": { group: "Billing", label: "Duplicate prints allowed", type: "integer", default: 2, min: 0, max: 20, scope: "hospital" },
   "billing.cashCategories": { group: "Billing", label: "Other money: categories", type: "list", default: ["On-call doctor", "Ambulance", "Refreshments", "Repairs", "Miscellaneous"], scope: "hospital" },
@@ -47,6 +49,8 @@ export const SETTINGS = define({
   "beds.dayStartsAt": { group: "Beds", label: "Fixed time a bed day starts", help: "Hours and minutes, for example 11:00.", type: "text", pattern: /^([01]\d|2[0-3]):[0-5]\d$/, default: "00:00", scope: "branch" },
   "beds.revokeSameDayOnly": { group: "Beds", label: "Undo a discharge on the same day only", type: "boolean", default: true, scope: "hospital" },
   "beds.dischargeNeedsSettledBill": { group: "Beds", label: "Discharge needs a settled bill or an approved due", type: "boolean", default: true, scope: "hospital" },
+
+  "beds.leaveWithPendingReports": { group: "Beds", label: "A patient may go home before a report is ready", help: "Only when the sample is taken or the scan is done. The summary names the reports still to come.", type: "boolean", default: true, scope: "hospital" },
 
   "clinical.completeNeeds": { group: "Clinical", label: "Needed to complete a consultation", type: "list", allowed: ["complaint", "diagnosis"], default: ["complaint", "diagnosis"], scope: "hospital" },
   "clinical.medicineWarnings": { group: "Clinical", label: "Warn about allergies and interactions", help: "A senior doctor must check the interaction list before real use.", type: "boolean", default: true, scope: "hospital" },
@@ -64,6 +68,8 @@ export const SETTINGS = define({
   "theatre.safetyTimeOut": { group: "Theatre", label: "Checklist before the first cut", type: "list", default: ["Team introduced", "Patient, site and procedure confirmed aloud", "Antibiotic given if needed", "Images available if needed"], scope: "hospital" },
   "theatre.safetySignOut": { group: "Theatre", label: "Checklist before leaving", type: "list", default: ["Procedure recorded", "Instrument and swab count correct", "Specimen labelled", "Recovery concerns told to the ward"], scope: "hospital" },
   "radiology.safetyQuestions": { group: "Radiology", label: "Questions before a scan", type: "list", default: ["Could the patient be pregnant?", "Any reaction to contrast before?", "Any metal implant or pacemaker?"], scope: "hospital" },
+
+  "radiology.yesNeedsDoctor": { group: "Radiology", label: "After a \"yes\", a doctor approves the scan", help: "The technician writes which doctor approved it. The reason is always needed.", type: "boolean", default: true, scope: "hospital" },
 
   "radiology.formFIndications": { group: "Radiology", label: "Form F: indications", help: "Check against the form of the appropriate authority before real use.", type: "list", default: FORM_F_INDICATIONS, scope: "hospital" },
   "radiology.formFPatient": { group: "Radiology", label: "Form F: the patient's declaration", help: "Forms already signed keep the words they were signed with.", type: "text", default: PATIENT_DECLARATION, scope: "hospital" },

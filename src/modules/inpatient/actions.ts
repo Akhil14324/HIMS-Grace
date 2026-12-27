@@ -91,7 +91,7 @@ export async function limitCredit(_: ActionState, form: FormData) {
 
 export async function orderService(_: ActionState, form: FormData) {
   return change(form, async (actor, f) => {
-    const request = await ipd.orderService(actor, f("id"), { serviceId: f("serviceId"), priority: f("priority"), note: f("note"), orderedById: f("orderedById"), key: f("key") });
+    const request = await ipd.orderService(actor, f("id"), { serviceId: f("serviceId"), priority: f("priority"), note: f("note"), orderedById: f("orderedById"), key: f("key"), cautionSeen: f("cautionSeen") === "on" });
     return request.status === "UNROUTED" ? `Request ${request.number} saved, but no department can perform it yet. An administrator has to set that up.` : `Request ${request.number} sent.`;
   });
 }

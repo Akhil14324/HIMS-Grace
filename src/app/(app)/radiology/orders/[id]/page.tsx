@@ -41,7 +41,7 @@ export default async function ScanPage({ params }: PageProps<"/radiology/orders/
   const waiting = state === "TO_BOOK" || state === "BOOKED";
   const formFSigned = !scan.pregnancy || !!scan.formF?.signedAt;
   const soon = localParts(study?.scheduledStart ?? scan.nextSlot, zone);
-  const safety = study?.safetyAnswers as { answers: Record<string, string>; remark: string | null } | null | undefined;
+  const safety = study?.safetyAnswers as { answers: Record<string, string>; remark: string | null; approvedBy?: { name: string } } | null | undefined;
   const yes = Object.entries(safety?.answers ?? {}).filter(([, a]) => a === "yes").map(([q]) => q);
   const told = !!content?.urgentAt && request.criticalNotices.some((c) => c.readBack && c.createdAt >= new Date(content.urgentAt!));
 
@@ -61,7 +61,8 @@ export default async function ScanPage({ params }: PageProps<"/radiology/orders/
           <p>Reason: {request.clinicalNote ?? "none written"}</p>
           <p>Diagnosis: {scan.diagnoses.map((d) => `${d.description} (${d.kind.toLowerCase()})`).join("; ") || "none recorded"}</p>
           {study && <p>{[study.number, study.room?.name, study.scheduledStart && `booked ${dateTimeIn(study.scheduledStart, zone)}`, study.performedAt && `done ${dateTimeIn(study.performedAt, zone)}`, study.filmsUsed !== null && `${study.filmsUsed} film${study.filmsUsed === 1 ? "" : "s"}`].filter(Boolean).join(" · ")}</p>}
-          {!!yes.length && <p role="note" className="font-medium">Answered yes: {yes.join(" ")}{safety?.remark ? ` ${safety.remark}` : ""}</p>}
+          {!!yes.length && <p role="note" className="font-medium">Answered yes: {yes.join(" ")}{safety?.remark ? ` ${safety.remark}` : ""}{safety?.approvedBy && ` Approved by ${safety.approvedBy.name}.`}</p>}
+          {!!scan.cautions.length && <ul aria-label="Warnings from earlier" className="font-medium text-destructive">{scan.cautions.map((c, i) => <li key={i}>{dateTimeIn(c.at, zone).split(",")[0]}: {c.text}</li>)}</ul>}
         </CardContent>
       </Card>
 
@@ -78,6 +79,7 @@ export default async function ScanPage({ params }: PageProps<"/radiology/orders/
           <CardContent className="flex flex-col gap-4 text-sm">
             {scan.paymentDue ? <p>The patient pays at the billing counter first. This page then allows it.</p> : !formFSigned ? <p>The radiologist signs Form F first.</p> : (
               <ActionForm keep action={actions.start} hidden={hidden} submit="Start scan" className="flex flex-col items-start gap-3">
+                <div className="group flex flex-col items-start gap-3">
                 {scan.questions.map((q, i) => (
                   <fieldset key={q} className="flex flex-wrap items-center gap-x-4 gap-y-1">
                     <legend className="float-left mr-4 font-medium">{q}</legend>
@@ -85,7 +87,12 @@ export default async function ScanPage({ params }: PageProps<"/radiology/orders/
                     {["no", "yes"].map((a) => <label key={a} className="flex items-center gap-1"><input type="radio" name={`answer:${i}`} value={a} required /> {a === "no" ? "No" : "Yes"}</label>)}
                   </fieldset>
                 ))}
-                <TextField label="Remark (optional)" name="remark" maxLength={300} className="w-72 sm:w-96" />
+                <p className="hidden font-medium group-has-[input[value=yes]:checked]:block">A question was answered yes. {scan.needsDoctor ? "Ask a doctor before going on, and write who approved the scan and why." : "Write why the scan may still be done."}</p>
+                <TextField label="Remark (needed after a yes)" name="remark" maxLength={300} className="w-72 sm:w-96" />
+                <div className="hidden group-has-[input[value=yes]:checked]:block">
+                  <SelectField label="Doctor who approved" name="approvedById" defaultValue=""><option value="">{scan.needsDoctor ? "Choose…" : "Nobody asked"}</option>{scan.approvers.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</SelectField>
+                </div>
+                </div>
               </ActionForm>
             )}
             <details open={state === "TO_BOOK"}>

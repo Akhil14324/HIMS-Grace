@@ -9,7 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import type { AnaesthesiaType } from "@/generated/prisma/enums";
 
 import { book } from "../actions";
-import { ANAESTHESIA_LABEL, needsAnaesthetist } from "../policy";
+import { ANAESTHESIA_LABEL, needsAnaesthetist, SIDE_LABEL } from "../policy";
 
 interface Named { id: string; name: string }
 interface Person extends Named { department: string; isDoctor: boolean }
@@ -19,6 +19,15 @@ function PersonField({ label, name, people, required, value }: { label: string; 
     <SelectField label={label} name={name} required={required} defaultValue={value ?? ""}>
       <option value="">{required ? "Choose…" : "None"}</option>
       {people.map((p) => <option key={p.id} value={p.id}>{p.name}{p.department && ` · ${p.department}`}</option>)}
+    </SelectField>
+  );
+}
+
+/** Nothing is chosen beforehand, so that nobody passes over it. */
+export function SideField({ name, label = "Side", value = "" }: { name: string; label?: string; value?: string }) {
+  return (
+    <SelectField label={label} name={name} required defaultValue={value}>
+      <option value="" disabled>Choose…</option>{Object.entries(SIDE_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
     </SelectField>
   );
 }
@@ -47,10 +56,12 @@ export function BookingForm({ visitId, requestKey, me, today, theatreId, date, d
         {surgeries.length > 8 && <Input aria-label="Find a surgery" placeholder="Find a surgery" value={find} onChange={(e) => setFind(e.target.value)} className="mb-2" />}
         <div className="max-h-48 divide-y overflow-y-auto rounded-md border">
           {shown.map((s) => (
-            <label key={s.id} className="flex items-center gap-2 px-3 py-2">
+            <div key={s.id} className="flex flex-wrap items-center gap-2 px-3 py-2"><label className="flex flex-1 items-center gap-2">
               <input type="checkbox" name="surgeryId" value={s.id} checked={chosen.includes(s.id)} onChange={(e) => setChosen(e.target.checked ? [...chosen, s.id] : chosen.filter((c) => c !== s.id))} />
               <span className="flex-1">{s.name}</span><span className="text-muted-foreground">{s.minutes} min</span>
             </label>
+              {chosen.includes(s.id) && <SideField name={`side:${s.id}`} label={`Side of ${s.name}`} />}
+            </div>
           ))}
           {!shown.length && <p className="px-3 py-2 text-muted-foreground">No surgery is set up with that name.</p>}
         </div>

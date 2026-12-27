@@ -102,6 +102,7 @@ export function OrderForm({ encounterId, requestKey, doctors }: {
           </div>
           {state.error && <p role="alert" className="text-sm text-destructive">{state.error}</p>}
           {state.repeated && <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="repeatAnyway" /> Send it again anyway</label>}
+          {state.caution && <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="cautionSeen" /> I have considered this warning, and the scan is still needed</label>}
         </form>
       )}
       {state.message && <p role="status" className="text-sm text-muted-foreground">{state.message}</p>}

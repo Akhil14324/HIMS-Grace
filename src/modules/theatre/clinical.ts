@@ -17,7 +17,7 @@ import { recordVitals, vitalsOf, type TypedVitals } from "@/modules/vitals/servi
 import { listEncounterRequests, raiseRequest } from "@/modules/work/service";
 import { getDb } from "@/server/db/client";
 
-import { AIRWAY, ANAESTHESIA_LABEL, CONSENT_BY, CONSENTS, FITNESS, needsAnaesthetist, RISK_GRADES, STAGES, type SafetyAnswer, type TeamRole, type TheatreConsent } from "./policy";
+import { AIRWAY, ANAESTHESIA_LABEL, CONSENT_BY, CONSENTS, FITNESS, needsAnaesthetist, RISK_GRADES, STAGES, type Implant, type SafetyAnswer, type TeamRole, type TheatreConsent } from "./policy";
 import { auditOf, bookingInReach, held, readinessOf, writable, type Booking } from "./service";
 
 type Tx = Prisma.TransactionClient;
@@ -102,14 +102,14 @@ export async function saveAssessment(actor: Actor, id: string, input: PaperInput
   });
 }
 
-export async function saveTheatreNote(actor: Actor, id: string, input: PaperInput & { implants: { name: string; batch: string }[] }) {
+export async function saveTheatreNote(actor: Actor, id: string, input: PaperInput & { implants: Implant[] }) {
   await writable(actor, id, ["SURGEON"]);
   const f = input.fields, box = need(input.sign);
   const loss = f.bloodLossMl?.trim() ?? "";
   if (loss && (!/^\d{1,5}$/.test(loss) || Number(loss) > 20_000)) throw new Invalid("Blood loss: enter millilitres, for example 150.");
   const firstCut = f.firstCut?.trim() ?? "";
   if (firstCut ? !/^([01]\d|2[0-3]):[0-5]\d$/.test(firstCut) : input.sign) throw new Invalid("Enter the time of the first cut.");
-  const implants = input.implants.map((i) => ({ name: optional(i.name, 200), batch: optional(i.batch, 100) })).filter((i) => i.name || i.batch);
+  const implants = input.implants.map((i) => ({ name: optional(i.name, 200), batch: optional(i.batch, 100), serial: optional(i.serial, 100) })).filter((i) => i.name || i.batch || i.serial);
   if (implants.some((i) => !i.name || !i.batch)) throw new Invalid("Enter the name and the batch number of each implant.");
   await savePaper(actor, id, "THEATRE_NOTE", "note", ["IN_THEATRE", "RECOVERY", "COMPLETED"], input, {
     firstCut, procedure: box(f.procedure, "Procedure done"), findings: box(f.findings, "Findings"), implants, specimen: optional(f.specimen), bloodLossMl: loss,
@@ -140,7 +140,9 @@ export async function giveConsent(actor: Actor, id: string, input: { kind: strin
     const now = await held(tx, id, ["BOOKED", "IN_THEATRE", "RECOVERY"]);
     // The table keeps every consent for ever, so a second press must not add one. After a surgery was added, it is a new consent.
     const lastSurgery = now.surgeryBookingProcedures.at(-1)!.id;
-    if (await tx.procedureConsent.findFirst({ where: { ...data, id: { gt: lastSurgery }, createdAt: { gte: new Date(Date.now() - 60_000) } }, select: { id: true } })) return;
+    if (kind === "SURGERY" && now.surgeryBookingProcedures.some((p) => !p.side)) throw new Invalid("Write the side of each surgery first, so that the consent names it.");
+    const since = Math.max(Date.now() - 60_000, ...now.surgeryBookingProcedures.map((p) => p.sideChangedAt?.getTime() ?? 0));
+    if (await tx.procedureConsent.findFirst({ where: { ...data, id: { gt: lastSurgery }, createdAt: { gt: new Date(since) } }, select: { id: true } })) return;
     const row = await tx.procedureConsent.create({ data: { ...data, patientId: now.patientId, visitId: now.visitId, createdById: actor.userId } });
     await done(tx, actor, "consent", now, { consentId: row.id, kind });
   });
@@ -164,6 +166,7 @@ export async function recordChecklist(actor: Actor, id: string, input: { stage: 
     if (existing?.createdById === actor.userId) return;
     if (existing) throw new Invalid("A colleague has already recorded this checklist.");
     if (stage === "SIGN_OUT" && !(await tx.safetyChecklist.count({ where: { bookingId: id, stage: "TIME_OUT" } }))) throw new Invalid("Record the checklist before the first cut first.");
+    if (b.surgeryBookingProcedures.some((p) => !p.side) && stage === "SIGN_IN") throw new Invalid("The surgeon writes the side of each surgery first.");
     await tx.safetyChecklist.create({ data: { bookingId: id, stage, answers: answers as unknown as Prisma.InputJsonValue, createdById: actor.userId } });
     await done(tx, actor, "checklist", b, { stage });
   });

@@ -5,6 +5,7 @@ import { runAction, type ActionState } from "@/modules/access/action";
 import * as medicines from "./medicines";
 import * as routes from "./routes";
 import * as catalogue from "./service";
+import * as surgeries from "./surgeries";
 import * as tests from "./tests";
 
 export async function createService(_: ActionState, form: FormData) {
@@ -125,4 +126,17 @@ export async function updateInteraction(_: ActionState, form: FormData) {
 
 export async function setPrescriber(_: ActionState, form: FormData) {
   return runAction(form, async (actor, f) => void (await medicines.setPrescriber(actor, { itemId: f("itemId"), userId: f("userId"), allowed: f("allowed") === "true" })));
+}
+
+const surgery = (f: Field) => ({ name: f("name"), minutes: f("minutes"), anaesthesia: f("anaesthesia") });
+
+export async function addSurgery(_: ActionState, form: FormData) {
+  return runAction(form, async (actor, f) => {
+    await surgeries.addSurgery(actor, { ...surgery(f), code: f("code") });
+    return "Surgery added. Set its price next.";
+  });
+}
+
+export async function updateSurgery(_: ActionState, form: FormData) {
+  return runAction(form, async (actor, f) => void (await surgeries.updateSurgery(actor, f("serviceId"), { ...surgery(f), isActive: f("isActive") === "on", version: Number(f("version")) })));
 }

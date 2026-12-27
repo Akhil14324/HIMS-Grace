@@ -1,9 +1,11 @@
 /** The discharge summary: what the records already say, what the doctor adds, and the medicines to take home. */
 import "server-only";
 
+import type { Prisma } from "@/generated/prisma/client";
 import { Invalid } from "@/modules/access/errors";
 import type { Actor } from "@/modules/access/service";
-import { localParts } from "@/modules/appointments/policy";
+import { addDays, isDate, localParts } from "@/modules/appointments/policy";
+import { FOLLOW_UP_DAYS } from "@/modules/consultation/policy";
 import { announce } from "@/modules/events/service";
 import { admissionInReach } from "@/modules/inpatient/service";
 import { readFields } from "@/modules/nursing/policy";
@@ -14,6 +16,7 @@ import { currentOf, recordFor, saveDraft, signDraft, takeDraft, type Content } f
 import { FLAG } from "@/modules/results/policy";
 import { resultsOf } from "@/modules/results/service";
 import { startingText } from "@/modules/settings/templates";
+import { implantText, type Implant } from "@/modules/theatre/policy";
 import { getDb } from "@/server/db/client";
 
 import { DECISION_LABEL, localTime, NOT_AFTER_DEATH, OUTCOME_LABEL, SUMMARY_FIELDS, URGENT_HELP, type EarlierMedicine } from "./policy";
@@ -33,7 +36,19 @@ export interface SummaryContent {
   takeHome: MedicineLine[];
   /** Ticked when the patient takes nothing home. */
   noMedicines: boolean;
+  /** Implants put in during this stay, from the signed theatre notes. */
+  implants?: string[];
+  /** Tests whose report was not signed when the summary was saved. */
+  awaited?: string[];
+  /** The day to come back. Reception finds it among the check-ups to book. */
+  reviewOn?: string;
 }
+/** What tells whether the department already has what it needs from the patient. */
+export const begun = {
+  sampleRequests: { where: { sample: { status: { in: ["COLLECTED", "RECEIVED"] } } }, select: { id: true }, take: 1 }, imagingStudy: { select: { performedAt: true } },
+} satisfies Prisma.ServiceRequestSelect;
+export const onlyReportMissing = (r: { sampleRequests: unknown[]; imagingStudy: { performedAt: Date | null } | null }) => r.sampleRequests.length > 0 || !!r.imagingStudy?.performedAt;
+
 export interface Report { id: string; title: string; day: string; text: string }
 
 /** The signed reports of this stay, each in one line: values outside their range are marked, or the radiologist's impression. */
@@ -43,6 +58,25 @@ async function reportsOf(actor: Actor, a: AdmissionRow): Promise<Report[]> {
     text: (r.kind === "radiology" ? r.content.impression
       : r.content.lines.filter((l) => l.value).map((l) => `${l.name} ${l.value}${l.unit ? ` ${l.unit}` : ""}${l.flag && l.flag !== "NORMAL" ? ` (${FLAG[l.flag].toLowerCase()})` : ""}`).join(", ")).slice(0, 1500),
   }));
+}
+
+/** Never typed: read from the records each time the summary is saved. */
+async function fromRecords(a: AdmissionRow) {
+  const [notes, tests] = await Promise.all([
+    getDb().clinicalRecord.findMany({
+      where: { visitId: a.visitId, type: "THEATRE_NOTE" }, orderBy: { createdAt: "asc" },
+      select: { clinicalRecordVersions: { where: { status: "SIGNED" }, orderBy: { number: "desc" }, take: 1, select: { content: true } }, surgeryBooking: { select: { startedAt: true, scheduledStart: true } } },
+    }),
+    getDb().serviceRequest.findMany({ where: { visitId: a.visitId, status: { in: ["ROUTED", "UNROUTED"] } }, select: { service: { select: { name: true } }, ...begun } }),
+  ]);
+  return {
+    implants: notes.flatMap((n) => {
+      const note = n.clinicalRecordVersions[0]?.content as { implants?: Implant[]; procedure?: string } | undefined;
+      const day = localParts(n.surgeryBooking?.startedAt ?? n.surgeryBooking?.scheduledStart ?? a.admittedAt, a.branch.timezone).date;
+      return (note?.implants ?? []).map((i) => `${implantText(i)} (${[note?.procedure, day].filter(Boolean).join(", ")})`);
+    }),
+    awaited: [...new Set(tests.filter(onlyReportMissing).map((t) => t.service.name))],
+  };
 }
 
 const s = (v: unknown) => (v === null || v === undefined ? "" : String(v));
@@ -94,11 +128,12 @@ export async function summaryForm(actor: Actor, admissionId: string) {
   const record = await getDb().clinicalRecord.findFirst({ where: { admissionId: a.id, type: "DISCHARGE_SUMMARY" }, select: { id: true } });
   const versions = record ? await currentOf(record.id) : { signed: null, draft: null };
   const reports = await reportsOf(actor, a);
-  const [choices, content] = await Promise.all([
+  const [records, choices, content] = await Promise.all([
+    fromRecords(a),
     medicineChoices(a.branchId),
     ((versions.draft ?? versions.signed)?.content as unknown as SummaryContent | undefined) ?? prefill(actor, a, reports),
   ]);
-  return { admission: a, content, reports, choices, version: versions.draft?.version ?? 0, correcting: !!versions.signed, reason: versions.draft?.reason ?? "", signedAt: versions.signed?.signedAt ?? null };
+  return { admission: a, content: { ...content, ...records }, reports, choices, version: versions.draft?.version ?? 0, correcting: !!versions.signed, reason: versions.draft?.reason ?? "", signedAt: versions.signed?.signedAt ?? null };
 }
 
 const text = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
@@ -118,7 +153,7 @@ function readSummary(typed: unknown, reports: Report[], signing: boolean): Summa
     fields: read.content, outcome, causeOfDeath: died ? text(input.causeOfDeath, 500) : "", diedAt: died ? text(input.diedAt, 16) : "", results: reports.filter((r) => wanted.has(r.id)),
     earlier: list(input.earlier).filter((e) => text(e.name, 300)).map((e) => ({ name: text(e.name, 300), decision: Object.hasOwn(DECISION_LABEL, s(e.decision)) ? e.decision as EarlierMedicine["decision"] : "", note: text(e.note, 300) })),
     takeHome: died ? [] : (readRows(JSON.stringify(input.takeHome ?? [])) ?? []).filter((l) => l.medicineName.trim()),
-    noMedicines: input.noMedicines === true,
+    noMedicines: input.noMedicines === true, reviewOn: died ? "" : text(input.reviewOn, 10),
   };
   if (!signing) return content;
   if (!outcome) throw new Invalid("Choose how the patient left.");
@@ -145,7 +180,9 @@ export async function saveSummary(actor: Actor, admissionId: string, input: { co
   const a = await clinicalAdmission(actor, admissionId);
   await requireDoctorOf(actor, a);
   if (a.status === "CANCELLED") throw new Invalid("This admission was cancelled.");
-  const content = readSummary(input.content, await reportsOf(actor, a), input.sign);
+  const content: SummaryContent = { ...readSummary(input.content, await reportsOf(actor, a), input.sign), ...await fromRecords(a) };
+  const today = localParts(new Date(), a.branch.timezone).date;
+  if (content.reviewOn && a.status === "ADMITTED" && !(isDate(content.reviewOn) && content.reviewOn >= today && content.reviewOn <= addDays(today, FOLLOW_UP_DAYS))) throw new Invalid("The day to come back must be from today to a year ahead.");
   if (input.sign && content.diedAt) {
     const at = localTime(content.diedAt, a.branch.timezone);
     if (!(at >= a.admittedAt && at.getTime() <= Date.now() + 60_000)) throw new Invalid("The time of death must be within this stay, and not in the future.");
@@ -153,12 +190,17 @@ export async function saveSummary(actor: Actor, admissionId: string, input: { co
   return getDb().$transaction(async (tx) => {
     const now = await tx.admission.findUniqueOrThrow({ where: { id: a.id }, select: { status: true, outcome: true, encounterId: true } });
     if (now.status === "DISCHARGED" && content.outcome !== now.outcome) throw new Invalid("The patient has left, so how they left cannot be changed. An administrator can undo the discharge on the same day.");
+    const encounter = now.encounterId ? await tx.encounter.findUniqueOrThrow({ where: { id: now.encounterId }, select: { followUpOn: true, status: true } }) : null;
+    const closed = !encounter || (encounter.status !== "PLANNED" && encounter.status !== "IN_PROGRESS");
+    // The encounter is closed once the patient has left, and an appointment may stand on the day given.
+    if (closed) content.reviewOn = encounter?.followUpOn?.toISOString().slice(0, 10) ?? "";
     const record = await recordFor(tx, actor.userId, { type: "DISCHARGE_SUMMARY", patientId: a.patientId, visitId: a.visitId, branchId: a.branchId, encounterId: now.encounterId, admissionId: a.id, departmentId: a.departmentId });
     await takeDraft(tx, actor.userId, record.id);
     const draft = await saveDraft(tx, actor.userId, record.id, { content: content as unknown as Content, version: input.version, reason: input.reason });
     if (input.sign) {
       const signed = await signDraft(tx, actor.userId, record.id, draft.version);
       if (content.outcome !== "DIED") await issueTakeHome(tx, actor, a.id, content.takeHome, input.reason);
+      if (!closed) await tx.encounter.update({ where: { id: now.encounterId! }, data: { followUpOn: content.reviewOn ? new Date(`${content.reviewOn}T00:00:00Z`) : null } });
       await finalDiagnosis(tx, actor, a, content);
       await tx.dischargeClearance.upsert({
         where: { admissionId_step: { admissionId: a.id, step: "SUMMARY" } }, update: { doneAt: signed.signedAt, doneById: actor.userId },

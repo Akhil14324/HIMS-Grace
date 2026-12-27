@@ -42,7 +42,7 @@ export async function start(_: ActionState, form: FormData) {
   return change(form, async (actor, f) => {
     // Each question is sent beside its answer, because an administrator writes the questions.
     const answers = Object.fromEntries(form.getAll("question").map((q, i) => [String(q), f(`answer:${i}`)]));
-    await radiology.startScan(actor, f("id"), { answers, remark: f("remark"), version: Number(f("version")) });
+    await radiology.startScan(actor, f("id"), { answers, remark: f("remark"), approvedById: f("approvedById"), version: Number(f("version")) });
     return "Started.";
   });
 }

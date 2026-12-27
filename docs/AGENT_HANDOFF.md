@@ -16,7 +16,7 @@ fast, stay up, and be finished quickly. The current build is for demonstration, 
 | Sign-in, permissions, audit, organisation setup | Built |
 | Patients, appointments, queues, visits, requests between departments | Built |
 | Wave 0: local setup, department routes screen, schema split by area | Built; the owner has not tried it by hand |
-| Waves 1 to 3: every department of the core plan | Built and joined; see [PROGRESS.md](PROGRESS.md). Not deployed |
+| Waves 1 to 3: every department of the core plan | Built and joined; see [PROGRESS.md](PROGRESS.md). On the hosted demonstration since 2026-12-27 |
 | Waves 4 and 5 | Speed and failure tests, then the second layer. See [BUILD_BLUEPRINT.md](BUILD_BLUEPRINT.md) |
 
 ## What the owner decided
@@ -63,5 +63,5 @@ lists. The blueprint has demonstration values to use until then.
 
 - The routing screen cannot set teams or required documents.
 - `outbox_event` drives live updates; no messages (SMS, e-mail) are sent.
-- The hosted demonstration runs the older version, without these departments.
+- The hosted demonstration has them, but not yet what [PROGRESS.md](PROGRESS.md) lists first.
 - Never put a filter that may be an empty `OR: []` inside an `AND`: Prisma drops it and every row matches.

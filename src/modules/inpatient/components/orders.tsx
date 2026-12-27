@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { permits, type Actor } from "@/modules/access/service";
 import { dateTimeIn } from "@/modules/appointments/policy";
+import { scanCautions } from "@/modules/results/cautions";
 import { Requests } from "@/modules/work/components/requests";
 import { listVisitRequests } from "@/modules/work/service";
 
@@ -37,9 +38,10 @@ function EntryList({ rows, label, empty, admission: a }: { rows: Entries; label:
 }
 
 export async function Orders({ actor, admission: a }: { actor: Actor; admission: AdmissionDetail }) {
-  const [entries, services, order, requests] = await Promise.all([
+  const [entries, services, order, requests, cautions] = await Promise.all([
     wardEntries(actor, a.id, "ward_service"), a.mayUpdate ? wardServices() : [], a.mayUpdate ? orderChoices(actor, a.id) : null,
     permits(actor, "work-item", "read") ? listVisitRequests(actor, a.visitId) : null,
+    a.mayUpdate && permits(actor, "clinical-history", "read") ? scanCautions(a.patientId) : [],
   ]);
   return (
     <>
@@ -65,6 +67,10 @@ export async function Orders({ actor, admission: a }: { actor: Actor; admission:
                 <SelectField label="Priority" name="priority"><option value="ROUTINE">Routine</option><option value="URGENT">Urgent</option><option value="EMERGENCY">Emergency</option></SelectField>
                 {!!order.doctors.length && <SelectField label="Doctor who asked for it" name="orderedById" required defaultValue=""><option value="" disabled>Choose…</option>{order.doctors.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</SelectField>}
                 <TextField label="Reason or question" name="note" maxLength={300} className="w-64 max-w-full" />
+                {!!cautions.length && (
+                  <div className="basis-full"><p className="font-medium text-destructive">Before ordering a scan: {cautions.map((c) => c.text).join(" ")}</p>
+                    <label className="flex items-center gap-2"><input type="checkbox" name="cautionSeen" /> I have considered this warning, and the scan is still needed</label></div>
+                )}
               </ActionForm>
             )}
             <Requests rows={requests} label="Tests and scans" empty="Nothing ordered during this stay." />

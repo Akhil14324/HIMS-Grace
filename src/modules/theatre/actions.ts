@@ -30,7 +30,8 @@ export async function book(_: ActionState, form: FormData) {
   const state = await change(form, async (actor, f) => {
     const made = await theatre.createBooking(actor, {
       ...when(f), visitId: f("visitId"), departmentId: f("departmentId"), diagnosis: f("diagnosis"), anaesthesia: f("anaesthesia"), packageId: f("packageId"), requestKey: f("key"),
-      surgeryIds: form.getAll("surgeryId").map(String), team: Object.keys(TEAM_ROLES).flatMap((role) => form.getAll(role).map(String).filter(Boolean).map((userId) => ({ userId, role }))),
+      surgeryIds: form.getAll("surgeryId").map(String), sides: Object.fromEntries(form.getAll("surgeryId").map((s) => [String(s), f(`side:${s}`)])),
+      team: Object.keys(TEAM_ROLES).flatMap((role) => form.getAll(role).map(String).filter(Boolean).map((userId) => ({ userId, role }))),
     });
     id = made.id;
   });
@@ -48,7 +49,10 @@ export async function setMember(_: ActionState, form: FormData) {
   return change(form, (actor, f) => theatre.setTeamMember(actor, f("id"), { memberId: f("memberId") || undefined, userId: f("userId"), role: f("role"), version: Number(f("version")) }));
 }
 export async function addSurgery(_: ActionState, form: FormData) {
-  return change(form, (actor, f) => theatre.addSurgery(actor, f("id"), { surgeryId: f("surgeryId"), version: Number(f("version")) }));
+  return change(form, (actor, f) => theatre.addSurgery(actor, f("id"), { surgeryId: f("surgeryId"), side: f("side"), version: Number(f("version")) }));
+}
+export async function setSide(_: ActionState, form: FormData) {
+  return change(form, async (actor, f) => { await theatre.setSide(actor, f("id"), { procedureId: f("procedureId"), side: f("side"), version: Number(f("version")) }); return "Saved. A new consent for the surgery is needed."; });
 }
 export async function joinAdmission(_: ActionState, form: FormData) {
   return change(form, (actor, f) => theatre.joinAdmission(actor, f("id"), Number(f("version"))));
@@ -80,7 +84,7 @@ export async function saveAssessment(_: ActionState, form: FormData) {
 export async function saveNote(_: ActionState, form: FormData) {
   return change(form, async (actor, f) => {
     const input = paper(form, f, ["firstCut", "procedure", "findings", "specimen", "bloodLossMl", "diagnosisAfter", "plan"]);
-    await clinical.saveTheatreNote(actor, f("id"), { ...input, implants: rows(form, ["name", "batch"]) });
+    await clinical.saveTheatreNote(actor, f("id"), { ...input, implants: rows(form, ["name", "batch", "serial"]) });
     return input.sign ? "Signed." : "Draft saved.";
   });
 }

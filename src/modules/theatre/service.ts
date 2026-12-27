@@ -21,7 +21,7 @@ import { getDb } from "@/server/db/client";
 import { lock, refusedBy } from "@/server/db/lock";
 import { nextNumber } from "@/server/db/number";
 
-import { ANAESTHESIA_LABEL, DOCTOR_ROLES, leaveBlockers, needsAnaesthetist, packagePeriod, startBlockers, TEAM_ROLES, type TeamRole } from "./policy";
+import { ANAESTHESIA_LABEL, DOCTOR_ROLES, isSide, leaveBlockers, needsAnaesthetist, packagePeriod, startBlockers, surgeryNames, TEAM_ROLES, type TeamRole } from "./policy";
 
 type Tx = Prisma.TransactionClient;
 const uuid = (value: string) => /^[0-9a-f-]{36}$/i.test(value);
@@ -125,7 +125,7 @@ const theatresOf = (branchId: string, db: Tx = getDb()) => db.location.findMany(
 const row = {
   id: true, number: true, patientId: true, theatreId: true, scheduledStart: true, scheduledEnd: true, startedAt: true, finishedAt: true, status: true,
   diagnosis: true, anaesthesia: true, changeReason: true, isReturnToTheatre: true, theatre: { select: { name: true } }, department: { select: { name: true } },
-  surgeryBookingProcedures: { select: { surgery: { select: { service: { select: { name: true } } } } }, orderBy: { id: "asc" } },
+  surgeryBookingProcedures: { select: { side: true, surgery: { select: { service: { select: { name: true } } } } }, orderBy: { id: "asc" } },
   surgeryTeamMembers: { select: { role: true, user: { select: { name: true } } }, orderBy: { id: "asc" } },
 } satisfies Prisma.SurgeryBookingSelect;
 
@@ -133,7 +133,7 @@ async function named(actor: Actor, rows: Prisma.SurgeryBookingGetPayload<{ selec
   const labels = await patientLabels(actor, rows.map((r) => r.patientId));
   const people = (r: (typeof rows)[number], role: TeamRole) => r.surgeryTeamMembers.filter((m) => m.role === role).map((m) => m.user.name).join(", ");
   return rows.map((r) => ({
-    ...r, patient: labels.get(r.patientId) ?? null, surgeries: r.surgeryBookingProcedures.map((p) => p.surgery.service.name).join(", "),
+    ...r, patient: labels.get(r.patientId) ?? null, surgeries: surgeryNames(r.surgeryBookingProcedures),
     surgeon: people(r, "SURGEON"), anaesthetist: people(r, "ANAESTHETIST"),
   }));
 }
@@ -280,6 +280,8 @@ export interface NewBooking extends When {
   visitId: string;
   departmentId: string;
   surgeryIds: string[];
+  /** Left, right, both or not applicable, for each surgery. */
+  sides: Record<string, string>;
   team: { userId: string; role: string }[];
   diagnosis: string;
   anaesthesia: string;
@@ -390,6 +392,11 @@ async function shiftPackage(tx: Tx, b: Booking, surgeryAt: Date) {
   await tx.patientPackage.update({ where: { id: given.id }, data: { ...packagePeriod(given.package, b.scheduledStart, surgeryAt), version: { increment: 1 } } });
 }
 
+function sideOf(value: unknown) {
+  if (!isSide(value)) throw new Invalid("Choose the side of each surgery: left, right, both or not applicable.");
+  return value;
+}
+
 export async function createBooking(actor: Actor, input: NewBooking) {
   if (!uuid(input.requestKey)) throw new Invalid("Reload the page and try again.");
   const visit = await bookableVisit(actor, input.visitId);
@@ -403,6 +410,7 @@ export async function createBooking(actor: Actor, input: NewBooking) {
   const surgeryIds = [...new Set(input.surgeryIds)];
   const surgeries = surgeryIds.length && surgeryIds.every(uuid) ? await getDb().surgery.count({ where: { id: { in: surgeryIds }, isActive: true, service: { isActive: true } } }) : 0;
   if (!surgeryIds.length || surgeries !== surgeryIds.length) throw new Invalid("Choose at least one surgery from the list.");
+  const chosen = surgeryIds.map((surgeryId) => ({ surgeryId, side: sideOf(input.sides[surgeryId]) }));
 
   const requestKey = `${actor.userId}:${input.requestKey}`;
   return getDb().$transaction(async (tx) => {
@@ -415,7 +423,7 @@ export async function createBooking(actor: Actor, input: NewBooking) {
       data: {
         number: await nextNumber(tx, visit.branchId, "OTB"), patientId: visit.patientId, visitId: visit.id, admissionId, branchId: visit.branchId, departmentId: input.departmentId,
         theatreId: input.theatreId, ...period, diagnosis, anaesthesia, isReturnToTheatre: await returning(tx, admissionId), requestKey, createdById: actor.userId,
-        surgeryBookingProcedures: { create: surgeryIds.map((surgeryId) => ({ surgeryId })) }, surgeryTeamMembers: { create: team },
+        surgeryBookingProcedures: { create: chosen }, surgeryTeamMembers: { create: team },
       }, include: booking,
     }));
     await planCare(tx, actor, made);
@@ -478,16 +486,32 @@ export async function setTeamMember(actor: Actor, id: string, input: { memberId?
 }
 
 /** A further surgery, before or during the operation. Consent given earlier does not cover it. */
-export async function addSurgery(actor: Actor, id: string, input: { surgeryId: string; version: number }) {
+export async function addSurgery(actor: Actor, id: string, input: { surgeryId: string; side: string; version: number }) {
   await writable(actor, id, ["SURGEON"]);
+  const side = sideOf(input.side);
   await getDb().$transaction(async (tx) => {
     const b = await held(tx, id, ["BOOKED", "IN_THEATRE"], input.version);
     if (b.finishedAt) throw new Invalid("The surgery is finished.");
     const surgery = uuid(input.surgeryId) ? await tx.surgery.findFirst({ where: { id: input.surgeryId, isActive: true, service: { isActive: true } } }) : null;
     if (!surgery) throw new Invalid("Choose a surgery from the list.");
     if (b.surgeryBookingProcedures.some((p) => p.surgeryId === surgery.id)) throw new Invalid("That surgery is already on the booking.");
-    await tx.surgeryBookingProcedure.create({ data: { bookingId: id, surgeryId: surgery.id } });
+    await tx.surgeryBookingProcedure.create({ data: { bookingId: id, surgeryId: surgery.id, side } });
     await save(tx, actor, "surgery_added", b, {}, { surgeryId: surgery.id });
+  });
+}
+
+/** Corrects the side before the first checklist. The consent already given named the old side, so a new one is needed. */
+export async function setSide(actor: Actor, id: string, input: { procedureId: string; side: string; version: number }) {
+  await writable(actor, id, ["SURGEON"]);
+  const side = sideOf(input.side);
+  await getDb().$transaction(async (tx) => {
+    const b = await held(tx, id, ["BOOKED"], input.version);
+    const row = b.surgeryBookingProcedures.find((p) => p.id === input.procedureId);
+    if (!row) throw new Invalid("Reload the page and try again.");
+    if (row.side === side) throw new Invalid("That is already the side.");
+    if (row.side && await tx.safetyChecklist.count({ where: { bookingId: id } })) throw new Invalid("The safety checklist has confirmed this side. Cancel this booking and make a new one.");
+    await tx.surgeryBookingProcedure.update({ where: { id: row.id }, data: { side, sideChangedAt: new Date() } });
+    await save(tx, actor, "side", b, {}, { procedureId: row.id });
   });
 }
 
@@ -520,7 +544,7 @@ export async function joinAdmission(actor: Actor, id: string, version: number) {
 /** What has been done for a booking, in the form the rules in policy.ts take. */
 export async function readinessOf(db: Tx, b: Booking) {
   const [consents, checks, records, sheet] = [
-    await db.procedureConsent.findMany({ where: { bookingId: b.id }, select: { id: true, kind: true } }),
+    await db.procedureConsent.findMany({ where: { bookingId: b.id }, select: { id: true, kind: true, createdAt: true } }),
     await db.safetyChecklist.findMany({ where: { bookingId: b.id }, select: { stage: true } }),
     await db.clinicalRecord.findMany({
       where: { surgeryBookingId: b.id, type: { in: ["PRE_ANAESTHESIA", "THEATRE_NOTE"] } },
@@ -533,7 +557,8 @@ export async function readinessOf(db: Tx, b: Booking) {
     anaesthesia: b.anaesthesia,
     fitness: signed("PRE_ANAESTHESIA")?.outcome ?? null,
     // IDs grow with time: a consent older than a surgery added later does not cover it.
-    surgeryConsent: b.surgeryBookingProcedures.every((p) => consents.some((c) => c.kind === "SURGERY" && c.id > p.id)),
+    sides: b.surgeryBookingProcedures.every((p) => p.side),
+    surgeryConsent: b.surgeryBookingProcedures.every((p) => consents.some((c) => c.kind === "SURGERY" && c.id > p.id && (!p.sideChangedAt || c.createdAt > p.sideChangedAt))),
     anaesthesiaConsent: consents.some((c) => c.kind === "ANAESTHESIA"),
     stages: checks.map((c) => c.stage),
     noteSigned: !!signed("THEATRE_NOTE"), recordSigned: !!sheet?.signedAt && !!sheet.fitToLeaveAt,

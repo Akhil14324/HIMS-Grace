@@ -604,9 +604,40 @@ model InsuranceClaim {
   account         PatientAccount @relation("InsuranceClaimAccount", fields: [accountId], references: [id], onDelete: Restrict)
   payer           Payer          @relation("InsuranceClaimPayer", fields: [payerId], references: [id], onDelete: Restrict)
 
+  claimEnhancements ClaimEnhancement[] @relation("ClaimEnhancementClaim")
+
   @@index([accountId])
   @@index([status])
   @@map("insurance_claim")
+}
+
+enum EnhancementStatus {
+  REQUESTED
+  APPROVED
+  REJECTED
+}
+
+/// More money asked of the payer during a stay. What is approved is added to the claim's approved amount.
+model ClaimEnhancement {
+  id              String            @id @default(uuid(7)) @db.Uuid
+  claimId         String            @db.Uuid
+  status          EnhancementStatus @default(REQUESTED)
+  requestedAmount Decimal           @db.Decimal(12, 2)
+  approvedAmount  Decimal?          @db.Decimal(12, 2)
+  approvalNumber  String?
+  reason          String
+  answer          String?
+  requestKey      String            @unique
+  version         Int               @default(1)
+  updatedAt       DateTime          @updatedAt @db.Timestamptz(3)
+  updatedById     String?           @db.Uuid
+  createdAt       DateTime          @default(now()) @db.Timestamptz(3)
+  createdById     String?           @db.Uuid
+  claim           InsuranceClaim    @relation("ClaimEnhancementClaim", fields: [claimId], references: [id], onDelete: Restrict)
+
+  @@unique([claimId], map: "claim_enhancement_one_open", where: raw("(status = 'REQUESTED'::\"EnhancementStatus\")"))
+  @@index([claimId])
+  @@map("claim_enhancement")
 }
 
 model Estimate {

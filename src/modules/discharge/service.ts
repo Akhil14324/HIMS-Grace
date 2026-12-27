@@ -24,6 +24,7 @@ import { settingOf } from "@/modules/settings/service";
 import { getDb } from "@/server/db/client";
 import { refusedBy } from "@/server/db/lock";
 
+import { begun, onlyReportMissing } from "./summary";
 import { localTime, NINE_HEADINGS, STEP_KEYS, STEPS, type Step } from "./policy";
 
 export * from "./summary";
@@ -41,13 +42,14 @@ export interface Progress { steps: StepState[]; owes: Amount; due: Amount; /** T
   billed: boolean; override: boolean }
 
 /** Every step of several admissions, worked out from the records. The number of questions does not grow with the list. */
-export async function progressOf(admissions: { id: string; visitId: string; accountId: string; dischargeDecidedAt: Date | null }[], db: Tx = getDb()): Promise<Map<string, Progress>> {
+export async function progressOf(admissions: { id: string; branchId: string; visitId: string; accountId: string; dischargeDecidedAt: Date | null }[], db: Tx = getDb()): Promise<Map<string, Progress>> {
   const ids = admissions.map((a) => a.id);
   const visitId = { in: admissions.map((a) => a.visitId) };
   const accountId = { in: admissions.map((a) => a.accountId) };
   // One after another: inside a transaction there is only one connection.
   const clearances = await db.dischargeClearance.findMany({ where: { admissionId: { in: ids } } });
-  const tests = await db.serviceRequest.findMany({ where: { visitId, status: { in: ["ROUTED", "UNROUTED"] } }, select: { visitId: true, service: { select: { name: true } } } });
+  const tests = await db.serviceRequest.findMany({ where: { visitId, status: { in: ["ROUTED", "UNROUTED"] } }, select: { visitId: true, service: { select: { name: true } }, ...begun } });
+  const mayWait = admissions.length > 0 && await settingOf("beds.leaveWithPendingReports", { branchId: admissions[0].branchId }, db);
   const operations = await db.surgeryBooking.groupBy({ by: ["visitId"], where: { visitId, status: { in: ["BOOKED", "IN_THEATRE", "RECOVERY"] } }, _count: true });
   const requests = await db.medicineRequest.groupBy({ by: ["visitId"], where: { visitId, status: { in: ["REQUESTED", "PART_ISSUED", "ISSUED"] } }, _count: true });
   const issues = await db.pharmacySale.groupBy({ by: ["accountId"], where: { accountId, medicineRequestId: { not: null } }, _max: { createdAt: true } });
@@ -59,7 +61,10 @@ export async function progressOf(admissions: { id: string; visitId: string; acco
 
   return new Map(admissions.map((a) => {
     const row = (step: Step) => clearances.find((c) => c.admissionId === a.id && c.step === step);
-    const open = tests.filter((t) => t.visitId === a.visitId);
+    const unfinished = tests.filter((t) => t.visitId === a.visitId);
+    const open = unfinished.filter((t) => !mayWait || !onlyReportMissing(t));
+    const names = (rows: typeof tests) => [...new Set(rows.map((t) => t.service.name))];
+    const awaited = names(unfinished.filter((t) => !open.includes(t)));
     const theatre = operations.find((o) => o.visitId === a.visitId)?._count ?? 0;
     const asked = requests.find((r) => r.visitId === a.visitId)?._count ?? 0;
     const lastIssue = issues.find((i) => i.accountId === a.accountId)?._max.createdAt;
@@ -74,13 +79,13 @@ export async function progressOf(admissions: { id: string; visitId: string; acco
     const issued = !!row("BILL")?.doneAt && rest.lte(0);
     const states: Record<Step, [boolean, string]> = {
       MEDICINES: [!asked && checked, asked ? `${asked} request${asked > 1 ? "s" : ""} to the pharmacy still open` : checked ? "" : "A nurse has to confirm that nothing unused is left"],
-      TESTS: [!open.length && !theatre, [...new Set(open.map((t) => t.service.name)), ...(theatre ? ["an operation"] : [])].join(", ")],
+      TESTS: [!open.length && !theatre, [...names(open), ...(theatre ? ["an operation"] : [])].join(", ")],
       SUMMARY: [!!row("SUMMARY")?.doneAt, draft ? "Written, not signed" : "Not signed"],
       BILL: [issued && owes.lte(due), !issued ? (row("BILL")?.doneAt ? "Something was charged after the final bill" : "Final bill not issued") : "Waiting for payment"],
       ROOM: [!!row("ROOM")?.doneAt, "Belongings, lines and room to be checked"],
     };
     return [a.id, {
-      steps: STEP_KEYS.map((step) => ({ step, label: STEPS[step], done: states[step][0], detail: states[step][0] ? "" : states[step][1], delayReason: row(step)?.delayReason ?? null })),
+      steps: STEP_KEYS.map((step) => ({ step, label: STEPS[step], done: states[step][0], detail: !states[step][0] ? states[step][1] : step === "TESTS" && awaited.length ? `Reports still to come: ${awaited.join(", ")}` : "", delayReason: row(step)?.delayReason ?? null })),
       owes, due, billed: issued, override: mine.some((x) => x.kind === "DISCHARGE_OVERRIDE" && !!a.dischargeDecidedAt && x.createdAt >= a.dischargeDecidedAt),
     }];
   }));
@@ -392,7 +397,7 @@ export async function dischargesInProgress(actor: Actor, branchId: string) {
   const rows = await getDb().admission.findMany({
     where: { AND: [admissionWhere(access), { branchId, dischargeDecidedAt: { not: null }, OR: [{ status: "ADMITTED" }, { dischargedAt: { gte: today } }] }] },
     select: {
-      id: true, number: true, patientId: true, visitId: true, accountId: true, status: true, dischargeDecidedAt: true, dischargedAt: true, mainDoctor: { select: { name: true } },
+      id: true, number: true, branchId: true, patientId: true, visitId: true, accountId: true, status: true, dischargeDecidedAt: true, dischargedAt: true, mainDoctor: { select: { name: true } },
       bedStays: { orderBy: { fromAt: "desc" }, take: 1, select: { bed: { select: { code: true, location: { select: { name: true } } } } } },
     }, orderBy: { dischargeDecidedAt: "asc" }, take: 100,
   });

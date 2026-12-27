@@ -17,6 +17,14 @@ enum AnaesthesiaType {
   SEDATION
 }
 
+/// Where on the body, so that nobody operates on the wrong side.
+enum SurgerySide {
+  LEFT
+  RIGHT
+  BOTH
+  NOT_APPLICABLE
+}
+
 enum ConsentKind {
   SURGERY
   ANAESTHESIA
@@ -97,11 +105,15 @@ model SurgeryBooking {
 }
 
 model SurgeryBookingProcedure {
-  id        String         @id @default(uuid(7)) @db.Uuid
-  bookingId String         @db.Uuid
-  surgeryId String         @db.Uuid
-  booking   SurgeryBooking @relation("SurgeryBookingProcedureBooking", fields: [bookingId], references: [id], onDelete: Restrict)
-  surgery   Surgery        @relation("SurgeryBookingProcedureSurgery", fields: [surgeryId], references: [id], onDelete: Restrict)
+  id            String         @id @default(uuid(7)) @db.Uuid
+  bookingId     String         @db.Uuid
+  surgeryId     String         @db.Uuid
+  /// Empty only on bookings made before sides were asked.
+  side          SurgerySide?
+  /// A consent given before this moment does not count.
+  sideChangedAt DateTime?      @db.Timestamptz(3)
+  booking       SurgeryBooking @relation("SurgeryBookingProcedureBooking", fields: [bookingId], references: [id], onDelete: Restrict)
+  surgery       Surgery        @relation("SurgeryBookingProcedureSurgery", fields: [surgeryId], references: [id], onDelete: Restrict)
 
   @@unique([bookingId, surgeryId])
   @@map("surgery_booking_procedure")

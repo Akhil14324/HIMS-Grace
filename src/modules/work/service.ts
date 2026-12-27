@@ -17,6 +17,7 @@ import { encounterInReach, visitInReach } from "@/modules/care/service";
 import { announce } from "@/modules/events/service";
 import { patientLabels, patientWorkState } from "@/modules/patients/service";
 import { pricesOf } from "@/modules/pricing/service";
+import { scanCautions } from "@/modules/results/cautions";
 import { settingOf } from "@/modules/settings/service";
 import { doctorsIn } from "@/modules/users/service";
 import { getDb } from "@/server/db/client";
@@ -81,6 +82,8 @@ export interface NewRequest {
   patientId?: string;
   branchId?: string;
   departmentId?: string;
+  /** The warnings before a scan were read. */
+  cautionSeen?: boolean;
 }
 
 interface Origin {
@@ -244,6 +247,20 @@ async function openRecord(tx: Prisma.TransactionClient, patientId: string, now: 
   return state;
 }
 
+/** The person was not told yet of something that may speak against the scan. */
+export class ScanCaution extends Invalid {}
+
+const isScan = (wanted: { service: { category: string } }[]) => wanted.some((w) => groupOf(w.service.category) === "SCAN");
+
+/** A warning that cannot be passed over: whoever orders says that it was considered. */
+async function refuseUnseenCautions(tx: Prisma.TransactionClient, actor: Actor, patientId: string) {
+  const cautions = await scanCautions(patientId, undefined, tx);
+  if (!cautions.length) return;
+  throw new ScanCaution(permits(actor, "clinical-history", "read")
+    ? `Before ordering a scan: ${cautions.map((c) => c.text).join(" ")} Nothing was sent.`
+    : "An earlier scan had a safety warning. Ask the doctor before ordering this one. Nothing was sent.");
+}
+
 /** Saves by itself, or as part of the caller's transaction when one is given. */
 export async function raiseRequest(actor: Actor, input: NewRequest, given?: Prisma.TransactionClient) {
   const origin = await originFor(actor, input);
@@ -258,6 +275,8 @@ export async function raiseRequest(actor: Actor, input: NewRequest, given?: Pris
     if (repeated) return { ...repeated, repeated: true };
     const now = new Date();
     const { insured } = await openRecord(tx, origin.patientId, now);
+    // At a counter nobody orders anything; radiology is shown the warning before the scan.
+    if (!atCounter && !input.cautionSeen && isScan([wanted])) await refuseUnseenCautions(tx, actor, origin.patientId);
     return { ...await createRequest(tx, actor, origin, wanted, { idempotencyKey, orderedById, now, insured, charge: input.charge }), repeated: false };
   };
   return given ? save(given) : getDb().$transaction(save);
@@ -271,6 +290,8 @@ export interface NewRequests {
   orderedById?: string;
   /** Send although the same test was asked for in the last 24 hours. */
   repeatAnyway?: boolean;
+  /** The warnings before a scan were read. */
+  cautionSeen?: boolean;
 }
 
 /** The person was not told yet that the same test was asked for in the last 24 hours. */
@@ -304,6 +325,7 @@ export async function raiseRequests(actor: Actor, input: NewRequests) {
         throw new AskedBefore(`Already asked for in the last 24 hours: ${earlier.map((e) => `${e.service.name} (${e.number})`).join(", ")}. Nothing was sent.`);
       }
     }
+    if (!input.cautionSeen && isScan(wanted)) await refuseUnseenCautions(tx, actor, origin.patientId);
     const made = [];
     for (const item of wanted) {
       made.push(await createRequest(tx, actor, origin, item, { idempotencyKey: key + item.service.id, orderedById, now, insured }));

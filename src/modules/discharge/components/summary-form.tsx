@@ -14,13 +14,15 @@ import { DECISION_LABEL, NOT_AFTER_DEATH, OUTCOME_LABEL, SUMMARY_FIELDS, type De
 import type { Report, SummaryContent } from "../summary";
 
 /** The whole summary on one page. What was typed stays when something is refused. */
-export function SummaryForm({ admissionId, initial, reports, choices, version, correcting, reason }: {
+export function SummaryForm({ admissionId, initial, reports, choices, version, correcting, gone, reason }: {
   admissionId: string;
   initial: SummaryContent;
   reports: Report[];
   choices: MedicineChoices;
   version: number;
   correcting: boolean;
+  /** The patient has left. */
+  gone: boolean;
   reason: string;
 }) {
   const [content, setContent] = useState(initial);
@@ -51,7 +53,9 @@ export function SummaryForm({ admissionId, initial, reports, choices, version, c
             ))}
           </fieldset>
         )}
+        {!!content.awaited?.length && <p className="text-sm">Reports still to come, named on the summary: <span className="font-medium">{content.awaited.join(", ")}</span></p>}
         {part("findings", "diagnosis", "icdCode", "procedures")}
+        {!!content.implants?.length && <div className="text-sm"><p className="font-medium">Implants, from the signed theatre note</p><ul>{content.implants.map((i) => <li key={i}>{i}</li>)}</ul></div>}
       </CardContent></Card>
       <Card><CardHeader><CardTitle>Treatment, and how the patient leaves</CardTitle></CardHeader><CardContent className="flex flex-col gap-3">
         {part("course", "treatment", "condition")}
@@ -88,7 +92,7 @@ export function SummaryForm({ admissionId, initial, reports, choices, version, c
         </CardContent></Card>
       )}
       <Card><CardHeader><CardTitle>{died ? "Other" : "Advice"}</CardTitle></CardHeader><CardContent className="flex flex-col gap-3">
-        {died ? part("delivery") : part("advice", "diet", "review", "urgentHelp", "delivery")}
+        {died ? part("delivery") : <>{part("advice", "diet", "review")}<TextField label="Day to come back" type="date" value={content.reviewOn ?? ""} disabled={gone} onChange={(e) => set({ reviewOn: e.target.value })} className="w-40" /><p className="text-sm text-muted-foreground">{gone ? "The patient has left. Reception changes the appointment." : "Reception finds this day among the check-ups to book."}</p>{part("urgentHelp", "delivery")}</>}
         {correcting && <TextField label="Reason for the correction *" name="reason" required defaultValue={reason} maxLength={300} className="w-96 max-w-full" />}
         <div className="flex flex-wrap items-center gap-3">
           <Button type="submit" size="sm" variant="outline" disabled={pending}>Save draft</Button>

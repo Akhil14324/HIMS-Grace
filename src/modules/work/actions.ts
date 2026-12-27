@@ -23,12 +23,14 @@ export interface OrderState extends ActionState {
   nextKey?: string;
   /** The same test was asked for lately: the person may send it anyway. */
   repeated?: boolean;
+  /** There is a warning before a scan: the person may go on after reading it. */
+  caution?: boolean;
 }
 
 /** Sends the tests chosen on the order form, all at once. `items` is a JSON list. */
 export async function sendOrders(form: FormData): Promise<OrderState> {
   let nextKey: string | undefined;
-  let repeated = false;
+  let repeated = false, caution = false;
   const state = await runAction(form, async (actor, f) => {
     let items: unknown;
     try {
@@ -37,7 +39,7 @@ export async function sendOrders(form: FormData): Promise<OrderState> {
     if (!Array.isArray(items)) throw new Invalid("Reload the page and try again.");
     try {
       const sent = await work.raiseRequests(actor, {
-        encounterId: f("encounterId"), key: f("key"), orderedById: f("orderedById") || undefined, repeatAnyway: f("repeatAnyway") === "on",
+        encounterId: f("encounterId"), key: f("key"), orderedById: f("orderedById") || undefined, repeatAnyway: f("repeatAnyway") === "on", cautionSeen: f("cautionSeen") === "on",
         items: items.map((i: Record<string, unknown>) => ({ serviceId: String(i.serviceId ?? ""), priority: f("priority"), note: f("note"), quantity: Number(i.quantity) })),
       });
       nextKey = randomUUID();
@@ -45,13 +47,15 @@ export async function sendOrders(form: FormData): Promise<OrderState> {
       const said = sent.length === 1 ? `Request ${sent[0].number} raised.` : `${sent.length} requests raised: ${sent.map((r) => r.number).join(", ")}.`;
       return waiting.length ? `${said} No department can perform ${waiting.join(", ")} yet. An administrator has to set that up.` : said;
     } catch (error) {
-      repeated = error instanceof work.AskedBefore;
+      // An answer already given stays on the form while the other question is asked.
+      repeated = error instanceof work.AskedBefore || f("repeatAnyway") === "on";
+      caution = error instanceof work.ScanCaution || f("cautionSeen") === "on";
       throw error;
     }
   });
   const id = form.get("encounterId");
   if (typeof id === "string" && /^[0-9a-f-]{36}$/i.test(id)) revalidatePath(`/opd/encounters/${id}`);
-  return { ...state, nextKey, repeated };
+  return { ...state, nextKey, repeated, caution };
 }
 
 /** For the order form, while typing. */

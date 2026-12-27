@@ -15,7 +15,8 @@ import * as actions from "@/modules/theatre/actions";
 import { laboratoryTests, papersOf, specimensOf } from "@/modules/theatre/clinical";
 import { StatusBadge } from "@/modules/theatre/components/lists";
 import { AnaesthesiaSheet, Assessment, Checklist, Consents, ItemsUsed, Section, Specimens, TheatreNote } from "@/modules/theatre/components/papers";
-import { ANAESTHESIA_LABEL, DOCTOR_ROLES, leaveBlockers, needsAnaesthetist, startBlockers, TEAM_ROLES, type TeamRole } from "@/modules/theatre/policy";
+import { SideField } from "@/modules/theatre/components/booking-form";
+import { ANAESTHESIA_LABEL, DOCTOR_ROLES, leaveBlockers, needsAnaesthetist, SIDE_LABEL, startBlockers, surgeryNames, TEAM_ROLES, type TeamRole } from "@/modules/theatre/policy";
 import { changeChoices, getBooking, mayOpenTheatre, theatreStock } from "@/modules/theatre/service";
 import { VitalsCard } from "@/modules/vitals/components/vitals-card";
 import type { VitalKey } from "@/modules/vitals/policy";
@@ -38,7 +39,7 @@ export default async function BookingPage({ params }: PageProps<"/operation-thea
   ]);
   const zone = b.branch.timezone, hidden = { id, version: b.version };
   const starts = localParts(b.scheduledStart, zone), minutes = Math.round((b.scheduledEnd.getTime() - b.scheduledStart.getTime()) / 60_000);
-  const surgeries = b.surgeryBookingProcedures.map((p) => p.surgery.service.name).join(", ");
+  const surgeries = surgeryNames(b.surgeryBookingProcedures);
   const props = { b, papers, me: actor.userId };
   const allergies = patient?.history?.allergies ?? [];
   const missing = startBlockers(papers.readiness), always = startBlockers(papers.readiness, true), leaving = leaveBlockers(papers.readiness);
@@ -84,6 +85,15 @@ export default async function BookingPage({ params }: PageProps<"/operation-thea
         </dl>
         {b.isReturnToTheatre && <p>Return to theatre: this admission had a surgery before.</p>}
         {!!b.alsoBooked.length && <p>Also booked elsewhere at this time: {b.alsoBooked.join(", ")}.</p>}
+        <ul aria-label="Surgeries">{b.surgeryBookingProcedures.map((p) => (
+          <li key={p.id}>
+            <span className="font-medium">{p.surgery.service.name}</span> · side: {p.side ? SIDE_LABEL[p.side].toLowerCase() : "not written"}
+            {b.status === "BOOKED" && b.works.roles.includes("SURGEON") && (!p.side || !stages.length) && (
+              <details open={!p.side}><summary className="w-fit cursor-pointer underline">{p.side ? "Correct the side" : "Write the side"}</summary>
+                <ActionForm action={actions.setSide} hidden={{ ...hidden, procedureId: p.id }} submit="Save side" variant="outline" keep className="mt-2 flex flex-wrap items-end gap-2"><SideField name="side" value={p.side ?? ""} /></ActionForm></details>
+            )}
+          </li>
+        ))}</ul>
         <ul aria-label="Team">{b.surgeryTeamMembers.map((m) => <li key={m.id}>{TEAM_ROLES[m.role as TeamRole]}: {m.user.name}</li>)}</ul>
         {choices && (
           <div className="flex flex-col gap-2">
@@ -109,6 +119,7 @@ export default async function BookingPage({ params }: PageProps<"/operation-thea
                 {b.works.roles.includes("SURGEON") && (
                   <ActionForm action={actions.addSurgery} hidden={hidden} submit="Add surgery" variant="outline">
                     <SelectField label="Further surgery" name="surgeryId" required defaultValue=""><option value="" disabled>Choose…</option>{choices.surgeries.filter((s) => !b.surgeryBookingProcedures.some((p) => p.surgeryId === s.id)).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</SelectField>
+                    <SideField name="side" />
                   </ActionForm>
                 )}
               </div></details>

@@ -8,6 +8,7 @@ import { requireActor } from "@/modules/access/current";
 import { permits } from "@/modules/access/service";
 
 import * as consent from "./consent";
+import * as documents from "./documents";
 import * as merge from "./merge";
 import type { Match } from "./repository";
 import * as patients from "./service";
@@ -188,4 +189,12 @@ export type Directory = Awaited<ReturnType<typeof patients.browsePatients>>;
 /** A server action rather than a URL, so that names and numbers never appear in addresses or logs. */
 export async function browsePatients(filters: Directory["filters"], page: number): Promise<Directory> {
   return patients.browsePatients(await requireActor(), filters, page);
+}
+
+export async function addDocument(_: ActionState, form: FormData) {
+  return change(form, async (actor, f) => { await documents.addDocument(actor, f("patientId"), { title: f("title"), date: f("date"), file: form.get("file") }); return "Paper added."; });
+}
+
+export async function removeDocument(_: ActionState, form: FormData) {
+  return change(form, async (actor, f) => { await documents.removeDocument(actor, f("documentId"), f("reason")); return "Paper removed."; });
 }

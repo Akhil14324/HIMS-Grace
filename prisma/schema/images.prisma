@@ -1,9 +1,10 @@
-// Pictures kept in the database: logos, signatures and scans saved as JPEG or PNG.
+// Files kept in the database: logos, signatures and scans as JPEG or PNG, and papers patients bring, also as PDF.
 
 enum ImageKind {
   LOGO
   SIGNATURE
   SCAN
+  DOCUMENT
 }
 
 /// Never changed or deleted. A wrong or replaced picture is withdrawn, because signed papers may show it.
@@ -13,6 +14,11 @@ model StoredImage {
   hospitalId       String?         @db.Uuid
   userId           String?         @db.Uuid
   serviceRequestId String?         @db.Uuid
+  /// A paper the patient brought: whose it is, what it is and the date on it.
+  patientId        String?         @db.Uuid
+  branchId         String?         @db.Uuid
+  title            String?
+  documentDate     DateTime?       @db.Date
   contentType      String
   bytes            Bytes
   withdrawnAt      DateTime?       @db.Timestamptz(3)
@@ -24,6 +30,10 @@ model StoredImage {
   user             User?           @relation("StoredImageUser", fields: [userId], references: [id], onDelete: Restrict)
   serviceRequest   ServiceRequest? @relation("StoredImageServiceRequest", fields: [serviceRequestId], references: [id], onDelete: Restrict)
 
+  patient Patient? @relation("StoredImagePatient", fields: [patientId], references: [id], onDelete: Restrict)
+  branch  Branch?  @relation("StoredImageBranch", fields: [branchId], references: [id], onDelete: Restrict)
+
+  @@index([patientId])
   @@index([hospitalId])
   @@index([userId])
   @@index([serviceRequestId])

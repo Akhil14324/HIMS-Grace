@@ -105,11 +105,11 @@ export async function orderChoices(actor: Actor, id: string) {
 const isDoctor = (actor: Actor) => actor.grants.some((g) => g.role === "DOCTOR");
 
 /** Orders a test from the admission. A nurse names the patient's doctor who asked for it. */
-export async function orderService(actor: Actor, id: string, input: { serviceId: string; priority: string; note: string; orderedById: string; key: string }) {
+export async function orderService(actor: Actor, id: string, input: { serviceId: string; priority: string; note: string; orderedById: string; key: string; cautionSeen?: boolean }) {
   const admission = await writableAdmission(actor, id);
   if (!isDoctor(actor) && !(input.orderedById && [admission.mainDoctorId, admission.secondDoctorId].includes(input.orderedById))) throw new Invalid("Choose the doctor who asked for it.");
   return raiseRequest(actor, {
-    encounterId: admission.encounterId!, serviceId: input.serviceId, priority: input.priority, note: input.note, key: input.key, orderedById: isDoctor(actor) ? undefined : input.orderedById,
+    encounterId: admission.encounterId!, serviceId: input.serviceId, priority: input.priority, note: input.note, key: input.key, cautionSeen: input.cautionSeen, orderedById: isDoctor(actor) ? undefined : input.orderedById,
   });
 }
 

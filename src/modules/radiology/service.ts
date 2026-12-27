@@ -21,8 +21,10 @@ import { ageText, type RadiologyContent } from "@/modules/results/policy";
 import {
   by, departmentsOf, findOrders, lockOrder, orderOf, requireNotice, requireOpen, reportOfRequest, resultsOf, saved, SERVICE, signReport, uuid, type Hit, type Order,
 } from "@/modules/results/service";
+import { scanCautions } from "@/modules/results/cautions";
 import { settingOf } from "@/modules/settings/service";
 import { advanceRequest } from "@/modules/work/service";
+import { doctorsIn } from "@/modules/users/service";
 import { getDb } from "@/server/db/client";
 import { refusedBy } from "@/server/db/lock";
 import { nextNumber } from "@/server/db/number";
@@ -128,6 +130,12 @@ export async function findScanOrders(actor: Actor, branchId: string, query: stri
   }));
 }
 
+/** Doctors of the branch, any of whom may approve a scan after a "yes". */
+async function approversOf(order: Order) {
+  const departments = await getDb().department.findMany({ where: { branchId: order.branchId, isActive: true }, select: { id: true } });
+  return [...new Map((await doctorsIn(departments.map((d) => d.id))).map((d) => [d.id, d.name]))].map(([id, name]) => ({ id, name }));
+}
+
 const roomsOf = (order: Order) => getDb().location.findMany({
   where: { branchId: order.branchId, departmentId: order.destinationDepartmentId, type: "ROOM", isActive: true }, select: { id: true, name: true }, orderBy: { name: "asc" },
 });
@@ -141,7 +149,7 @@ export async function openScan(actor: Actor, requestId: string) {
   const record = request.clinicalRecords[0];
   const study = request.imagingStudy?.status === "CANCELLED" ? null : request.imagingStudy;
   const maySign = permits(actor, "result", "approve", { branchId: order.branchId, departmentId: order.destinationDepartmentId });
-  const [current, rooms, questions, diagnoses, templates, due, earlier] = await Promise.all([
+  const [current, rooms, questions, diagnoses, templates, due, earlier, cautions, needsDoctor, approvers] = await Promise.all([
     record ? currentOf(record.id) : { signed: null, draft: null, versions: [] },
     roomsOf(order),
     settingOf("radiology.safetyQuestions", { hospitalId: request.branch.hospitalId }),
@@ -152,6 +160,7 @@ export async function openScan(actor: Actor, requestId: string) {
     }) : [],
     ordersPaid([requestId]),
     resultsOf(actor, order.patient.mergedIntoId ?? order.patientId, 20),
+    scanCautions(order.patient.mergedIntoId ?? order.patientId, requestId), settingOf("radiology.yesNeedsDoctor", { hospitalId: request.branch.hospitalId }), approversOf(order),
   ]);
   await recordAudit({ ...by(actor), action: "radiology.order.open", outcome: "SUCCESS", entityType: "service_request", entityId: requestId, patientId: order.patientId, branchId: order.branchId });
   const field = (content: Prisma.JsonValue, name: string) => String((content as Record<string, unknown> | null)?.[name] ?? "");
@@ -160,7 +169,7 @@ export async function openScan(actor: Actor, requestId: string) {
   return {
     /** The next quarter of an hour, for a new booking. */
     nextSlot: new Date(Math.ceil(Date.now() / 900_000) * 900_000),
-    order, study, rooms, questions, diagnoses, maySign, age: ageOf(order, study?.performedAt ?? new Date()), recordId: record?.id ?? null, paymentDue: due.get(requestId)?.paid === false,
+    order, study, rooms, questions, cautions, needsDoctor, approvers, diagnoses, maySign, age: ageOf(order, study?.performedAt ?? new Date()), recordId: record?.id ?? null, paymentDue: due.get(requestId)?.paid === false,
     draft: current.draft, signed: current.signed, versions: current.versions, content: (reported?.content ?? null) as unknown as RadiologyContent | null,
     templates: own.length ? own : starterTemplates(order.service.name), pregnancy: order.service.category === PREGNANCY_SCAN,
     formF: request.pcpndtForm ? { ...request.pcpndtForm, content: request.pcpndtForm.content as unknown as FormF } : null,
@@ -259,11 +268,18 @@ export async function cancelBooking(actor: Actor, requestId: string, version: nu
   });
 }
 
-/** Refused without payment, without every safety answer, and for a pregnancy scan without a signed Form F. */
-export async function startScan(actor: Actor, requestId: string, input: { answers: Record<string, string>; remark?: string; version: number }) {
+/** Refused without payment, without every safety answer, after a "yes" that nobody explained or no doctor approved, and for a pregnancy scan without a signed Form F. */
+export async function startScan(actor: Actor, requestId: string, input: { answers: Record<string, string>; remark?: string; approvedById?: string; version: number }) {
   const order = await orderOf(actor, "radiology", requestId);
   const questions = await settingOf("radiology.safetyQuestions", { hospitalId: order.request.branch.hospitalId });
   if (questions.some((q) => input.answers[q] !== "yes" && input.answers[q] !== "no")) throw new Invalid("Answer every safety question.");
+  const yes = questions.filter((q) => input.answers[q] === "yes"), remark = input.remark?.trim().slice(0, 300) || null;
+  let approvedBy: { id: string; name: string } | undefined;
+  if (yes.length) {
+    if (!remark) throw new Invalid(`Answered yes: ${yes.join(" ")} Write why the scan may still be done.`);
+    approvedBy = (await approversOf(order)).find((d) => d.id === input.approvedById);
+    if (!approvedBy && await settingOf("radiology.yesNeedsDoctor", { hospitalId: order.request.branch.hospitalId })) throw new Invalid(`Answered yes: ${yes.join(" ")} Ask a doctor, and choose who approved the scan.`);
+  }
   await getDb().$transaction(async (tx) => {
     await lockOrder(tx, requestId);
     await requireOpen(tx, order.id);
@@ -276,7 +292,7 @@ export async function startScan(actor: Actor, requestId: string, input: { answer
     // A cancelled booking must not hold its room again.
     const room = study?.status === "BOOKED" ? {} : { roomId: null, scheduledStart: null, scheduledEnd: null };
     const row = await putStudy(tx, actor, order, study, {
-      ...room, status: "IN_PROGRESS", safetyAnswers: { answers: Object.fromEntries(questions.map((q) => [q, input.answers[q]])), remark: input.remark?.trim().slice(0, 300) || null },
+      ...room, status: "IN_PROGRESS", safetyAnswers: { answers: Object.fromEntries(questions.map((q) => [q, input.answers[q]])), remark, ...(approvedBy ? { approvedBy } : {}) },
     });
     await advanceRequest(tx, actor, requestId, { to: "IN_PROGRESS", departmentIds: [order.destinationDepartmentId] });
     await saved(tx, actor, "imaging.started", order, "imaging_study", row.id);

@@ -17,7 +17,7 @@ import { prescriptionsOf } from "@/modules/prescribing/service";
 import { Requests } from "@/modules/work/components/requests";
 import { listPatientRequests } from "@/modules/work/service";
 
-const TABS = [["overview", "Overview"], ["appointments", "Appointments"], ["visits", "Visits"], ["requests", "Service requests"], ["results", "Results"], ["prescriptions", "Prescriptions"], ["notes", "Notes"], ["bills", "Bills"]] as const;
+const TABS = [["overview", "Overview"], ["appointments", "Appointments"], ["visits", "Visits"], ["requests", "Service requests"], ["results", "Results"], ["papers", "Papers brought"], ["prescriptions", "Prescriptions"], ["notes", "Notes"], ["bills", "Bills"]] as const;
 
 export function PatientTabs({ id, current }: { id: string; current: (typeof TABS)[number][0] }) {
   return (

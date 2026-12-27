@@ -12,7 +12,7 @@ import { dateTimeIn, timeIn } from "@/modules/appointments/policy";
 
 import * as actions from "../actions";
 import { PRE_INDUCTION, type GivenMedicine, type Papers } from "../clinical";
-import { AIRWAY, ANAESTHESIA_LABEL, CONSENT_BY, CONSENTS, FITNESS, needsAnaesthetist, RISK_GRADES, STAGES, type TeamRole, type TheatreConsent } from "../policy";
+import { AIRWAY, ANAESTHESIA_LABEL, CONSENT_BY, CONSENTS, FITNESS, implantText, needsAnaesthetist, RISK_GRADES, STAGES, surgeryNames, type Implant, type TeamRole, type TheatreConsent } from "../policy";
 import type { getBooking } from "../service";
 
 export interface PaperProps { b: NonNullable<Awaited<ReturnType<typeof getBooking>>>; papers: Papers; me: string }
@@ -84,7 +84,7 @@ export function Assessment({ b, papers, me }: PaperProps) {
 
 export function Consents({ b, papers, guardians, minor }: PaperProps & { guardians: { id: string; name: string; relationship: string }[]; minor: boolean }) {
   const kinds = b.status === "CANCELLED" || b.status === "COMPLETED" ? [] : (Object.keys(CONSENTS) as TheatreConsent[]).filter((k) => has(b, ...CONSENT_BY[k]) && (k !== "ANAESTHESIA" || b.anaesthesia !== "NONE"));
-  const surgeries = b.surgeryBookingProcedures.map((p) => p.surgery.service.name).join(", ");
+  const surgeries = surgeryNames(b.surgeryBookingProcedures);
   return (
     <Section title="Consents">
       <ul className="divide-y" aria-label="Consents given">
@@ -177,7 +177,7 @@ export function AnaesthesiaSheet({ b, papers, now }: PaperProps & { now: string 
 
 export function TheatreNote({ b, papers, me }: PaperProps) {
   const paper = papers.note;
-  const implants = (c: Values) => (c.implants ?? []) as { name: string; batch: string }[];
+  const implants = (c: Values) => (c.implants ?? []) as Implant[];
   const started = b.status !== "BOOKED" && b.status !== "CANCELLED";
   return (
     <Section title="Theatre note" badge={paper.signed && <Badge variant="secondary">Signed</Badge>}>
@@ -189,10 +189,10 @@ export function TheatreNote({ b, papers, me }: PaperProps) {
             <div className="flex flex-wrap gap-3">
               <TextField label="First cut" name="firstCut" type="time" defaultValue={str(c.firstCut)} className="w-32" /><TextField label="Blood loss in ml" name="bloodLossMl" inputMode="numeric" defaultValue={str(c.bloodLossMl)} className="w-32" />
             </div>
-            <Area label="Procedure done" name="procedure" value={c.procedure ?? b.surgeryBookingProcedures.map((p) => p.surgery.service.name).join(", ")} /><Area label="Findings" name="findings" value={c.findings} rows={3} />
+            <Area label="Procedure done" name="procedure" value={c.procedure ?? surgeryNames(b.surgeryBookingProcedures)} /><Area label="Findings" name="findings" value={c.findings} rows={3} />
             <fieldset className="flex flex-col gap-2"><legend className="mb-1 font-medium">Implants, if any</legend>
-              {[...implants(c), { name: "", batch: "" }, { name: "", batch: "" }].map((m, i) => (
-                <div key={i} className="flex flex-wrap gap-2"><TextField label="Implant" name={`name${i}`} defaultValue={m.name} maxLength={200} className="w-64" /><TextField label="Batch number" name={`batch${i}`} defaultValue={m.batch} maxLength={100} className="w-40" /></div>
+              {[...implants(c), { name: "", batch: "" }, { name: "", batch: "" }].map((m: Implant, i) => (
+                <div key={i} className="flex flex-wrap gap-2"><TextField label="Implant" name={`name${i}`} defaultValue={m.name} maxLength={200} className="w-64" /><TextField label="Batch number" name={`batch${i}`} defaultValue={m.batch} maxLength={100} className="w-40" /><TextField label="Serial number" name={`serial${i}`} defaultValue={m.serial} maxLength={100} className="w-40" /></div>
               ))}</fieldset>
             <Area label="Specimen, if any" name="specimen" value={c.specimen} rows={1} /><Area label="Diagnosis after surgery" name="diagnosisAfter" value={c.diagnosisAfter ?? b.diagnosis} />
             <Area label="Plan after surgery" name="plan" value={c.plan} rows={3} />
@@ -204,7 +204,7 @@ export function TheatreNote({ b, papers, me }: PaperProps) {
 }
 export const noteFacts = (c: Values): [string, unknown][] => [
   ["Procedure done", c.procedure], ["First cut", c.firstCut], ["Findings", c.findings], ["Blood loss", c.bloodLossMl && `${c.bloodLossMl} ml`],
-  ["Implants", ((c.implants ?? []) as { name: string; batch: string }[]).map((i) => `${i.name}, batch ${i.batch}`).join("\n")], ["Specimen", c.specimen], ["Diagnosis after surgery", c.diagnosisAfter], ["Plan after surgery", c.plan],
+  ["Implants", ((c.implants ?? []) as Implant[]).map(implantText).join("\n")], ["Specimen", c.specimen], ["Diagnosis after surgery", c.diagnosisAfter], ["Plan after surgery", c.plan],
 ];
 
 export function Specimens({ b, tests, sent }: { b: PaperProps["b"]; tests: { id: string; name: string }[]; sent: { id: string; number: string; service: { name: string }; clinicalNote: string | null }[] }) {

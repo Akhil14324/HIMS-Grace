@@ -1,6 +1,25 @@
 # Progress
 
-## Waves 1 to 3 — every department of the core plan (2026-12-27; on a branch, not deployed)
+## Gaps found by walking one patient through (2026-12-27; on a branch, not deployed)
+
+A kidney stone was only the example: each of these concerns every specialty. `tests/db/real-life.test.ts` covers them.
+
+| Works | Changed by the hospital |
+| --- | --- |
+| Administrators add and change surgeries (`/administration/surgeries`); before, only the two demonstration ones could be booked | Super Admin, like all services |
+| Left, right, both or not applicable for each surgery, on the booking, consent, lists and prints. Correcting it needs a new consent, and is refused after the first checklist | |
+| A "yes" to a scan safety question needs a reason and a named doctor. Earlier warnings and implants are shown before the next scan is ordered and done | Whether a doctor is needed |
+| Implants, with batch and serial number, on the discharge summary | |
+| A patient may go home once the sample is taken or the scan done; the summary names the reports to come | Allowed or not |
+| Day to come back on the summary, found by Reception among the check-ups to book. Free check-ups counted from the discharge | Days (7) and visits (1) |
+| More money asked of an insurer during a stay, and the answer | |
+| Papers a patient brings, as PDF, JPEG or PNG up to 2.5 MB. Doctors, nurses and pharmacists open them; the front desk sees what it added; laboratory and radiology do not | |
+
+Limits: the technician writes which doctor approved a scan, the doctor does not sign in to do it; a warning before
+ordering comes from earlier scans and theatre notes here, not from typed conditions; no text messages (needs a paid service).
+Two migrations: `20261229000000_document_kind`, `20261229000100_real_life_gaps`. No role changes.
+
+## Waves 1 to 3 — every department of the core plan (2026-12-27; on the hosted demonstration)
 
 The owner approved the Wave 1 tables with the changes listed in [MODULE_DATA_SPEC.md](MODULE_DATA_SPEC.md) and
 asked for every module to be built, joined and tested.
@@ -42,7 +61,7 @@ their own sign-in; selling in packs. Of the 45 listed modules, those marked `pla
 [MODULE_REGISTRY.md](MODULE_REGISTRY.md) (blood bank, dialysis, staff, housekeeping, kitchen, ambulance and others)
 have no screens; the older system has none of them either.
 
-**Not deployed.** Steps, rehearsed on a copy built from `main` with its demonstration data:
+**Deployed to the hosted demonstration on 2026-12-27.** Steps, rehearsed on a copy built from `main` with its demonstration data:
 [BACKEND_SETUP.md](BACKEND_SETUP.md#upgrading-to-waves-1-to-3).
 
 ## Wave 0 — Preparing for the parallel build (2026-12-27, local; not yet checked by hand)

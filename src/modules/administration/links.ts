@@ -37,6 +37,7 @@ export const ADMIN_LINKS: { group: string; links: AdminLink[] }[] = [
   { group: "Services and clinical lists", links: [
     { href: "/administration/services", title: "Services", about: "Names, bill heading, tax and what may change at the counter", words: "tax gst heading test procedure", needs: ["catalogue", "create"] },
     { href: "/administration/tests", title: "Laboratory tests", about: "Sample, report lines and normal ranges", words: "reference range critical unit parameter sample", needs: ["catalogue", "create"] },
+    { href: "/administration/surgeries", title: "Surgeries", about: "Which surgeries can be booked, their usual length and anaesthesia", words: "operation theatre procedure ot", needs: ["catalogue", "create"] },
     { href: "/administration/medicines", title: "Medicine safety", about: "Medicines that clash, and who may prescribe restricted ones", words: "interaction restricted prescriber drug", needs: ["catalogue", "create"] },
     { href: "/administration/diagnosis-codes", title: "Diagnosis codes", about: "The codes doctors choose from", words: "icd", needs: ["catalogue", "create"] },
     { href: "/administration/modules", title: "Modules", about: "Which modules are switched on", needs: ["catalogue", "create"] },

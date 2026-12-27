@@ -130,7 +130,7 @@ describe("a patient's journey", () => {
 
     // ── Surgery ──
     const booking = await theatre.createBooking(h.surgeon, {
-      theatreId: h.theatre.id, date: addDays(localParts(new Date(), "Asia/Kolkata").date, 1), time: "09:00", minutes: 60, visitId: ipVisit, departmentId: h.surg, surgeryIds: [surgeryId], diagnosis: "Appendicitis (fictional)",
+      theatreId: h.theatre.id, date: addDays(localParts(new Date(), "Asia/Kolkata").date, 1), time: "09:00", minutes: 60, visitId: ipVisit, departmentId: h.surg, surgeryIds: [surgeryId], sides: { [surgeryId]: "RIGHT" }, diagnosis: "Appendicitis (fictional)",
       anaesthesia: "GENERAL", team: [{ userId: h.surgeon.userId, role: "SURGEON" }, { userId: h.anaesthetist.userId, role: "ANAESTHETIST" }], requestKey: randomUUID(),
     });
     const version = async () => ({ version: (await db().surgeryBooking.findUniqueOrThrow({ where: { id: booking.id } })).version });
@@ -222,7 +222,7 @@ describe("a patient's journey", () => {
     expect(totalOf("pharmacy-sales:item", "total")).toBe(60 + 50 + 100);
     expect(shown.get("medicine-returns")!.rows.map((r) => [n(r.quantity as string), r.again])).toEqual([[3, "Yes"], [4, "Yes"]]);
     expect(shown.get("below-minimum")!.count).toBe(0);
-    expect(shown.get("surgeries:all")!.rows).toMatchObject([{ procedures: "Test appendix removal", surgeon: (await db().user.findUniqueOrThrow({ where: { id: h.surgeon.userId } })).name, status: "COMPLETED" }]);
+    expect(shown.get("surgeries:all")!.rows).toMatchObject([{ procedures: "Test appendix removal, right side", surgeon: (await db().user.findUniqueOrThrow({ where: { id: h.surgeon.userId } })).name, status: "COMPLETED" }]);
     expect(shown.get("discharges:list")!.rows).toMatchObject([{ outcome: "IMPROVED" }]);
 
     // The log says who did what, without the patient's name.

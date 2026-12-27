@@ -11,7 +11,7 @@ import { Paper } from "@/modules/printing/components/paper";
 import { countCopy, letterheadOf } from "@/modules/printing/service";
 import { papersOf } from "@/modules/theatre/clinical";
 import { noteFacts } from "@/modules/theatre/components/papers";
-import { ANAESTHESIA_LABEL, CONSENTS, TEAM_ROLES, type TeamRole, type TheatreConsent } from "@/modules/theatre/policy";
+import { ANAESTHESIA_LABEL, CONSENTS, surgeryNames, TEAM_ROLES, type TeamRole, type TheatreConsent } from "@/modules/theatre/policy";
 import { getBooking, mayOpenTheatre } from "@/modules/theatre/service";
 
 /** The title becomes the PDF's file name, so it carries no patient name. */
@@ -36,7 +36,7 @@ export default async function TheatrePrint({ params }: PageProps<"/print/theatre
 
   const zone = b.branch.timezone, back = { href: `/operation-theatre/${id}`, label: "Back to the surgery" };
   const who: [string, unknown][] = [["Patient", [patient.givenName, patient.familyName].filter(Boolean).join(" ")], ["Patient ID", patient.uhid], ["Age and sex", `${patient.dateOfBirth ? `${ageOn(patient.dateOfBirth, new Date())} years` : "Age not known"}, ${patient.sex.toLowerCase()}`], [b.admission ? "Admission" : "Visit", b.admission?.number ?? b.visit.visitNumber]];
-  const surgeries = b.surgeryBookingProcedures.map((p) => p.surgery.service.name).join(", ");
+  const surgeries = surgeryNames(b.surgeryBookingProcedures);
   const team = b.surgeryTeamMembers.map((m) => `${TEAM_ROLES[m.role as TeamRole]}: ${m.user.name}`).join("\n");
 
   if (consent) {
