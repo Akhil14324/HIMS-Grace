@@ -126,6 +126,19 @@ describe("a new visit at the counter", () => {
     await queue.startConsultation(h.doctor, saved.encounterId!);
     expect(await owes(saved.accountId)).toBe(800);
   });
+
+  it("checks in a booking with its doctor and takes the fee; the plain walk-in is refused meanwhile", async () => {
+    const patientId = await makePatient(h);
+    const start = new Date();
+    const booking = await db().appointment.create({ data: {
+      number: `T-${randomUUID().slice(0, 8)}`, patientId, branchId: h.branchId, departmentId: h.gen, providerId: h.doctor.userId, scheduledStart: start, scheduledEnd: new Date(start.getTime() + 900_000), status: "BOOKED",
+    } });
+    await expect(desk.saveVisit(h.desk, form(patientId))).rejects.toThrow(/has appointment/);
+    await expect(desk.saveVisit(h.desk, form(await makePatient(h), { appointmentId: booking.id }))).rejects.toThrow(/No such appointment/);
+    const saved = await save({ patientId, appointmentId: booking.id, departmentId: "", providerId: "" });
+    expect([saved.billId === null, await owes(saved.accountId)]).toEqual([false, 0]);
+    expect((await db().appointment.findUniqueOrThrow({ where: { id: booking.id } })).status).toBe("CHECKED_IN");
+  });
 });
 
 describe("pay first", () => {
@@ -380,7 +393,8 @@ describe("claims and collections", () => {
   it("an account with 500 lines opens within a second and shows its headings", async () => {
     const saved = await save();
     const { chargeId } = await order(saved.encounterId!, 1);
-    const { id: _id, createdAt: _at, ...row } = await db().charge.findUniqueOrThrow({ where: { id: chargeId } });
+    const { id, createdAt, ...row } = await db().charge.findUniqueOrThrow({ where: { id: chargeId } });
+    expect([id, createdAt]).toBeTruthy();
     await db().charge.createMany({ data: Array.from({ length: 500 }, () => ({ ...row, sourceId: randomUUID() })) });
     const started = performance.now();
     const view = await views.getAccount(h.cashier, saved.accountId);

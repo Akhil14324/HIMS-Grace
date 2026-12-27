@@ -230,11 +230,11 @@ export async function findBilling(actor: Actor, query: string): Promise<Hit[]> {
   const scope = accountWhere(access);
   const select = { id: true, number: true, patientId: true, customerName: true, createdAt: true } satisfies Prisma.PatientAccountSelect;
   if (/^[A-Z]{3}-/i.test(words)) {
-    const number = words.toUpperCase();
+    const number = { equals: words, mode: "insensitive" as const };
     const account = await getDb().patientAccount.findFirst({
       where: { AND: [scope, { OR: [{ number }, { bills: { some: { OR: [{ number }, { creditNotes: { some: { number } } }] } } }, { payments: { some: { number } } }] }] }, select,
     });
-    if (account) return [{ href: `/billing/accounts/${account.id}`, label: number, note: nameOf(await labelsFor(actor, [account]), account) }];
+    if (account) return [{ href: `/billing/accounts/${account.id}`, label: words.toUpperCase(), note: nameOf(await labelsFor(actor, [account]), account) }];
   }
   const patients = await searchPatients(actor, words);
   const accounts = await getDb().patientAccount.findMany({

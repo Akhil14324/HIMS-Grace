@@ -34,7 +34,7 @@ export function CounterForm({ patientId, requestKey, choices, branch, booking, p
   const [fee, setFee] = useState<Quote | { error: string } | null>(null);
   const form = useRef<HTMLFormElement>(null);
 
-  useEffect(() => { form.current?.querySelector<HTMLElement>("select, input:not([type=hidden])")?.focus(); }, []);
+  useEffect(() => { form.current?.querySelector<HTMLElement>("select[name=departmentId], select")?.focus(); }, []);
 
   // Read after React has settled, because choosing a branch or department empties what depends on it.
   const read = () => setTimeout(() => {
@@ -82,7 +82,7 @@ export function CounterForm({ patientId, requestKey, choices, branch, booking, p
           </>
         ) : (
           <>
-            <PlaceFields choices={choices} branch={branch} doctorOptional />
+            <PlaceFields choices={choices} branch={branch} doctorOptional fixedBranch={choices.branches.length === 1} />
             <SelectField label="Visit type" name="type">
               <option value="OUTPATIENT">Outpatient</option>
               <option value="EMERGENCY">Emergency</option>

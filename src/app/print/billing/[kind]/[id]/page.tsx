@@ -51,7 +51,7 @@ async function content(kind: Page, id: string, withCard: boolean, actor: Awaited
     const card = withCard && bill.account.visitId ? await opCard(actor, bill.account.visitId) : null;
     const sheet = await paper(kind, id, { branchId: bill.branchId, patientId: bill.account.patientId });
     if (card) await countCopy(actor, "op-card", card.encounterId, { branchId: card.branchId, patientId: card.patientId });
-    const { patientOwes } = bill.balance;
+    const owed = bill.balance.patientOwes.minus(bill.balance.unbilledPatient);
     const full = kind === "detailed-bill";
     // A short bill lists what was done; a long one its headings, with the lines on the detailed bill.
     const lines = full || bill.lines.length <= 12;
@@ -78,7 +78,7 @@ async function content(kind: Page, id: string, withCard: boolean, actor: Awaited
           ...bill.paymentAllocations.map((a): [string, Amount] => [`Paid, ${MODE_LABEL[a.payment.mode]}, receipt ${a.payment.number}`, a.amount]),
           ...bill.creditNotes.map((n): [string, Amount] => [`Credit note ${n.number}`, n.amount.negated()]),
         ]} />
-        {patientOwes.gt(0) && <p className="font-semibold">Still owed by the patient on this account: {rupees(patientOwes)}</p>}
+        {owed.gt(0) && <p className="font-semibold">Still owed by the patient on issued bills: {rupees(owed)}</p>}
         {!!bill.taxes.length && (
           <table className="w-full max-w-sm border-collapse" aria-label="Tax by rate">
             <thead><Row head cells={["Tax rate", "Taxable", "Tax"]} /></thead>
