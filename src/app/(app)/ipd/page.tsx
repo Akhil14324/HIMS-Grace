@@ -21,18 +21,18 @@ export default async function IpdPage({ searchParams }: PageProps<"/ipd">) {
   await requireUser();
   const actor = await requireActor();
   if (!permits(actor, "admission", "read")) {
-    return <AccessDenied title="Bed board" needs="Beds and admissions need a role such as Receptionist, Doctor, Nurse or Billing Executive." />;
+    return <AccessDenied title="IPD: bed board" needs="Beds and admissions need a role such as Receptionist, Doctor, Nurse or Billing Executive." />;
   }
   const raw = await searchParams;
   const q = (name: string) => (typeof raw[name] === "string" ? (raw[name] as string) : "");
   const branch = await shownBranch(await branchesWith(actor, "admission", "read"));
-  if (!branch) return <AccessDenied title="Bed board" needs="Your role opens no branch." />;
+  if (!branch) return <AccessDenied title="IPD: bed board" needs="Your role opens no branch." />;
   const [board, waiting] = await Promise.all([bedBoard(actor, { branchId: branch.id, wardId: q("ward") }), countAdvice(actor, branch.id)]);
   const address = (bed?: string) => `/ipd?${new URLSearchParams({ ...(q("ward") ? { ward: q("ward") } : {}), ...(bed ? { bed } : {}) })}${bed ? "#bed" : ""}`;
   return (
     <>
       <LiveRefresh topics={["bed"]} branch={branch.id} />
-      <PageHeader title="Bed board" description={branch.name}><InpatientNav actor={actor} /></PageHeader>
+      <PageHeader title="IPD: bed board" description={branch.name}><InpatientNav actor={actor} /></PageHeader>
       <Counts counts={board.counts} />
       <div className="flex flex-wrap items-end gap-4 text-sm">
         <form className="flex flex-wrap items-end gap-2">

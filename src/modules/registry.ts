@@ -83,7 +83,8 @@ const capabilityRows: Row[] = [
 ];
 
 /** Partly built: working screens exist, but not the whole module. */
-const started = ["patient-registration", "appointments", "opd", "users-access", "department-master", "hospital-configuration", "work-queues", "routing"];
+const started = ["patient-registration", "appointments", "opd", "users-access", "department-master", "hospital-configuration", "work-queues", "routing",
+  "ipd", "emergency", "emr", "icu", "laboratory", "radiology", "billing", "insurance", "pharmacy", "inventory", "procurement"];
 
 function define([code, name, section, phase, features = []]: Row): ModuleDefinition {
   const status: ModuleStatus = code === "dashboard" ? "scaffolded" : started.includes(code) ? "in-progress" : "planned";

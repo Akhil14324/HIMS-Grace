@@ -17,15 +17,15 @@ export const metadata: Metadata = { title: "Intensive care" };
 export default async function IcuPage({ searchParams }: PageProps<"/icu">) {
   await requireUser();
   const actor = await requireActor();
-  if (!permits(actor, "admission", "read")) return <AccessDenied title="Intensive care" needs="Beds and admissions need a role such as Receptionist, Doctor, Nurse or Billing Executive." />;
+  if (!permits(actor, "admission", "read")) return <AccessDenied title="ICU: intensive care" needs="Beds and admissions need a role such as Receptionist, Doctor, Nurse or Billing Executive." />;
   const branch = await shownBranch(await branchesWith(actor, "admission", "read"));
-  if (!branch) return <AccessDenied title="Intensive care" needs="Your role opens no branch." />;
+  if (!branch) return <AccessDenied title="ICU: intensive care" needs="Your role opens no branch." />;
   const { bed } = await searchParams;
   const board = await bedBoard(actor, { branchId: branch.id, critical: true });
   return (
     <>
       <LiveRefresh topics={["bed"]} branch={branch.id} />
-      <PageHeader title="Intensive care" description={`${branch.name}. Beds of an intensive care type, whichever ward they are in.`}><InpatientNav actor={actor} /></PageHeader>
+      <PageHeader title="ICU: intensive care" description={`${branch.name}. Beds of an intensive care type, whichever ward they are in.`}><InpatientNav actor={actor} /></PageHeader>
       <Counts counts={board.counts} />
       {typeof bed === "string" && <BedPanel actor={actor} bedId={bed} close="/icu" />}
       <Board beds={board.beds} now={board.now} selected={typeof bed === "string" ? bed : undefined} linkTo={(id) => `/icu?bed=${id}#bed`} />
