@@ -22,7 +22,7 @@ import { incomingReferrals, sentReferrals, type IncomingReferral } from "@/modul
 import { confirmOrders } from "@/modules/work/actions";
 import { ordersToConfirm } from "@/modules/work/service";
 
-export const metadata: Metadata = { title: "Clinical" };
+export const metadata: Metadata = { title: "Clinical Management" };
 
 const ANSWER = { SENT: "Waiting for an answer", ACCEPTED: "Accepted", DECLINED: "Declined" };
 
@@ -30,7 +30,7 @@ export default async function ClinicalPage() {
   await requireUser();
   const actor = await requireActor();
   if (!permits(actor, "encounter", "approve")) {
-    return <AccessDenied title="Clinical" needs="This page lists a doctor's referrals, notes and orders. It needs the Doctor role." />;
+    return <AccessDenied title="Clinical Management" needs="This page lists a doctor's referrals, notes and orders. It needs the Doctor role." />;
   }
   const branch = await shownBranch(await myBranches(actor));
   const [incoming, unsigned, orders, sent, recent] = await Promise.all([
@@ -39,7 +39,7 @@ export default async function ClinicalPage() {
   return (
     <>
       {branch && <LiveRefresh topics={["queue", "order"]} branch={branch.id} />}
-      <PageHeader title="Clinical" description="What waits for you beside today's patients">
+      <PageHeader title="Clinical Management" description="What waits for you beside today's patients">
         <Link className="text-sm underline" href="/opd">Today&apos;s patients</Link>
       </PageHeader>
       <Card>

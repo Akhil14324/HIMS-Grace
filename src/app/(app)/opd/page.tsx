@@ -44,7 +44,7 @@ export default async function OpdPage({ searchParams }: PageProps<"/opd">) {
     <>
       {branch && <LiveRefresh topics={["queue", "result", "order"]} branch={branch.id} />}
       <PageHeader title="OPD" description={`Today's patients${branch ? ` at ${branch.name}` : ""}`}>
-        <div className="flex flex-wrap gap-4 text-sm">{queueLink}{permits(actor, "clinical-history", "read") && <Link className="underline" href="/clinical">Referrals and notes</Link>}</div>
+        <div className="flex flex-wrap gap-4 text-sm">{queueLink}{doctor && <Link className="underline" href="/clinical">Referrals and notes</Link>}</div>
       </PageHeader>
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
         {!done && departments.map((d) => (
