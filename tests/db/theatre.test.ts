@@ -61,7 +61,7 @@ async function ready(id: string) {
 }
 const start = async (id: string, emergencyReason = "") => theatre.startSurgery(h.theatreNurse, id, { version: await version(id), emergencyReason });
 const finish = async (id: string) => theatre.finishSurgery(h.theatreNurse, id, { version: await version(id) });
-const note = (id: string, over: Partial<clinical.PaperInput> = {}, fields: Record<string, string> = {}) => clinical.saveTheatreNote(h.surgeon, id, {
+const note = (id: string, over: Partial<Parameters<typeof clinical.saveTheatreNote>[2]> = {}, fields: Record<string, string> = {}) => clinical.saveTheatreNote(h.surgeon, id, {
   version: 0, signed: 0, sign: true, implants: [], fields: { firstCut: "09:10", procedure: "Appendix removed", findings: "Inflamed", diagnosisAfter: "Appendicitis", plan: "Fluids", bloodLossMl: "50", ...fields }, ...over,
 });
 const sheet = (id: string, over = {}) => clinical.saveAnaesthesia(h.anaesthetist, id, { type: "GENERAL", preInduction: {}, medicines: [{ name: "Test medicine", dose: "10 mg", at: "09:05" }], events: "", afterStatus: "Awake", fitToLeave: true, sign: true, version: 0, ...over });
@@ -167,6 +167,12 @@ describe("before the surgery", () => {
     await expect(theatre.addSurgery(h.theatreNurse, id, { surgeryId: second.id, version: await version(id) })).rejects.toThrow(/surgeon/);
     await theatre.addSurgery(h.surgeon, id, { surgeryId: second.id, version: await version(id) });
     await expect(start(id)).rejects.toThrow(/Consent for the surgery/);
+    await consent(h.surgeon, id, "SURGERY");
+    await start(id);
+    await check(id, "TIME_OUT");
+    // A surgery without a price does not stop the work, and is named until Billing adds it.
+    expect(await finish(id)).toEqual(["Test second surgery"]);
+    expect((await theatre.getBooking(h.surgeon, id))!.unpriced).toEqual(["Test second surgery"]);
   });
   const ready_ = async (id: string) => { await assess(id); await consent(h.surgeon, id, "SURGERY"); await consent(h.anaesthetist, id, "ANAESTHESIA"); };
 

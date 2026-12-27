@@ -182,7 +182,7 @@ export async function bookingsOf(actor: Actor, of: { admissionId: string } | { v
 export async function getBooking(actor: Actor, id: string) {
   const found = await bookingInReach(actor, id);
   if (!found) return null;
-  const [labels, items, current, clash] = await Promise.all([
+  const [labels, items, current, clash, charged] = await Promise.all([
     patientLabels(actor, [found.patientId]),
     getDb().pharmacySale.findMany({
       where: { requestKey: { startsWith: `theatre:${id}:` } }, orderBy: { createdAt: "asc" }, take: 50,
@@ -194,12 +194,15 @@ export async function getBooking(actor: Actor, id: string) {
       where: { userId: { in: found.surgeryTeamMembers.map((m) => m.userId) }, booking: { id: { not: id }, status: { in: ["BOOKED", "IN_THEATRE"] }, scheduledStart: { lt: found.scheduledEnd }, scheduledEnd: { gt: found.scheduledStart } } },
       select: { user: { select: { name: true } } }, distinct: ["userId"],
     }) : [],
+    found.finishedAt ? getDb().charge.findMany({ where: { sourceType: "surgery_booking", sourceId: id, reversesId: null }, select: { sourceLine: true } }) : null,
   ]);
   await recordAudit(auditOf(actor, "surgery_booking.view", found));
   return {
     ...found, patient: labels.get(found.patientId) ?? null, items, works: worksOn(actor, found),
     /** The patient was admitted after the booking was made. */
     laterAdmission: current && current.id !== found.admissionId ? { number: current.number } : null, alsoBooked: clash.map((c) => c.user.name),
+    /** Finished without a charge, because no price was set. */
+    unpriced: charged ? found.surgeryBookingProcedures.map((p) => p.surgery.service).filter((s) => !charged.some((c) => c.sourceLine === s.id)).map((s) => s.name) : [],
   };
 }
 

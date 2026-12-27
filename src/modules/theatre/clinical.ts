@@ -138,8 +138,9 @@ export async function giveConsent(actor: Actor, id: string, input: { kind: strin
   const data = { bookingId: id, kind, procedure, language, risksExplained: true, givenBy, contactId: guardian?.id ?? null, obtainedById: actor.userId };
   await getDb().$transaction(async (tx) => {
     const now = await held(tx, id, ["BOOKED", "IN_THEATRE", "RECOVERY"]);
-    // The table keeps every consent for ever, so a second press must not add one.
-    if (await tx.procedureConsent.findFirst({ where: { ...data, createdAt: { gte: new Date(Date.now() - 60_000) } }, select: { id: true } })) return;
+    // The table keeps every consent for ever, so a second press must not add one. After a surgery was added, it is a new consent.
+    const lastSurgery = now.surgeryBookingProcedures.at(-1)!.id;
+    if (await tx.procedureConsent.findFirst({ where: { ...data, id: { gt: lastSurgery }, createdAt: { gte: new Date(Date.now() - 60_000) } }, select: { id: true } })) return;
     const row = await tx.procedureConsent.create({ data: { ...data, patientId: now.patientId, visitId: now.visitId, createdById: actor.userId } });
     await done(tx, actor, "consent", now, { consentId: row.id, kind });
   });

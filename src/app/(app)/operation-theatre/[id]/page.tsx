@@ -69,6 +69,8 @@ export default async function BookingPage({ params }: PageProps<"/operation-thea
         {b.status === "RECOVERY" && (leaving.length ? <div><p className="font-medium">Still needed before leaving recovery:</p><ul className="list-disc pl-5">{leaving.map((m) => <li key={m}>{m}</li>)}</ul></div> : b.works.any && <ActionForm action={actions.leave} hidden={hidden} submit="Leave recovery" />)}
         {b.status === "COMPLETED" && <p>The patient has left recovery.</p>}
         {b.status === "CANCELLED" && <p>Cancelled: {b.changeReason}</p>}
+        {b.status === "CANCELLED" && b.patientPackage && !b.patientPackage.cancelledAt && <p>The package {b.patientPackage.package.name} has already covered charges, so it stays on the bill until Billing decides.</p>}
+        {!!b.unpriced.length && <p>No price was set for {b.unpriced.join(", ")} when the surgery finished, so it is not on the bill. Billing has to add it.</p>}
       </Section>
 
       <Section title="Booking">
