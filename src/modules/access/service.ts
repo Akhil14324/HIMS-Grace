@@ -167,3 +167,28 @@ export async function branchesWith(actor: Actor, resource: Resource, action: Act
     select: { id: true, code: true, name: true, hospitalId: true, timezone: true }, orderBy: { code: "asc" },
   });
 }
+
+/** Hospitals a permission reaches, whatever the scope: a Billing Head's is the hospital of their branch. */
+export async function hospitalsWith(actor: Actor, resource: Resource, action: Action) {
+  const grants = grantsFor(actor.grants, resource, action);
+  const all = grants.some((g) => g.scope === "INSTALLATION");
+  const rows = await getDb().hospital.findMany({
+    where: { isActive: true, ...(all ? {} : { OR: [
+      { id: { in: grants.filter((g) => g.scope === "HOSPITAL").map((g) => g.hospitalId!) } },
+      { branches: { some: { id: { in: grants.filter((g) => g.scope !== "HOSPITAL" && g.branchId).map((g) => g.branchId!) } } } },
+    ] }) },
+    select: { id: true, code: true, name: true, branches: { where: { isActive: true }, select: { id: true, code: true, name: true, timezone: true }, orderBy: { code: "asc" } } },
+    orderBy: { code: "asc" },
+  });
+  return rows.map((h) => ({ ...h, timezone: h.branches[0]?.timezone ?? "Asia/Kolkata" }));
+}
+
+/** The guard for a hospital's own lists: refuses, and records it, unless the permission reaches the hospital. */
+export async function requireHospital(actor: Actor, resource: Resource, action: Action, hospitalId: string) {
+  const hospital = (await hospitalsWith(actor, resource, action)).find((h) => h.id === hospitalId);
+  if (!hospital) {
+    await auditDenied(actor, resource, action);
+    throw new AccessDenied();
+  }
+  return hospital;
+}

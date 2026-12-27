@@ -378,3 +378,31 @@ export async function opCard(actor: Actor, visitId: string) {
   const label = (await patientLabels(actor, [place.patientId])).get(place.patientId);
   return { ...place, encounterId: place.encounterId, patient: label ? place.visit.patient : null, name: label ? `${label.name} · ${label.uhid}` : "Patient not open to your role" };
 }
+
+/** A patient's accounts, newest first, each with what the patient owes or has paid in advance, and who pays now. */
+export async function accountsOfPatient(actor: Actor, patientId: string, take = 50) {
+  const access = await authorize(actor, "billing", "read");
+  if (!uuid(patientId)) return [];
+  const now = new Date();
+  const accounts = await getDb().patientAccount.findMany({
+    where: { AND: [accountWhere(access), { OR: [{ patientId }, { patient: { mergedIntoId: patientId } }] }] },
+    select: {
+      id: true, number: true, status: true, createdAt: true, branch: { select: { name: true, timezone: true } }, visit: { select: { id: true, type: true, visitNumber: true } },
+      accountPayers: { where: { effectiveFrom: { lte: now }, OR: [{ effectiveTo: null }, { effectiveTo: { gt: now } }] }, select: { payer: { select: { name: true, type: true } } }, orderBy: { effectiveFrom: "desc" }, take: 1 },
+    },
+    orderBy: { createdAt: "desc" }, take,
+  });
+  const accountId = { in: accounts.map((a) => a.id) };
+  const [charged, paid] = accounts.length ? await Promise.all([
+    getDb().charge.groupBy({ by: ["accountId"], where: { accountId }, _sum: { total: true, patientAmount: true } }),
+    getDb().payment.groupBy({ by: ["accountId", "kind"], where: { accountId, payerId: null }, _sum: { amount: true } }),
+  ]) : [[], []];
+  return accounts.map(({ accountPayers, ...a }) => {
+    const own = charged.find((c) => c.accountId === a.id)?._sum;
+    const payer = accountPayers[0]?.payer;
+    return {
+      ...a, payer: payer && payer.type !== "SELF" ? payer.name : null, charged: D(own?.total ?? 0),
+      owes: D(own?.patientAmount ?? 0).minus(sum(paid.filter((p) => p.accountId === a.id).map((p) => (p.kind === "REFUND" ? D(p._sum.amount ?? 0).negated() : D(p._sum.amount ?? 0))))),
+    };
+  });
+}

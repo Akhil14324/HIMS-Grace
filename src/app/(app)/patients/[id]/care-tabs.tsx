@@ -7,6 +7,8 @@ import { permits, type Actor } from "@/modules/access/service";
 import { AppointmentTable } from "@/modules/appointments/components/list";
 import { dateTimeIn } from "@/modules/appointments/policy";
 import { listAppointments } from "@/modules/appointments/service";
+import { rupees, type Amount } from "@/modules/billing/money";
+import { accountsOfPatient } from "@/modules/billing/views";
 import { ENCOUNTER_LABEL, VISIT_STATUS_LABEL, VISIT_TYPE_LABEL } from "@/modules/care/policy";
 import { listEncounters, listVisits } from "@/modules/care/service";
 import { notesOf } from "@/modules/consultation/service";
@@ -15,7 +17,7 @@ import { prescriptionsOf } from "@/modules/prescribing/service";
 import { Requests } from "@/modules/work/components/requests";
 import { listPatientRequests } from "@/modules/work/service";
 
-const TABS = [["overview", "Overview"], ["appointments", "Appointments"], ["visits", "Visits"], ["requests", "Service requests"], ["results", "Results"], ["prescriptions", "Prescriptions"], ["notes", "Notes"]] as const;
+const TABS = [["overview", "Overview"], ["appointments", "Appointments"], ["visits", "Visits"], ["requests", "Service requests"], ["results", "Results"], ["prescriptions", "Prescriptions"], ["notes", "Notes"], ["bills", "Bills"]] as const;
 
 export function PatientTabs({ id, current }: { id: string; current: (typeof TABS)[number][0] }) {
   return (
@@ -47,6 +49,37 @@ export async function AppointmentsTab({ actor, patientId }: { actor: Actor; pati
     </>
   );
 }
+
+export async function BillsTab({ actor, patientId }: { actor: Actor; patientId: string }) {
+  if (!permits(actor, "billing", "read")) return <p className="text-sm">Your role does not show bills.</p>;
+  const rows = await accountsOfPatient(actor, patientId);
+  return (
+    <Card>
+      <CardHeader><CardTitle>Accounts</CardTitle><CardDescription>One for each visit. Open one for its charges, bills and payments.</CardDescription></CardHeader>
+      <CardContent>
+        <Table aria-label="Accounts">
+          <TableHeader><TableRow><TableHead>Account</TableHead><TableHead>Visit</TableHead><TableHead>Opened</TableHead><TableHead>Who pays</TableHead><TableHead className="text-right">Charged</TableHead><TableHead className="text-right">Patient</TableHead></TableRow></TableHeader>
+          <TableBody>
+            {rows.map((a) => (
+              <TableRow key={a.id}>
+                <TableCell><Link className="font-mono underline" href={`/billing/accounts/${a.id}`}>{a.number}</Link> {a.status === "CLOSED" && <Badge variant="outline">Closed</Badge>}</TableCell>
+                <TableCell>{a.visit ? VISIT_TYPE_LABEL[a.visit.type] : "Counter sale"} · {a.branch.name}</TableCell>
+                <TableCell>{dateTimeIn(a.createdAt, a.branch.timezone)}</TableCell>
+                <TableCell>{a.payer ?? "Patient"}</TableCell>
+                <TableCell className="text-right tabular-nums">{rupees(a.charged)}</TableCell>
+                <TableCell className="text-right tabular-nums">{owesText(a.owes)}</TableCell>
+              </TableRow>
+            ))}
+            {!rows.length && <TableRow><TableCell colSpan={6} className="text-muted-foreground">No account you can open.</TableCell></TableRow>}
+          </TableBody>
+        </Table>
+      </CardContent>
+    </Card>
+  );
+}
+
+/** What the patient owes, in words, or what they have paid in advance. */
+export const owesText = (owes: Amount) => (owes.isZero() ? "Nothing owed" : owes.gt(0) ? `Owes ${rupees(owes)}` : `Paid ahead ${rupees(owes.negated())}`);
 
 export async function RequestsTab({ actor, patientId }: { actor: Actor; patientId: string }) {
   if (!permits(actor, "work-item", "read")) return <p className="text-sm">Your role does not show service requests.</p>;

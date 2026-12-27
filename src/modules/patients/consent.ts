@@ -47,7 +47,7 @@ export async function recordConsent(
     givenBy = input.givenBy === "PATIENT" ? "PATIENT" : input.givenBy ? "GUARDIAN" : null;
     if (!givenBy) throw new Invalid("Choose who answered: the patient or a guardian.");
     if (givenBy === "GUARDIAN") {
-      const guardian = (await repository.contacts(ids)).find((c) => c.id === input.contactId && c.isGuardian);
+      const guardian = (await repository.contacts(ids)).find((c) => c.id === input.contactId && c.isGuardian && c.isActive);
       if (!guardian) throw new Invalid("Choose a guardian recorded for this patient.");
       contactId = guardian.id;
     } else if (!patient.dateOfBirth || ageOn(patient.dateOfBirth, new Date()) < CHILD_UNDER) {

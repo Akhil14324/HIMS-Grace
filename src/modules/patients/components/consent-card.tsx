@@ -13,7 +13,7 @@ const label = (status: string, notice: boolean) =>
   ({ GIVEN: notice ? "Received" : "Granted", DECLINED: "Declined", WITHDRAWN: "Withdrawn", UNAVAILABLE: "Unavailable" })[status] ?? status;
 
 export function ConsentCard({ patient, canRecord, minor }: { patient: Patient; canRecord: boolean; minor: boolean }) {
-  const guardians = patient.contacts.filter((c) => c.isGuardian);
+  const guardians = patient.contacts.filter((c) => c.isGuardian && c.isActive);
   const notices = new Set(patient.policies.filter((p) => p.isNotice).map((p) => p.purpose));
   const title = (purpose: string) => patient.policies.find((p) => p.purpose === purpose)?.title ?? purpose;
 
