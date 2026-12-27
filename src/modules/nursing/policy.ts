@@ -42,7 +42,7 @@ const toMinute = (at: Date) => Math.floor(at.getTime() / MINUTE) * MINUTE;
 export function dosesDue(line: Timing, from: Date, to: Date, timeZone: string): { dueAt: Date; amount: number }[] {
   if (line.whenNeeded) return [];
   const start = toMinute(line.issuedAt);
-  const end = Math.min(line.endsAt?.getTime() ?? Infinity, line.days ? start + line.days * DAY : Infinity);
+  const end = Math.min(line.endsAt ? toMinute(line.endsAt) : Infinity, line.days ? start + line.days * DAY : Infinity);
   const wanted = (at: number) => at >= start && at < end && at >= from.getTime() && at <= to.getTime();
   const due: { dueAt: Date; amount: number }[] = [];
   if (line.everyHours) {

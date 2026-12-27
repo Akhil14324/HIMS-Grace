@@ -10,7 +10,7 @@ import { announce } from "@/modules/events/service";
 import { addEvent, admissionWhere } from "@/modules/inpatient/service";
 import { openDepartments } from "@/modules/organization/service";
 import { patientLabels } from "@/modules/patients/service";
-import { currentOf, newRecord, recordFor, saveDraft, signDraft } from "@/modules/records/service";
+import { currentOf, newRecord, recordFor, saveDraft, signDraft, takeDraft } from "@/modules/records/service";
 import { settingOf } from "@/modules/settings/service";
 import { doctorsIn } from "@/modules/users/service";
 import { getDb } from "@/server/db/client";
@@ -20,7 +20,7 @@ import { nextNumber } from "@/server/db/number";
 import { DOCUMENTS, FLUIDS_IN, FLUIDS_OUT, INCIDENT_LABEL, NOTES, ORDER_LABEL, readFields, SEVERITIES, type DocumentType, type NoteType } from "./policy";
 import { auditOf, clinicalAdmission, isDoctorAt, requireDoctorOf, wardAdmission, type AdmissionRow } from "./reach";
 import { doseCounts } from "./medicines";
-import { takeDraft, uuid, type Tx } from "./seams";
+import { uuid, type Tx } from "./seams";
 
 export * from "./medicines";
 export { auditOf, clinicalAdmission, isDoctorAt, requireDoctorOf } from "./reach";

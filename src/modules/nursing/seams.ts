@@ -1,18 +1,17 @@
 /**
- * What nursing and discharge need from vitals, prescribing and pharmacy, which are built at the same
- * time. Each part works on the existing tables; its comment names what takes over once they are joined.
+ * What nursing and discharge need from the pharmacy, which is built at the same time. Each function works
+ * on the existing tables with the name and arguments of the one in pharmacy/service.ts that takes over.
  */
 import "server-only";
 import { randomUUID } from "node:crypto";
 
 import type { Prisma, Priority } from "@/generated/prisma/client";
 import { Invalid, text } from "@/modules/access/errors";
-import { authorize, requireAtBranch, type Actor } from "@/modules/access/service";
+import { requireAtBranch, type Actor } from "@/modules/access/service";
 import { recordAudit } from "@/modules/audit/service";
 import { postCharge, reverseCharge } from "@/modules/billing/accounts";
 import { D, sum, type Amount } from "@/modules/billing/money";
 import { announce } from "@/modules/events/service";
-import { admissionInReach, writableAdmission } from "@/modules/inpatient/service";
 import { moveStock, pickBatches } from "@/modules/stock/service";
 import { getDb } from "@/server/db/client";
 import { lock } from "@/server/db/lock";
@@ -32,149 +31,6 @@ export async function markDeceased(tx: Tx, actor: Actor, patient: { patientId: s
     data: { status: at ? "DECEASED" : "ACTIVE", deceasedAt: at, version: { increment: 1 }, updatedById: actor.userId },
   });
   if (count) await recordAudit({ ...by(actor), action: at ? "patient.deceased" : "patient.deceased_undone", outcome: "SUCCESS", entityType: "patient", entityId: patient.patientId, ...ids(patient) }, tx);
-}
-
-// ───── Records: records/service.ts `takeDraft` ─────
-
-/** Gives an unfinished draft to whoever goes on with it. The caller has checked that they may. */
-export const takeDraft = (tx: Tx, actorId: string, recordId: string) =>
-  tx.clinicalRecordVersion.updateMany({ where: { recordId, status: "DRAFT", authorId: { not: actorId } }, data: { authorId: actorId } });
-
-// ───── Vital signs: vitals/service.ts `recordVitals(actor, { admissionId }, typed)`, `vitalsOf`, `withdrawVitals`, and its policy.ts ─────
-
-export const VITALS = {
-  systolic: { label: "BP upper", unit: "mmHg", min: 1, max: 350, decimals: 0 }, diastolic: { label: "BP lower", unit: "mmHg", min: 1, max: 250, decimals: 0 },
-  pulse: { label: "Pulse", unit: "/min", min: 0, max: 350, decimals: 0 }, spo2: { label: "SpO2", unit: "%", min: 0, max: 100, decimals: 0 },
-  temperatureC: { label: "Temperature", unit: "°C", min: 20, max: 46, decimals: 1 }, respiratoryRate: { label: "Breathing", unit: "/min", min: 0, max: 150, decimals: 0 },
-  painScore: { label: "Pain", unit: "0 to 10", min: 0, max: 10, decimals: 0 },
-} as const;
-export type VitalKey = keyof typeof VITALS;
-export const VITAL_KEYS = Object.keys(VITALS) as VitalKey[];
-
-export async function recordVitals(actor: Actor, place: { admissionId: string }, typed: Partial<Record<VitalKey | "note", string>>) {
-  const a = await writableAdmission(actor, place.admissionId);
-  await authorize(actor, "clinical-history", "update");
-  const values: Partial<Record<VitalKey, number>> = {};
-  for (const key of VITAL_KEYS) {
-    const { label, min, max, decimals } = VITALS[key];
-    const value = typed[key]?.trim();
-    if (!value) continue;
-    const n = Number(value);
-    if (!(decimals ? /^\d+(\.\d)?$/ : /^\d+$/).test(value) || n < min || n > max) throw new Invalid(`${label} must be from ${min} to ${max}.`);
-    values[key] = n;
-  }
-  if (!Object.keys(values).length) throw new Invalid("Enter at least one measurement.");
-  if ((values.systolic === undefined) !== (values.diastolic === undefined)) throw new Invalid("Enter both blood pressure numbers.");
-  if (values.systolic !== undefined && values.diastolic! >= values.systolic) throw new Invalid("The upper blood pressure must be higher than the lower one.");
-  const data = { ...values, note: typed.note?.trim().slice(0, 300) || null, admissionId: a.id, patientId: a.patientId, visitId: a.visitId, recordedById: actor.userId };
-  return getDb().$transaction(async (tx) => {
-    await lock(tx, `vitals:${a.visitId}`);
-    const again = await tx.vitalReading.findFirst({ where: { ...data, recordedAt: { gt: new Date(Date.now() - 60_000) }, status: "ACTIVE" }, select: { id: true } });
-    if (again) return again;
-    const made = await tx.vitalReading.create({ data, select: { id: true } });
-    await recordAudit({ ...by(actor), action: "vitals.recorded", outcome: "SUCCESS", entityType: "vital_reading", entityId: made.id, ...ids(a) }, tx);
-    await announce(tx, "ward", a.branchId, a.id);
-    return made;
-  });
-}
-
-export async function vitalsOf(actor: Actor, q: { admissionId: string; take?: number }) {
-  await authorize(actor, "clinical-history", "read");
-  await admissionInReach(actor, q.admissionId);
-  return getDb().vitalReading.findMany({ where: { admissionId: q.admissionId }, include: { recordedBy: { select: { name: true } } }, orderBy: { recordedAt: "desc" }, take: q.take ?? 20 });
-}
-
-export async function withdrawVitals(actor: Actor, id: string, reason: string) {
-  const found = uuid(id) ? await getDb().vitalReading.findUnique({ where: { id }, select: { admissionId: true } }) : null;
-  if (!found?.admissionId) throw new Invalid("No such reading.");
-  const a = await writableAdmission(actor, found.admissionId);
-  await authorize(actor, "clinical-history", "update");
-  const why = text(reason, "Reason", 300);
-  await getDb().$transaction(async (tx) => {
-    const { count } = await tx.vitalReading.updateMany({ where: { id, status: "ACTIVE" }, data: { status: "ENTERED_IN_ERROR", errorReason: why } });
-    if (!count) throw new Invalid("This reading is already marked as an error.");
-    await recordAudit({ ...by(actor), action: "vitals.entered_in_error", outcome: "SUCCESS", entityType: "vital_reading", entityId: id, ...ids(a) }, tx);
-    await announce(tx, "ward", a.branchId, a.id);
-  });
-}
-
-// ───── Prescribing: prescribing/service.ts ─────
-
-/** One medicine to take home, as typed. The names are those of prescribing/policy.ts `MedicineLine`. */
-export interface HomeLine {
-  itemId: string;
-  medicineName: string;
-  genericName: string;
-  dose: string;
-  doseUnit: string;
-  route: string;
-  morning: string;
-  afternoon: string;
-  evening: string;
-  night: string;
-  everyHours: string;
-  days: string;
-  food: "BEFORE" | "AFTER" | "WITH" | "ANY";
-  instructions: string;
-  overrideReason: string;
-}
-const FOODS = ["BEFORE", "AFTER", "WITH", "ANY"] as const;
-
-function homeData(line: HomeLine, rank: number) {
-  const medicineName = text(line.medicineName, "Medicine name", 120);
-  const amount = (value: string, label: string) => {
-    if (!value.trim()) return null;
-    if (!/^\d{1,4}(\.\d{1,2})?$/.test(value.trim()) || !Number(value)) throw new Invalid(`${medicineName}: ${label} is not a number.`);
-    return Number(value);
-  };
-  const doseQuantity = amount(line.dose, "the dose");
-  const days = amount(line.days, "the number of days");
-  const everyHours = amount(line.everyHours, "the hours between doses");
-  if (!doseQuantity) throw new Invalid(`${medicineName}: enter the dose.`);
-  if (!line.doseUnit.trim() || !line.route.trim()) throw new Invalid(`${medicineName}: enter the dose unit and the route.`);
-  if (!days || !Number.isInteger(days) || days > 365) throw new Invalid(`${medicineName}: enter the number of days, 1 to 365.`);
-  if (everyHours && !Number.isInteger(everyHours)) throw new Invalid(`${medicineName}: hours must be a whole number.`);
-  const times = { morning: amount(line.morning, "the morning amount"), afternoon: amount(line.afternoon, "the afternoon amount"), evening: amount(line.evening, "the evening amount"), night: amount(line.night, "the night amount") };
-  if (!everyHours && !Object.values(times).some(Boolean)) throw new Invalid(`${medicineName}: say when it is taken.`);
-  return {
-    rank, itemId: line.itemId || null, medicineName, genericName: line.genericName.trim().slice(0, 120) || null, doseQuantity, doseUnit: line.doseUnit.trim().slice(0, 40), route: line.route.trim().slice(0, 60),
-    ...(everyHours ? { everyHours } : times), days, foodTiming: FOODS.includes(line.food) ? line.food : "ANY" as const, instructions: line.instructions.trim().slice(0, 200) || null,
-    overrideReason: line.overrideReason.trim().slice(0, 300) || null,
-  };
-}
-
-/**
- * Issues what the patient takes home, or replaces it when the summary is corrected. It belongs to the
- * visit and its encounter but not to the admission, so it never appears on the medicine chart.
- * prescribing/service.ts: `savePrescriptionDraftIn` and `issueDraftIn` with { ..., encounterId, admissionId: null },
- * and `replacePrescription`; they also warn about interactions, doses and restricted medicines.
- */
-export async function issueTakeHome(tx: Tx, actor: Actor, a: { id: string; patientId: string; visitId: string; branchId: string; encounterId: string | null }, lines: HomeLine[], reason?: string) {
-  await lock(tx, `prescription:take-home:${a.id}`);
-  const wanted = lines.map(homeData);
-  const itemIds = wanted.flatMap((l) => (l.itemId ? [l.itemId] : []));
-  if (!itemIds.every(uuid) || new Set(itemIds).size !== (await tx.item.count({ where: { id: { in: itemIds }, isMedicine: true } }))) throw new Invalid("Choose each medicine once.");
-  const allergies = await tx.patientAllergy.findMany({ where: { status: "ACTIVE", patient: { OR: [{ id: a.patientId }, { mergedIntoId: a.patientId }] } }, select: { substance: true, genericName: true } });
-  for (const l of wanted) {
-    const about = `${l.medicineName} ${l.genericName ?? ""}`.toLowerCase();
-    const allergy = allergies.find((x) => [x.substance, x.genericName].some((s) => s && s.trim().length > 2 && about.includes(s.trim().toLowerCase())));
-    if (allergy && !l.overrideReason) throw new Invalid(`${l.medicineName}: the patient has a recorded allergy to ${allergy.substance}. Write why you are going on, or remove it.`);
-  }
-  const current = await tx.prescription.findFirst({ where: { visitId: a.visitId, admissionId: null, status: "ISSUED" }, include: { prescriptionLines: { orderBy: { rank: "asc" } } }, orderBy: { issuedAt: "desc" } });
-  const same = (l: (typeof wanted)[number], o: NonNullable<typeof current>["prescriptionLines"][number]) =>
-    (Object.keys(l) as (keyof typeof l)[]).every((k) => String(l[k] ?? "") === String(o[k as keyof typeof o] ?? ""));
-  if (current && current.prescriptionLines.length === wanted.length && wanted.every((l, i) => same(l, current.prescriptionLines[i]))) return current;
-  if (current) await tx.prescription.update({ where: { id: current.id }, data: { status: "REPLACED", version: { increment: 1 }, updatedById: actor.userId } });
-  if (!wanted.length) return null;
-  const made = await tx.prescription.create({ data: {
-    number: await nextNumber(tx, a.branchId, "RX"), patientId: a.patientId, visitId: a.visitId, encounterId: a.encounterId, branchId: a.branchId, doctorId: actor.userId, createdById: actor.userId,
-    replacesId: current?.id, reason: current ? reason : null, prescriptionLines: { create: wanted },
-  } });
-  // The lines are frozen from here on.
-  const issued = await tx.prescription.update({ where: { id: made.id }, data: { status: "ISSUED", issuedAt: new Date() } });
-  await recordAudit({ ...by(actor), action: "prescription.issued", outcome: "SUCCESS", entityType: "prescription", entityId: made.id, ...ids(a) }, tx);
-  await announce(tx, "pharmacy", a.branchId, made.id);
-  return issued;
 }
 
 // ───── Pharmacy: the functions of the same names and arguments in pharmacy/service.ts ─────

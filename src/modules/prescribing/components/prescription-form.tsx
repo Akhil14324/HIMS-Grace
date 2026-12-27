@@ -32,7 +32,7 @@ export function PrescriptionForm({ place, path, choices, initial = [], version =
       form.set("lines", JSON.stringify(lines));
       startTransition(() => run(form));
     }}>
-      {Object.entries({ ...place, path, version, replaces: replaces ?? "" }).map(([name, value]) => <input key={name} type="hidden" name={name} value={value} />)}
+      {Object.entries({ ...place, path, version, replaces: replaces ?? "" }).map(([name, value]) => <input key={name} type="hidden" name={name} value={String(value)} />)}
       <MedicineRows place={place} value={lines} onChange={setLines} choices={choices} warnings={warnings} onWarnings={setWarnings} replacing={replaces} />
       {replaces && <TextField label="Reason for the change" name="reason" required maxLength={300} className="w-96 max-w-full" />}
       <div className="flex flex-wrap items-center gap-3">

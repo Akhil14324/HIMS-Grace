@@ -8,9 +8,10 @@ import { announce } from "@/modules/events/service";
 import { admissionInReach } from "@/modules/inpatient/service";
 import { readFields } from "@/modules/nursing/policy";
 import { auditOf, clinicalAdmission, isDoctorAt, requireDoctorOf } from "@/modules/nursing/service";
-import { issueTakeHome, takeDraft, type HomeLine, type Tx } from "@/modules/nursing/seams";
-import { currentOf, recordFor, saveDraft, signDraft, type Content } from "@/modules/records/service";
-import { settingOf } from "@/modules/settings/service";
+import type { Tx } from "@/modules/nursing/seams";
+import { readRows, type MedicineLine } from "@/modules/prescribing/policy";
+import { issueTakeHome, medicineChoices, prescriptionsOf } from "@/modules/prescribing/service";
+import { currentOf, recordFor, saveDraft, signDraft, takeDraft, type Content } from "@/modules/records/service";
 import { getDb } from "@/server/db/client";
 
 import { DECISION_LABEL, localTime, NOT_AFTER_DEATH, OUTCOME_LABEL, SUMMARY_FIELDS, URGENT_HELP, type EarlierMedicine } from "./policy";
@@ -27,7 +28,7 @@ export interface SummaryContent {
   /** Signed reports the doctor chose, as they were. */
   results: Report[];
   earlier: EarlierMedicine[];
-  takeHome: HomeLine[];
+  takeHome: MedicineLine[];
   /** Ticked when the patient takes nothing home. */
   noMedicines: boolean;
 }
@@ -55,7 +56,7 @@ async function reportsOf(a: AdmissionRow): Promise<Report[]> {
 const s = (v: unknown) => (v === null || v === undefined ? "" : String(v));
 
 /** What the records say already. The doctor can change all of it. */
-async function prefill(a: AdmissionRow, reports: Report[]): Promise<SummaryContent> {
+async function prefill(actor: Actor, a: AdmissionRow, reports: Report[]): Promise<SummaryContent> {
   const db = getDb();
   const [stay, assessment, diagnoses, operations, given, current, before] = await Promise.all([
     db.admission.findUniqueOrThrow({ where: { id: a.id }, select: { diagnosis: true } }),
@@ -67,7 +68,7 @@ async function prefill(a: AdmissionRow, reports: Report[]): Promise<SummaryConte
         clinicalRecords: { where: { type: "THEATRE_NOTE" }, take: 1, select: { clinicalRecordVersions: { where: { status: "SIGNED" }, orderBy: { number: "desc" }, take: 1, select: { content: true } } } } },
     }),
     db.medicineAdministration.findMany({ where: { admissionId: a.id, status: "GIVEN" }, distinct: ["prescriptionLineId"], select: { prescriptionLine: { select: { medicineName: true } } }, take: 100 }),
-    db.prescriptionLine.findMany({ where: { stoppedAt: null, prescription: { admissionId: a.id, status: "ISSUED" } }, orderBy: [{ prescription: { issuedAt: "asc" } }, { rank: "asc" }] }),
+    prescriptionsOf(actor, { admissionId: a.id, current: true }),
     db.patientCondition.findMany({ where: { kind: "MEDICINE", status: "ACTIVE", patient: { OR: [{ id: a.patientId }, { mergedIntoId: a.patientId }] } }, orderBy: { createdAt: "asc" }, select: { description: true } }),
   ]);
   const first = (assessment?.content ?? {}) as Record<string, string>;
@@ -88,10 +89,8 @@ async function prefill(a: AdmissionRow, reports: Report[]): Promise<SummaryConte
     },
     outcome: "", causeOfDeath: "", diedAt: "", results: reports, noMedicines: false,
     earlier: before.map((b) => ({ name: b.description, decision: "", note: "" })),
-    takeHome: current.map((l) => ({
-      itemId: s(l.itemId), medicineName: l.medicineName, genericName: s(l.genericName), dose: s(l.doseQuantity), doseUnit: l.doseUnit, route: l.route, morning: s(l.morning), afternoon: s(l.afternoon),
-      evening: s(l.evening), night: s(l.night), everyHours: l.whenNeeded ? "" : s(l.everyHours), days: "", food: l.foodTiming, instructions: s(l.instructions), overrideReason: s(l.overrideReason),
-    })),
+    // Written down again as they are. Warnings are asked and answered afresh.
+    takeHome: current.filter((p) => p.status === "ISSUED").flatMap((p) => p.lines.filter((l) => !l.stoppedAt).map((l) => ({ ...l.form, quantity: "", quantityTyped: false, overrideReason: "", acknowledged: false }))),
   };
 }
 
@@ -103,15 +102,14 @@ export async function summaryForm(actor: Actor, admissionId: string) {
   const versions = record ? await currentOf(record.id) : { signed: null, draft: null };
   const reports = await reportsOf(a);
   const [choices, content] = await Promise.all([
-    Promise.all([settingOf("clinical.routes", { branchId: a.branchId }), settingOf("clinical.doseUnits", { branchId: a.branchId })]),
-    ((versions.draft ?? versions.signed)?.content as unknown as SummaryContent | undefined) ?? prefill(a, reports),
+    medicineChoices(a.branchId),
+    ((versions.draft ?? versions.signed)?.content as unknown as SummaryContent | undefined) ?? prefill(actor, a, reports),
   ]);
-  return { admission: a, content, reports, routes: choices[0], units: choices[1], version: versions.draft?.version ?? 0, correcting: !!versions.signed, reason: versions.draft?.reason ?? "", signedAt: versions.signed?.signedAt ?? null };
+  return { admission: a, content, reports, choices, version: versions.draft?.version ?? 0, correcting: !!versions.signed, reason: versions.draft?.reason ?? "", signedAt: versions.signed?.signedAt ?? null };
 }
 
 const text = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 const list = (v: unknown) => (Array.isArray(v) ? v.slice(0, 60) as Record<string, unknown>[] : []);
-const HOME_KEYS = ["itemId", "medicineName", "genericName", "dose", "doseUnit", "route", "morning", "afternoon", "evening", "night", "everyHours", "days", "food", "instructions", "overrideReason"] as const;
 
 /** Nothing arrives unchecked: the form sends JSON because the number of rows changes. */
 function readSummary(typed: unknown, reports: Report[], signing: boolean): SummaryContent {
@@ -126,7 +124,7 @@ function readSummary(typed: unknown, reports: Report[], signing: boolean): Summa
   const content: SummaryContent = {
     fields: read.content, outcome, causeOfDeath: died ? text(input.causeOfDeath, 500) : "", diedAt: died ? text(input.diedAt, 16) : "", results: reports.filter((r) => wanted.has(r.id)),
     earlier: list(input.earlier).filter((e) => text(e.name, 300)).map((e) => ({ name: text(e.name, 300), decision: Object.hasOwn(DECISION_LABEL, s(e.decision)) ? e.decision as EarlierMedicine["decision"] : "", note: text(e.note, 300) })),
-    takeHome: died ? [] : list(input.takeHome).filter((l) => text(l.medicineName, 120)).map((l) => Object.fromEntries(HOME_KEYS.map((k) => [k, text(l[k], 300)])) as unknown as HomeLine),
+    takeHome: died ? [] : (readRows(JSON.stringify(input.takeHome ?? [])) ?? []).filter((l) => l.medicineName.trim()),
     noMedicines: input.noMedicines === true,
   };
   if (!signing) return content;
@@ -167,7 +165,7 @@ export async function saveSummary(actor: Actor, admissionId: string, input: { co
     const draft = await saveDraft(tx, actor.userId, record.id, { content: content as unknown as Content, version: input.version, reason: input.reason });
     if (input.sign) {
       const signed = await signDraft(tx, actor.userId, record.id, draft.version);
-      if (content.outcome !== "DIED") await issueTakeHome(tx, actor, { ...a, encounterId: now.encounterId }, content.takeHome, input.reason);
+      if (content.outcome !== "DIED") await issueTakeHome(tx, actor, a.id, content.takeHome, input.reason);
       await finalDiagnosis(tx, actor, a, content);
       await tx.dischargeClearance.upsert({
         where: { admissionId_step: { admissionId: a.id, step: "SUMMARY" } }, update: { doneAt: signed.signedAt, doneById: actor.userId },
