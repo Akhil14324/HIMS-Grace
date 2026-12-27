@@ -56,7 +56,7 @@ const inHospital: Report = {
     ? S`SELECT l."name" AS "ward", l."id", count(*) AS "beds", count(s."id") AS "occupied", count(*) FILTER (WHERE s."id" IS NULL AND b."state" = 'READY') AS "free",
           count(*) FILTER (WHERE s."id" IS NULL AND b."state" <> 'READY') AS "notReady", round(100.0 * count(s."id") / count(*), 1) AS "percent"
         FROM bed b JOIN location l ON l."id" = b."locationId" LEFT JOIN bed_stay s ON s."bedId" = b."id" AND s."toAt" IS NULL
-        WHERE b."branchId" = ${q.branchId}::uuid AND (b."isActive" OR s."id" IS NOT NULL) GROUP BY l."id", l."name"`
+        WHERE b."branchId" = ${q.branchId}::uuid AND ((b."isActive" AND l."isActive") OR s."id" IS NOT NULL) GROUP BY l."id", l."name"`
     : S`SELECT l."name" AS "ward", b."code" AS "bed", x."number", v."visitNumber" AS "visit", v."id" AS "visitId", ${PATIENT}, d."name" AS "department", u."name" AS "doctor", x."admittedAt",
           floor(extract(epoch FROM now() - x."admittedAt") / 86400) AS "days", CASE WHEN x."dischargeDecidedAt" IS NULL THEN 'No' ELSE 'Yes' END AS "leaving"
         FROM admission x JOIN visit v ON v."id" = x."visitId" JOIN department d ON d."id" = x."departmentId" JOIN "user" u ON u."id" = x."mainDoctorId" ${joinPatient(S`x."patientId"`)}
@@ -113,7 +113,7 @@ const occupancy: Report = {
   columns: [date("day", "Day"), number("beds", "Beds"), number("occupied", "In use"), number("percent", "In use %")],
   sql: (q) => S`SELECT t."day", b."beds", s."occupied", CASE WHEN b."beds" > 0 THEN round(100.0 * s."occupied" / b."beds", 1) END AS "percent"
     FROM (SELECT g::date AS "day", least((g::date + 1)::timestamp AT TIME ZONE ${q.tz}, now()) AS "at" FROM generate_series(${q.fromDay}::date, least(${q.toDay}::date, ${q.today}::date), interval '1 day') g) t
-      CROSS JOIN LATERAL (SELECT count(*) AS "beds" FROM bed WHERE "branchId" = ${q.branchId}::uuid AND "isActive" AND "createdAt" <= t."at") b
+      CROSS JOIN LATERAL (SELECT count(*) AS "beds" FROM bed JOIN location l ON l."id" = bed."locationId" AND l."isActive" WHERE bed."branchId" = ${q.branchId}::uuid AND bed."isActive" AND bed."createdAt" <= t."at") b
       CROSS JOIN LATERAL (SELECT count(*) AS "occupied" FROM bed_stay s JOIN bed ON bed."id" = s."bedId" WHERE bed."branchId" = ${q.branchId}::uuid AND s."fromAt" <= t."at" AND (s."toAt" IS NULL OR s."toAt" > t."at")) s`,
 };
 

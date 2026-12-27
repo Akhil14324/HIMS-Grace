@@ -8,8 +8,11 @@ import { localParts } from "@/modules/appointments/policy";
 import { balanceOf, openAccount, postCharge, reverseCharge } from "@/modules/billing/accounts";
 import * as billing from "@/modules/billing/service";
 import { listDues, scroll } from "@/modules/billing/views";
+import { myBranches } from "@/modules/organization/service";
+import { pharmacyHome } from "@/modules/pharmacy/service";
 import { REPORTS } from "@/modules/reports/catalogue";
 import { csvLine, csvRow, rupeeText, shown } from "@/modules/reports/format";
+import { todaysFigures } from "@/modules/reports/dashboard";
 import { exportReport, myReports, viewReport, type Params } from "@/modules/reports/service";
 
 import { actor, db, makeHospital, makeService, makeStock, makeVisit, type TestHospital } from "./support";
@@ -37,7 +40,7 @@ beforeAll(async () => {
     const v = await makeVisit(h, { doctor: n % 3 ? h.doctor : h.doctor2 });
     const account = await run((tx) => openAccount(tx, h.desk.userId, { id: v.visitId, patientId: v.patientId, branchId: h.branchId }));
     if (n % 4 === 0) await billing.changePayer(h.billing, account.id, { payerId });
-    const rows = [];
+    const rows: { id: string }[] = [];
     for (let i = 0; i < 4; i++) {
       const item = i === 3;
       rows.push(await run((tx) => postCharge(tx, who.userId, {
@@ -171,7 +174,7 @@ describe("care and stock", () => {
     const serviceId = await makeService(h, { price: 300, departmentId: h.lab, module: "laboratory" });
     const v = await makeVisit(h, { doctor: h.doctor });
     const request = await db().serviceRequest.create({ data: { number: `T-${randomUUID()}`, patientId: v.patientId, branchId: h.branchId, visitId: v.visitId, encounterId: v.encounterId, serviceId, sourceDepartmentId: h.gen, requestedById: h.doctor.userId, status: "ROUTED", idempotencyKey: randomUUID() } });
-    await db().workItem.create({ data: { number: `T-${randomUUID()}`, requestId: request.id, patientId: v.patientId, branchId: h.branchId, serviceId, sourceDepartmentId: h.gen, destinationDepartmentId: h.lab, requestedById: h.doctor.userId } });
+    await db().workItem.create({ data: { number: `T-${randomUUID()}`, requestId: request.id, patientId: v.patientId, branchId: h.branchId, visitId: v.visitId, serviceId, sourceDepartmentId: h.gen, destinationDepartmentId: h.lab, requestedById: h.doctor.userId } });
     const sample = { patientId: v.patientId, branchId: h.branchId, sampleType: "Blood", collectedById: h.tech.userId };
     await db().sample.create({ data: { ...sample, number: `T-${randomUUID()}`, status: "REJECTED", rejectReason: "Clotted", sampleRequests: { create: { serviceRequestId: request.id } } } });
     for (const who of [h.admin, h.pathologist, manager]) {
@@ -285,6 +288,38 @@ describe("who sees what", () => {
     const entry = await db().auditLog.findFirstOrThrow({ where: { actorId: h.billingHead.userId, action: "report.exported" }, orderBy: { occurredAt: "desc" } });
     expect(entry.entityId).toBe("receipts");
     expect(Object.keys(entry.metadata as object).sort()).toEqual(["names", "rows"]);
+  });
+});
+
+describe("dashboard", () => {
+  const figures = async (who: Actor, at = h) => {
+    const branch = (await myBranches(who)).find((b) => b.id === at.branchId)!;
+    return Object.fromEntries((await todaysFigures(who, branch)).map((f) => [f.key, f]));
+  };
+
+  it("each role gets its own cards, and the figures are the screens'", async () => {
+    const admin = await figures(h.admin);
+    expect(admin.collections.value).toBe(rupeeText((await db().$queryRaw<{ v: unknown }[]>`SELECT sum(CASE WHEN "kind" = 'REFUND' THEN -"amount" ELSE "amount" END) AS v FROM payment WHERE "branchId" = ${h.branchId}::uuid`)[0].v));
+    expect(admin.collections.href).toContain("/reports/collections?show=1");
+    expect(admin.beds).toMatchObject({ value: "3", note: "Free now, of 3" });
+    expect(admin.laboratory.value).toBe("1");
+    expect(Number((await figures(h.cashier)).collections.value.replace(/[₹,]/g, ""))).toBeLessThan(Number(admin.collections.value.replace(/[₹,]/g, "")));
+    expect(Object.keys(await figures(h.storeKeeper))).toEqual(["stock"]);
+    expect(Object.keys(await figures(h.pharmacist))).toEqual(expect.arrayContaining(["prescriptions", "stock", "collections"]));
+    expect(Number((await figures(h.pharmacist)).prescriptions.value)).toBe((await pharmacyHome(h.pharmacist, h.branchId)).prescriptions.length);
+    const doctor = await figures(h.doctor);
+    for (const key of ["collections", "stock", "approvals", "patients", "laboratory"]) expect(doctor[key], key).toBeUndefined();
+    expect(Object.keys(await figures(other.cashier, other))).toContain("collections");
+    expect((await figures(other.cashier, other)).collections.value).toBe("₹0.00");
+  });
+
+  it("an approval is waiting for whoever may decide it, never for who asked", async () => {
+    const before = Number((await figures(h.billingHead)).approvals.value);
+    const account = await db().patientAccount.findFirstOrThrow({ where: { branchId: h.branchId, charges: { some: { patientAmount: { gt: 1 } } } } });
+    await billing.requestApproval(h.billingHead, { kind: "CONCESSION", accountId: account.id, amount: 1, reason: "Test", requestKey: randomUUID() });
+    expect(Number((await figures(h.billingHead)).approvals.value)).toBe(before);
+    expect(Number((await figures(h.admin)).approvals.value)).toBe(before + 1);
+    expect((await figures(h.cashier)).approvals).toBeUndefined();
   });
 });
 
