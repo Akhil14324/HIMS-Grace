@@ -103,6 +103,26 @@ export async function clinicalHistory(ids: string[]) {
   };
 }
 
+/** In one question for the whole group: a recorded allergy on any of the records wins. */
+export async function summaryOf(id: string) {
+  const who = { select: { name: true } } as const;
+  const rows = await getDb().patient.findMany({
+    where: { OR: [{ id }, { mergedIntoId: id }] },
+    select: {
+      id: true, allergyStatus: true,
+      patientAllergies: {
+        where: { status: "ACTIVE" }, orderBy: { createdAt: "asc" },
+        select: { id: true, substance: true, genericName: true, reaction: true, severity: true, recordedBy: who },
+      },
+      patientConditions: { where: { status: "ACTIVE" }, orderBy: { createdAt: "asc" }, select: { id: true, description: true, kind: true, recordedBy: who } },
+    },
+  });
+  return {
+    status: rows.some((r) => r.allergyStatus === "RECORDED") ? "RECORDED" as const : rows.find((r) => r.id === id)?.allergyStatus ?? "NOT_ASKED" as const,
+    allergies: rows.flatMap((r) => r.patientAllergies), conditions: rows.flatMap((r) => r.patientConditions),
+  };
+}
+
 export const contacts = (ids: string[]) => getDb().patientContact.findMany({
   where: { patientId: { in: ids } },
   select: { id: true, name: true, relationship: true, phone: true, isGuardian: true, isEmergency: true },

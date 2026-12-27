@@ -11,6 +11,20 @@ export const REQUEST_LABEL: Record<ServiceRequestStatus, string> = {
 export const PRIORITIES: Priority[] = ["ROUTINE", "URGENT", "EMERGENCY"];
 export const UNFINISHED: WorkItemStatus[] = ["BLOCKED", "PENDING", "ACCEPTED", "IN_PROGRESS", "ON_HOLD"];
 
+/** How the order form groups services. Anything not listed is under Other. */
+export const ORDER_GROUPS = {
+  LAB: { label: "Laboratory", categories: ["LAB_TEST"] },
+  SCAN: { label: "Scans", categories: ["IMAGING", "ULTRASOUND_PREGNANCY"] },
+  WARD: { label: "Ward services", categories: ["WARD_SERVICE"] },
+  PROCEDURE: { label: "Procedures", categories: ["PROCEDURE"] },
+  OTHER: { label: "Other", categories: [] as string[] },
+};
+export type OrderGroup = keyof typeof ORDER_GROUPS;
+/** Arranged elsewhere: at the desk, on the ward, by the theatre, or as a prescription. */
+export const NOT_ORDERED = ["ADMIN", "BED_DAY", "THEATRE", "SURGERY", "ASSESSMENT", "MEDICINE"];
+export const groupOf = (category: string): OrderGroup =>
+  (Object.keys(ORDER_GROUPS) as OrderGroup[]).find((g) => ORDER_GROUPS[g].categories.includes(category)) ?? "OTHER";
+
 /** Who or what a task is waiting for, in words. */
 export function pendingOnLabel(
   task: { pendingOn: string; destinationDepartment: { name: string }; assignedUser: { name: string } | null },
@@ -39,7 +53,7 @@ export const STEPS: Record<Step, { from: WorkItemStatus[]; to: WorkItemStatus }>
   complete: { from: ["IN_PROGRESS"], to: "COMPLETED" },
   cancel: { from: UNFINISHED, to: "CANCELLED" },
 };
-const BEFORE_WORK: WorkItemStatus[] = ["BLOCKED", "PENDING", "ACCEPTED"];
+export const BEFORE_WORK: WorkItemStatus[] = ["BLOCKED", "PENDING", "ACCEPTED"];
 
 /** How the person stands to one task. */
 export interface Standing {

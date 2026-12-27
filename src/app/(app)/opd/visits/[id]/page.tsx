@@ -13,6 +13,7 @@ import { permits } from "@/modules/access/service";
 import { bookingChoices } from "@/modules/appointments/availability";
 import { dateTimeIn } from "@/modules/appointments/policy";
 import { ENCOUNTER_LABEL, VISIT_STATUS_LABEL, VISIT_TYPE_LABEL } from "@/modules/care/policy";
+import { reprintable } from "@/modules/consultation/service";
 import { getVisit } from "@/modules/care/service";
 import { requireUser } from "@/modules/identity/service";
 import * as actions from "@/modules/queue/actions";
@@ -32,6 +33,7 @@ export default async function VisitPage({ params }: PageProps<"/opd/visits/[id]"
   const departments = own.size
     ? (await bookingChoices(actor)).departments.filter((d) => own.has(d.id) && d.branchId === visit.branchId)
     : [];
+  const papers = !visit.encounters && permits(actor, "visit", "create", { branchId: visit.branchId }) ? await reprintable(actor, visit) : [];
   const open = visit.status === "OPEN";
 
   return (
@@ -59,6 +61,14 @@ export default async function VisitPage({ params }: PageProps<"/opd/visits/[id]"
           )}
         </CardContent>
       </Card>
+      {!!papers.length && (
+        <Card>
+          <CardHeader><CardTitle>Print again</CardTitle></CardHeader>
+          <CardContent className="flex flex-wrap gap-4 text-sm">
+            {papers.map((e) => <Link key={e.id} className="underline" prefetch={false} href={`/print/encounters/${e.id}/prescription`}>Prescription, {e.department.name}</Link>)}
+          </CardContent>
+        </Card>
+      )}
       {visit.encounters && (
         <Card>
           <CardHeader><CardTitle>Encounters in this visit</CardTitle></CardHeader>

@@ -88,6 +88,33 @@ export async function countAppointments(actor: Actor, branchId: string, from: Da
   ] } });
 }
 
+/**
+ * Patients a doctor asked to see again who have not been booked since: from a week late to a month
+ * ahead, soonest first. For Reception.
+ */
+export async function followUpsToBook(actor: Actor, branchId: string, timeZone: string) {
+  await requirePermission(actor, "appointment", "create", { branchId });
+  const today = localParts(new Date(), timeZone).date;
+  const rows = await getDb().$queryRaw<{ encounterId: string; patientId: string; departmentId: string; department: string; doctorId: string; doctor: string; day: string; appointmentId: string | null }[]>`
+    SELECT e."id" AS "encounterId", coalesce(p."mergedIntoId", p."id") AS "patientId", e."departmentId", d."name" AS department, e."providerId" AS "doctorId", u."name" AS doctor,
+      to_char(e."followUpOn", 'YYYY-MM-DD') AS day, v."appointmentId"
+    FROM "encounter" e JOIN "visit" v ON v."id" = e."visitId" JOIN "patient" p ON p."id" = e."patientId"
+      JOIN "department" d ON d."id" = e."departmentId" JOIN "user" u ON u."id" = e."providerId"
+    WHERE e."branchId" = ${branchId}::uuid AND e."status" = 'COMPLETED' AND p."status" NOT IN ('DECEASED', 'INACTIVE')
+      AND e."followUpOn" BETWEEN ${addDays(today, -7)}::date AND ${addDays(today, 30)}::date
+      AND NOT EXISTS (
+        SELECT 1 FROM "appointment" a JOIN "patient" ap ON ap."id" = a."patientId"
+        WHERE coalesce(ap."mergedIntoId", ap."id") = coalesce(p."mergedIntoId", p."id") AND a."departmentId" = e."departmentId"
+          AND a."createdAt" >= e."startedAt" AND a."status" NOT IN ('CANCELLED', 'NO_SHOW'))
+      AND NOT EXISTS (
+        SELECT 1 FROM "encounter" later WHERE later."patientId" = e."patientId" AND later."departmentId" = e."departmentId"
+          AND later."createdAt" > e."endedAt" AND later."status" <> 'CANCELLED')
+    ORDER BY e."followUpOn", e."endedAt" LIMIT 50`;
+  await recordAudit({ ...by(actor), action: "followup.list", outcome: "SUCCESS", entityType: "encounter", branchId, metadata: { results: rows.length } });
+  const labels = await patientLabels(actor, rows.map((r) => r.patientId));
+  return rows.map((r) => ({ ...r, patient: labels.get(r.patientId) ?? null, late: r.day < today, today }));
+}
+
 async function scoped(actor: Actor, id: string) {
   const access = await authorize(actor, "appointment", "read");
   return uuid(id)

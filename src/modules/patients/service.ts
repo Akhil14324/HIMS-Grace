@@ -235,6 +235,13 @@ export async function addAllergy(actor: Actor, patientId: string, input: { subst
     severity: ["MILD", "MODERATE", "SEVERE"].includes(input.severity) ? input.severity : null, recordedById: actor.userId,
   };
   const ids = await repository.groupIds(patientId);
+  // An allergy to a medicine we know can be checked when prescribing.
+  const medicine = await getDb().item.findFirst({
+    where: { isMedicine: true, genericName: { not: null }, OR: [
+      { genericName: { equals: data.substance, mode: "insensitive" } }, { name: { startsWith: data.substance, mode: "insensitive" } },
+    ] },
+    select: { genericName: true }, orderBy: { genericName: "asc" },
+  });
   const same = (value: string) => value.replace(/\s+/g, " ").trim().toLowerCase();
   await auditedChange(actor, { action: "allergy.recorded", entityType: "patient_allergy", branchId }, async (tx) => {
     // One at a time for a patient, so that two people cannot both add it.
@@ -244,9 +251,15 @@ export async function addAllergy(actor: Actor, patientId: string, input: { subst
       throw new Invalid("That allergy is already recorded. To replace it, mark the old entry as entered in error first.");
     }
     await tx.patient.update({ where: { id: patientId }, data: { allergyStatus: "RECORDED" } });
-    return tx.patientAllergy.create({ data });
+    return tx.patientAllergy.create({ data: { ...data, genericName: medicine?.genericName?.toLowerCase() ?? null } });
   });
 }
+
+/** For checking a medicine before it is prescribed. The caller has checked that the person treats this patient. */
+export const knownAllergies = (patientId: string, db: Prisma.TransactionClient) => db.patientAllergy.findMany({
+  where: { status: "ACTIVE", patient: { OR: [{ id: patientId }, { mergedIntoId: patientId }] } },
+  select: { substance: true, genericName: true, reaction: true },
+});
 
 export async function recordNoKnownAllergies(actor: Actor, patientId: string) {
   await writablePatient(actor, patientId);
@@ -260,11 +273,23 @@ export async function recordNoKnownAllergies(actor: Actor, patientId: string) {
   });
 }
 
-export async function addCondition(actor: Actor, patientId: string, description: string) {
+/** Kinds of history that stay with the patient from visit to visit. */
+export const CONDITION_KINDS = ["PAST", "SURGICAL", "FAMILY", "SOCIAL", "MEDICINE"] as const;
+
+export async function addCondition(actor: Actor, patientId: string, description: string, kind = "PAST") {
+  const chosen = CONDITION_KINDS.find((k) => k === kind);
+  if (!chosen) throw new Invalid("Choose the kind of history.");
   await writablePatient(actor, patientId);
   const branchId = await actingBranch(actor, "clinical-history", "create", patientId);
-  const data = { patientId, description: text(description, "Condition", 300), recordedById: actor.userId };
+  const data = { patientId, description: text(description, "Condition", 300), kind: chosen, recordedById: actor.userId };
   await auditedChange(actor, { action: "condition.recorded", entityType: "patient_condition", branchId }, (tx) => tx.patientCondition.create({ data }));
+}
+
+/** Allergies and history of a patient and the records merged into them, for clinical screens. Null when out of reach. */
+export async function clinicalSummary(actor: Actor, patientId: string) {
+  const access = await authorize(actor, "clinical-history", "read");
+  if (!(await repository.findScoped(access, patientId))) return null;
+  return repository.summaryOf(patientId);
 }
 
 /** Confirms an entry, or marks it as entered in error. Entries are never deleted. */
