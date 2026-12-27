@@ -52,3 +52,16 @@ export const amount = (value: { toString(): string } | number) => Number(value).
 export const dateText = (value: Date) => value.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" });
 export const itemText = (item: { name: string; strength?: string | null; form?: string | null }) =>
   [item.name, item.strength && !item.name.includes(item.strength) ? item.strength : null].filter(Boolean).join(" ");
+
+/** Shares a quantity over batches given soonest-to-expire first. What cannot be met is left out. */
+export function share<T extends { quantity: number }>(batches: T[], wanted: number): { batch: T; quantity: number }[] {
+  const picked: { batch: T; quantity: number }[] = [];
+  let left = wanted;
+  for (const batch of batches) {
+    const quantity = Math.round(Math.min(left, batch.quantity) * 1000) / 1000;
+    if (quantity <= 0) continue;
+    picked.push({ batch, quantity });
+    left -= quantity;
+  }
+  return picked;
+}

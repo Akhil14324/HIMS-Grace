@@ -2,7 +2,7 @@
 import "server-only";
 
 export { batchesFor, itemHistory, itemPurchases, itemStock, needsAction, stockNow, type BatchChoice } from "./views";
-export { isId, mayKeepLists, once, pageOf, quantityOf, requireStore, saving, seesCost, storeAt, storesFor, type StoreRow, type Tx } from "./access";
+export { branchStores, givingStores, isId, mayKeepLists, once, pageOf, quantityOf, requireStore, saving, seesCost, storeAt, storesFor, type StoreRow, type Tx } from "./access";
 export * from "./lists";
 export * from "./moving";
 export * from "./purchasing";

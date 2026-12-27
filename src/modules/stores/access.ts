@@ -63,6 +63,18 @@ export async function requireStore(actor: Actor, storeId: string, action: StoreA
 export const storeAt = (branchId: string, id: string) =>
   isId(id) ? getDb().store.findFirst({ where: { id, branchId, isActive: true }, select: STORE }) : Promise.resolve(null);
 
+/** Stores that others may ask, or send items back to: their names only. */
+export async function givingStores(actor: Actor, branchId: string) {
+  if (!(await storesFor(actor, "read", branchId)).length) return [];
+  return getDb().store.findMany({ where: { branchId, isActive: true, kind: { in: ["CENTRAL", "PHARMACY"] } }, select: { id: true, name: true, kind: true }, orderBy: [{ kind: "asc" }, { name: "asc" }] });
+}
+
+/** Every store of a branch by name, for sending stock to. */
+export async function branchStores(actor: Actor, branchId: string) {
+  if (!(await storesFor(actor, "update", branchId)).length) return [];
+  return getDb().store.findMany({ where: { branchId, isActive: true }, select: { id: true, name: true, kind: true }, orderBy: [{ kind: "asc" }, { name: "asc" }] });
+}
+
 /** The shared lists of items and vendors are kept by the Store Keeper and by administrators. */
 export const mayKeepLists = (actor: Actor) =>
   permits(actor, "catalogue", "update") || grantsFor(actor.grants, "stock", "update").some((g) => g.scope === "BRANCH");
