@@ -13,6 +13,7 @@ export const PRINT_KINDS = {
   "discharge-summary": "Discharge summary", "admission-form": "Admission form", "credit-note": "Credit note", estimate: "Estimate", label: "Medicine label", "sample-label": "Sample label", "form-f": "Form F", "medico-legal": "Medico-legal case",
   "purchase-order": "Purchase order", "issue-slip": "Medicine issue slip", "medicine-register": "Medicine register",
   "theatre-list": "Theatre list", "consent-form": "Consent form", "theatre-note": "Theatre note",
+  report: "Report",
 } as const;
 export type PrintKind = keyof typeof PRINT_KINDS;
 

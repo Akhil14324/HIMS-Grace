@@ -66,7 +66,7 @@ No module is complete. Codes are stable keys: never rename or reuse one.
 | 3 | `department-master` | Department & Service Masters | departments | 2 | in-progress | – |
 | 4 | `routing` | Smart Department Routing Engine | departments | 2 | in-progress | – |
 | 5 | `interdepartment-communication` | Interdepartment Communication | departments | 3 | planned | – |
-| 6 | `reports` | Reports & Analytics | reports | 10 | planned | – |
+| 6 | `reports` | Reports & Analytics | reports | 10 | in-progress | – |
 | 7 | `users-access` | Users & Access Control | administration | 2 | in-progress | – |
 | 8 | `audit-logs` | Audit Logs | administration | 2 | in-progress | – |
 | 9 | `hospital-configuration` | Hospital, Branch & Location Configuration | settings | 2 | in-progress | – |

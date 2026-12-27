@@ -20,6 +20,8 @@ import { emptyLine } from "@/modules/prescribing/policy";
 import * as prescribing from "@/modules/prescribing/service";
 import * as queue from "@/modules/queue/service";
 import * as rad from "@/modules/radiology/service";
+import { REPORTS } from "@/modules/reports/catalogue";
+import { viewReport } from "@/modules/reports/service";
 import { resultsOf } from "@/modules/results/service";
 import * as clinical from "@/modules/theatre/clinical";
 import * as theatre from "@/modules/theatre/service";
@@ -203,6 +205,25 @@ describe("a patient's journey", () => {
       const closed = await db().cashierSession.findUniqueOrThrow({ where: { id: session.id } });
       expect([n(closed.expectedCash), n(closed.countedCash)]).toEqual([expected, expected]);
     }
+
+    // Every report opens, in every grouping, and says the same as the records.
+    const today = localParts(new Date(), "Asia/Kolkata").date;
+    const shown = new Map<string, Awaited<ReturnType<typeof viewReport>>>();
+    for (const r of REPORTS) {
+      for (const by of Object.keys(r.by ?? { "": "" })) {
+        shown.set(by ? `${r.key}:${by}` : r.key, await viewReport(h.admin, r.key, { branch: h.branchId, from: addDays(today, -3), to: addDays(today, 2), ...(by ? { by } : {}) }));
+      }
+    }
+    const totalOf = (key: string, column: string) => n(shown.get(key)!.totals.find((t) => t.key === column)!.value as string);
+    for (const by of ["day", "cashier", "mode"]) expect(totalOf(`collections:${by}`, "net")).toBe(outpatient + total);
+    for (const by of ["department", "doctor", "service", "payer", "heading", "day"]) expect(totalOf(`income:${by}`, "total")).toBe(outpatient + total);
+    expect(totalOf("tax:rate", "total")).toBe(outpatient + total);
+    expect([totalOf("concessions", "amount"), totalOf("refunds", "amount"), totalOf("dues:account", "owed"), totalOf("counters", "difference")]).toEqual([2000, 40, 0, 0]);
+    expect(totalOf("pharmacy-sales:item", "total")).toBe(60 + 50 + 100);
+    expect(shown.get("medicine-returns")!.rows.map((r) => [n(r.quantity as string), r.again])).toEqual([[3, "Yes"], [4, "Yes"]]);
+    expect(shown.get("below-minimum")!.count).toBe(0);
+    expect(shown.get("surgeries:all")!.rows).toMatchObject([{ procedures: "Test appendix removal", surgeon: (await db().user.findUniqueOrThrow({ where: { id: h.surgeon.userId } })).name, status: "COMPLETED" }]);
+    expect(shown.get("discharges:list")!.rows).toMatchObject([{ outcome: "IMPROVED" }]);
 
     // The log says who did what, without the patient's name.
     const log = await db().auditLog.findMany({ where: { patientId } });

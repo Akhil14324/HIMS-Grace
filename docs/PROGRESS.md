@@ -16,6 +16,7 @@ asked for every module to be built, joined and tested.
 | Operation theatre | Booking, consents, safety checklists, anaesthesia record, items, note, charges |
 | Administration | Settings, prices, fees, payers, packages, limits, beds, tests, templates, people, role permissions, audit log, file loading |
 | Registration | Payer from the list, contacts, record status, bills tab, faster search |
+| Reports and dashboard | 40 reports with print and file, each limited to the role; today's figures for each role |
 | Live updates | Screens refresh through `/api/live`; `npm run worker` adds bed days |
 
 `npm run db:demo` now also fills these departments with fictional work.
