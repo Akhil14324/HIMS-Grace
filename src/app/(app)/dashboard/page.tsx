@@ -47,7 +47,7 @@ export default async function DashboardPage() {
   const cards = figures.size ? CARDS.filter(([key]) => figures.has(key)) : CARDS.slice(0, FIRST);
   const may = ACTIONS.filter((a) => permits(actor, ...a.needs));
   // Without a role, each button leads to the page that explains who may use it.
-  const actions = may.length ? may : ACTIONS.map((a) => ({ ...a, href: a.without ?? a.href }));
+  const actions = figures.size ? may : ACTIONS.map((a) => ({ ...a, href: a.without ?? a.href }));
 
   return (
     <>
@@ -55,7 +55,7 @@ export default async function DashboardPage() {
       <section aria-label="Key figures" className="grid grid-cols-1 gap-3 min-[400px]:grid-cols-2 lg:grid-cols-4">
         {cards.map(([key, label, icon]) => <MetricCard key={key} label={label} icon={icon} figure={figures.get(key)} />)}
       </section>
-      <Card>
+      {actions.length > 0 && <Card>
         <CardHeader><CardTitle>Quick actions</CardTitle></CardHeader>
         <CardContent className="grid grid-cols-1 gap-2 min-[400px]:grid-cols-2 sm:grid-cols-3 xl:grid-cols-4">
           {actions.map((action) => (
@@ -64,7 +64,7 @@ export default async function DashboardPage() {
             </Button>
           ))}
         </CardContent>
-      </Card>
+      </Card>}
     </>
   );
 }

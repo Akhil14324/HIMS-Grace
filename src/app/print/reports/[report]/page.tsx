@@ -34,10 +34,10 @@ export default async function PrintReportPage({ params, searchParams }: PageProp
     query.departmentId || query.doctorId || query.payerId || query.staffId || query.mode ? "Part only: filters were chosen" : null, query.own ? "Own counter only" : null, `Made ${dateTimeIn(new Date(), branch.timezone)}`,
   ].filter(Boolean).join(" · ");
   return (
-    <Paper letterhead={await letterheadOf(branch.id, "report")} title={report.title} back={{ href: `/reports/${key}?${new URLSearchParams({ show: "1", ...asked })}`, label: "Back to the report" }}>
+    <Paper wide letterhead={await letterheadOf(branch.id, "report")} title={report.title} back={{ href: `/reports/${key}?${new URLSearchParams({ show: "1", ...asked })}`, label: "Back to the report" }}>
       <p>{about}</p>
       <Totals count={result.count} totals={result.totals} timeZone={branch.timezone} />
-      <div className="text-xs"><ReportTable title={report.title} columns={result.columns} rows={result.rows} timeZone={branch.timezone} /></div>
+      <div className="text-[10px] [&_[data-slot=table-container]]:overflow-visible [&_table]:text-[10px] [&_td]:p-1 [&_td:not(.tabular-nums)]:min-w-0 [&_th]:h-auto [&_th]:p-1 [&_th]:whitespace-normal"><ReportTable title={report.title} columns={result.columns} rows={result.rows} timeZone={branch.timezone} /></div>
       {result.count > result.rows.length && <p className="font-semibold">Only the first {PRINT_ROWS.toLocaleString("en-IN")} of {result.count.toLocaleString("en-IN")} lines are printed. The totals are of all of them.</p>}
     </Paper>
   );

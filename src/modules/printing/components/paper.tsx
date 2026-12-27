@@ -5,13 +5,15 @@ import { PrintButton } from "@/modules/patients/components/print-button";
 import type { Letterhead } from "../service";
 
 /** The page every printed document sits on: letterhead, Duplicate mark, content, footer. */
-export function Paper({ letterhead, title, copy = 1, mark, back, children }: {
+export function Paper({ letterhead, title, copy = 1, mark, back, wide = false, children }: {
   letterhead: Letterhead;
   title: string;
   copy?: number;
   /** Provisional, Interim or Corrected. */
   mark?: string;
   back: { href: string; label: string };
+  /** Sideways, for a table with many columns. */
+  wide?: boolean;
   children: React.ReactNode;
 }) {
   const stamp = [mark, copy > 1 ? "Duplicate" : null].filter(Boolean).join(" · ");
@@ -22,7 +24,8 @@ export function Paper({ letterhead, title, copy = 1, mark, back, children }: {
         <Link className="underline" href={back.href}>{back.label}</Link>
         <span>To save a file, choose &quot;Save as PDF&quot; as the printer. Fictional data only.</span>
       </div>
-      <article aria-label={title} className="relative mx-auto max-w-[190mm] space-y-4 text-sm">
+      {wide && <style>{"@page { size: A4 landscape; margin: 10mm; }"}</style>}
+      <article aria-label={title} className={`relative mx-auto space-y-4 text-sm ${wide ? "max-w-[277mm]" : "max-w-[190mm]"}`}>
         <header className="border-b border-black pb-3 text-center">
           <p className="text-lg font-semibold">{letterhead.hospital}</p>
           <p>{[letterhead.branch, letterhead.address, letterhead.phone].filter(Boolean).join(" · ")}</p>

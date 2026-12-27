@@ -13,7 +13,7 @@ export function MetricCard({ label, icon: Icon, figure }: { label: string; icon:
             <>
               {/* The link covers the whole card. */}
               <Link href={figure.href} className="text-sm text-muted-foreground outline-none after:absolute after:inset-0">{label}</Link>
-              <p className="truncate text-2xl font-semibold tabular-nums">{figure.value}</p>
+              <p className="text-lg font-semibold tabular-nums min-[480px]:text-2xl">{figure.value}</p>
               <p className="text-xs text-muted-foreground">{figure.note}</p>
             </>
           ) : (
