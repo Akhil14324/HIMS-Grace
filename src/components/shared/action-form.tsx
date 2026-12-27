@@ -1,6 +1,6 @@
 "use client";
 
-import { startTransition, useActionState } from "react";
+import { startTransition, useActionState, useEffect, useRef } from "react";
 
 import { Button } from "@/components/ui/button";
 import type { ActionState } from "@/modules/access/action";
@@ -12,13 +12,18 @@ export function ActionForm({ action, submit, hidden, variant = "default", classN
   hidden?: Record<string, string | number>;
   variant?: "default" | "outline";
   className?: string;
-  /** Keep what was chosen after submitting, instead of React clearing the form. */
-  keep?: boolean;
+  /** Keep what was typed after submitting, instead of React clearing the form; or only until it is saved. */
+  keep?: boolean | "until-saved";
   children?: React.ReactNode;
 }) {
   const [state, run, pending] = useActionState(action, {});
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (keep === "until-saved" && state.message) form.current?.reset();
+  }, [keep, state]);
   return (
     <form
+      ref={form}
       action={keep ? undefined : run}
       onSubmit={keep ? (event) => {
         event.preventDefault();

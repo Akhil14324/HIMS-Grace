@@ -14,6 +14,10 @@ export interface SettingDefinition {
   min?: number;
   max?: number;
   choices?: string[];
+  /** For a list: the only entries that mean something. */
+  allowed?: string[];
+  /** For a text: what it must look like, said in `help`. */
+  pattern?: RegExp;
   /** Where it may be set. Installation-wide ones belong to the Super Admin. */
   scope: "installation" | "hospital" | "branch";
 }
@@ -24,8 +28,8 @@ export const SETTINGS = define({
   "registration.titles": { group: "Registration", label: "Titles", type: "list", default: ["Mr", "Mrs", "Ms", "Master", "Baby", "Dr"], scope: "hospital" },
   "registration.origins": { group: "Registration", label: "How patients come", type: "list", default: ["Walk-in", "Referral", "Health camp", "Website", "Mobile app", "Call centre"], scope: "hospital" },
   "registration.languages": { group: "Registration", label: "Preferred languages", type: "list", default: ["English", "Hindi", "Telugu", "Tamil", "Kannada", "Urdu"], scope: "hospital" },
-  "registration.required": { group: "Registration", label: "Extra required fields", help: "Any of: familyName, addressLine, city, mandal, district, state, postalCode, email. Name, sex, age and mobile are always asked.", type: "list", default: [], scope: "hospital" },
-  "registration.idPrefix": { group: "Registration", label: "Patient ID prefix", help: "Used for new patients only.", type: "text", default: "HSP", scope: "installation" },
+  "registration.required": { group: "Registration", label: "Extra required fields", help: "Name, sex, age and mobile are always asked.", type: "list", allowed: ["familyName", "addressLine", "city", "mandal", "district", "state", "postalCode", "email"], default: [], scope: "hospital" },
+  "registration.idPrefix": { group: "Registration", label: "Patient ID prefix", help: "Up to 10 capital letters or digits. Used for new patients only.", type: "text", pattern: /^[A-Z0-9]{1,10}$/, default: "HSP", scope: "installation" },
 
   "billing.payBeforeConsultation": { group: "Billing", label: "Self-paying out-patients pay before the consultation", type: "boolean", default: true, scope: "branch" },
   "billing.payBeforeTests": { group: "Billing", label: "Self-paying out-patients pay before a sample or scan", type: "boolean", default: true, scope: "branch" },
@@ -37,11 +41,11 @@ export const SETTINGS = define({
   "billing.cashCategories": { group: "Billing", label: "Other money: categories", type: "list", default: ["On-call doctor", "Ambulance", "Refreshments", "Repairs", "Miscellaneous"], scope: "hospital" },
 
   "beds.dayRule": { group: "Beds", label: "How a bed day is counted", type: "choice", choices: ["24_HOURS", "FIXED_TIME"], default: "24_HOURS", help: "24 hours from admission, or from a fixed time of day.", scope: "branch" },
-  "beds.dayStartsAt": { group: "Beds", label: "Fixed time a bed day starts", help: "Hours and minutes, for example 11:00.", type: "text", default: "00:00", scope: "branch" },
+  "beds.dayStartsAt": { group: "Beds", label: "Fixed time a bed day starts", help: "Hours and minutes, for example 11:00.", type: "text", pattern: /^([01]\d|2[0-3]):[0-5]\d$/, default: "00:00", scope: "branch" },
   "beds.revokeSameDayOnly": { group: "Beds", label: "Undo a discharge on the same day only", type: "boolean", default: true, scope: "hospital" },
   "beds.dischargeNeedsSettledBill": { group: "Beds", label: "Discharge needs a settled bill or an approved due", type: "boolean", default: true, scope: "hospital" },
 
-  "clinical.completeNeeds": { group: "Clinical", label: "Needed to complete a consultation", help: "Any of: complaint, diagnosis.", type: "list", default: ["complaint", "diagnosis"], scope: "hospital" },
+  "clinical.completeNeeds": { group: "Clinical", label: "Needed to complete a consultation", type: "list", allowed: ["complaint", "diagnosis"], default: ["complaint", "diagnosis"], scope: "hospital" },
   "clinical.medicineWarnings": { group: "Clinical", label: "Warn about allergies and interactions", help: "A senior doctor must check the interaction list before real use.", type: "boolean", default: true, scope: "hospital" },
   "clinical.doctorsSeePrices": { group: "Clinical", label: "Doctors see prices", type: "boolean", default: true, scope: "hospital" },
   "clinical.scanNeedsReason": { group: "Clinical", label: "A scan needs a reason", type: "boolean", default: true, scope: "hospital" },
@@ -85,8 +89,27 @@ export function parseSetting(key: SettingKey, typed: string): { value: boolean |
     case "choice": return d.choices!.includes(text) ? { value: text } : { problem: "Choose one of the listed values." };
     case "list": {
       const items = [...new Set(typed.split(/\r?\n/).map((l) => l.trim()).filter(Boolean))];
+      const unknown = d.allowed && items.find((i) => !d.allowed!.includes(i));
+      if (unknown) return { problem: `"${unknown.slice(0, 40)}" is not one of the choices.` };
       return items.length <= 60 && items.every((i) => i.length <= 200) ? { value: items } : { problem: "Up to 60 lines of 200 characters." };
     }
-    default: return text && text.length <= 200 ? { value: text } : { problem: "Enter up to 200 characters." };
+    default:
+      if (d.pattern && !d.pattern.test(text)) return { problem: d.help ?? "That does not look right." };
+      return text && text.length <= 200 ? { value: text } : { problem: "Enter up to 200 characters." };
   }
+}
+
+/** A value in words, for people. */
+export function showSetting(key: SettingKey, value: unknown): string {
+  const d: SettingDefinition = SETTINGS[key];
+  if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (Array.isArray(value)) return value.length ? value.map((v) => (d.allowed ? words(String(v)) : v)).join(", ") : "None";
+  if (typeof value === "number") return value.toLocaleString("en-IN");
+  return d.type === "choice" ? words(String(value)) : String(value);
+}
+
+/** "FIXED_TIME" and "postalCode" as "Fixed time" and "Postal code". */
+export function words(value: string): string {
+  const spaced = value.replace(/_/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
+  return spaced.charAt(0).toUpperCase() + spaced.slice(1);
 }

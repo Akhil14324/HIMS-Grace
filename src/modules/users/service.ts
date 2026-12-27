@@ -9,6 +9,7 @@ import { Invalid, text } from "@/modules/access/errors";
 import { reachOf, type Reach } from "@/modules/access/reach";
 import { AccessDenied, auditDenied, authorize, type Actor } from "@/modules/access/service";
 import { auditActor, auditedChange } from "@/modules/audit/service";
+import { newPasswordProblem } from "@/modules/identity/policy";
 import { getDb } from "@/server/db/client";
 
 import { canGrant, canManage, type HeldRole } from "./policy";
@@ -69,6 +70,12 @@ const summary = {
   _count: { select: { passkeys: true } },
 } satisfies Prisma.UserSelect;
 
+/** What only the page of one person shows. */
+const contact = {
+  email: true, emailIsPlaceholder: true, phone: true,
+  doctorProfile: { select: { registrationNumber: true, qualification: true, speciality: true, version: true } },
+} satisfies Prisma.UserSelect;
+
 export async function listUsers(actor: Actor, query = "", status = "") {
   const { where } = await visible(actor);
   const q = query.trim();
@@ -84,7 +91,7 @@ export async function getUser(actor: Actor, id: string) {
   const { where } = await visible(actor);
   const user = await getDb().user.findFirst({
     where: { AND: [{ id }, where] },
-    select: { ...summary, userRoles: { where: current(), include: assignment, orderBy: { createdAt: "asc" } } },
+    select: { ...summary, ...contact, userRoles: { where: current(), include: assignment, orderBy: { createdAt: "asc" } } },
   });
   if (!user) return null;
   const manage = actor.grants.some((g) => g.resource === "user" && g.action === "update");
@@ -111,17 +118,23 @@ export async function listBranchUsers(actor: Actor, branchId: string) {
 /** A one-time password: shown to the administrator once, and replaced at first sign-in. */
 const oneTimePassword = () => randomBytes(12).toString("base64url");
 
-export async function createUser(actor: Actor, input: { employeeId: string; name: string; email: string }) {
-  await authorize(actor, "user", "create");
+/** The employee ID a person signs in with, and their email, checked to be nobody else's. */
+async function login(input: { employeeId: string; email: string }, userId?: string) {
   const employeeId = input.employeeId.trim();
   if (!/^[A-Za-z0-9._-]{3,40}$/.test(employeeId)) throw new Invalid("Employee ID: 3 to 40 letters, digits, . _ or -.");
   const email = input.email.trim().toLowerCase();
   if (email && !/^\S+@\S+\.\S+$/.test(email)) throw new Invalid("That email address does not look right.");
-  const name = text(input.name, "Name");
   const username = employeeId.toLowerCase();
-  if (await getDb().user.findFirst({ where: { OR: [{ username }, ...(email ? [{ email }] : [])] } })) {
+  if (await getDb().user.findFirst({ where: { OR: [{ username }, ...(email ? [{ email }] : [])], ...(userId ? { id: { not: userId } } : {}) } })) {
     throw new Invalid("That employee ID or email is already in use.");
   }
+  return { employeeId, username, email };
+}
+
+export async function createUser(actor: Actor, input: { employeeId: string; name: string; email: string }) {
+  await authorize(actor, "user", "create");
+  const { employeeId, username, email } = await login(input);
+  const name = text(input.name, "Name");
   const password = oneTimePassword();
   const hash = await hashPassword(password);
   const user = await auditedChange(actor, { action: "user.created", entityType: "user" }, async (tx) => {
@@ -159,9 +172,39 @@ export async function updateUser(actor: Actor, userId: string, input: { name: st
     tx.user.update({ where: { id: userId }, data: { name } }));
 }
 
-export async function resetPassword(actor: Actor, userId: string) {
+/** Employee ID, email and phone. The person signs in with the new employee ID from then on. */
+export async function updateContact(actor: Actor, userId: string, input: { employeeId: string; email: string; phone: string }) {
   await manageable(actor, userId);
-  const password = oneTimePassword();
+  const { employeeId, username, email } = await login(input, userId);
+  const phone = input.phone.trim();
+  if (phone && !/^\+?[\d\s()-]{6,20}$/.test(phone)) throw new Invalid("That phone number does not look right.");
+  await auditedChange(actor, { action: "user.updated", entityType: "user", fields: ["employeeId", "email", "phone"] }, (tx) => tx.user.update({ where: { id: userId }, data: {
+    employeeId, username, displayUsername: employeeId, phone: phone || null,
+    email: email || `${username}@staff.invalid`, emailIsPlaceholder: !email,
+  } }));
+}
+
+/** Printed on prescriptions and reports. */
+export async function updateDoctorProfile(actor: Actor, userId: string, input: { registrationNumber: string; qualification: string; speciality: string; version: number }) {
+  await manageable(actor, userId);
+  const short = (value: string) => value.trim().slice(0, 120) || null;
+  const data = { registrationNumber: short(input.registrationNumber), qualification: short(input.qualification), speciality: short(input.speciality), updatedById: actor.userId };
+  await auditedChange(actor, { action: "doctor_profile.updated", entityType: "user", fields: ["registrationNumber", "qualification", "speciality"] }, async (tx) => {
+    // Version 0 is a doctor with no profile yet; two people making one meet the unique user.
+    if (!input.version) await tx.doctorProfile.create({ data: { ...data, userId, createdById: actor.userId } });
+    else if (!(await tx.doctorProfile.updateMany({ where: { userId, version: input.version }, data: { ...data, version: { increment: 1 } } })).count) {
+      throw new Invalid("Someone else changed this. Reload and try again.");
+    }
+    return { id: userId };
+  });
+}
+
+/** A random one-time password, or the temporary one the administrator typed. Either is changed at the next sign-in. */
+export async function resetPassword(actor: Actor, userId: string, typed?: string) {
+  await manageable(actor, userId);
+  const problem = typed === undefined ? null : newPasswordProblem("", typed, typed);
+  if (problem) throw new Invalid(problem);
+  const password = typed ?? oneTimePassword();
   const hash = await hashPassword(password);
   await auditedChange(actor, { action: "user.password_reset", entityType: "user" }, async (tx) => {
     await tx.account.updateMany({ where: { userId, providerId: "credential" }, data: { password: hash } });

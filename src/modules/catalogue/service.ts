@@ -4,6 +4,8 @@
  */
 import "server-only";
 
+import { BillHeading } from "@/generated/prisma/client";
+
 import { code, Invalid, text } from "@/modules/access/errors";
 import { branchesIn, reachOf } from "@/modules/access/reach";
 import { authorize, requirePermission, type Actor } from "@/modules/access/service";
@@ -131,4 +133,52 @@ export async function removeDepartmentService(actor: Actor, id: string) {
   const { branchId } = await writableDepartment(actor, row.departmentId);
   return auditedChange(actor, { action: "service.department_removed", entityType: "service_department", branchId }, (tx) =>
     tx.serviceDepartment.update({ where: { id }, data: { isActive: false, effectiveTo: new Date(), updatedById: actor.userId } }));
+}
+
+export const SERVICE_PAGE = 50;
+
+/** One page of services for the list screen, with the departments of the caller's hospitals. */
+export async function browseServices(actor: Actor, input: { q?: string; status?: string; page?: number }) {
+  const branch = branchesIn(reachOf((await authorize(actor, "catalogue", "create")).grants));
+  const q = input.q?.trim().slice(0, 80) ?? "";
+  const has = { contains: q, mode: "insensitive" as const };
+  const where = {
+    ...(input.status === "active" ? { isActive: true } : input.status === "off" ? { isActive: false } : {}),
+    ...(q ? { OR: [{ name: has }, { code: has }, { module: { name: has } }] } : {}),
+  };
+  const page = Math.max(1, Math.trunc(input.page ?? 1) || 1);
+  const [total, rows] = await Promise.all([
+    getDb().service.count({ where }),
+    getDb().service.findMany({
+      where, orderBy: { code: "asc" }, skip: (page - 1) * SERVICE_PAGE, take: SERVICE_PAGE,
+      include: {
+        module: { select: { name: true } },
+        serviceDepartments: { where: { isActive: true, department: { branch } }, include: { department: { select: { name: true, branch: { select: { name: true } } } } } },
+      },
+    }),
+  ]);
+  return { rows, total, page, pages: Math.max(1, Math.ceil(total / SERVICE_PAGE)) };
+}
+
+export interface ServiceBilling {
+  billHeading: string;
+  taxPercent: string;
+  minutes: string;
+  priceEditable: boolean;
+  quantityEditable: boolean;
+}
+
+/** How a service is billed and how long it may take. Bills already made keep what they had. */
+export async function updateServiceBilling(actor: Actor, id: string, input: ServiceBilling) {
+  await requirePermission(actor, "catalogue", "update", {});
+  const billHeading = Object.values(BillHeading).find((h) => h === input.billHeading);
+  if (!billHeading) throw new Invalid("Choose a bill heading.");
+  const tax = Number(input.taxPercent.trim() || "0");
+  if (!Number.isFinite(tax) || tax < 0 || tax > 100) throw new Invalid("Tax must be from 0 to 100.");
+  const minutes = input.minutes.trim() ? Number(input.minutes) : null;
+  if (minutes !== null && (!Number.isInteger(minutes) || minutes < 1 || minutes > 525_600)) throw new Invalid("Time allowed must be a whole number of minutes.");
+  return auditedChange(actor, { action: "service.updated", entityType: "service", fields: ["billHeading", "taxPercent", "defaultTurnaroundMinutes", "priceEditable", "quantityEditable"] }, (tx) =>
+    tx.service.update({ where: { id }, data: {
+      billHeading, taxPercent: tax, defaultTurnaroundMinutes: minutes, priceEditable: input.priceEditable, quantityEditable: input.quantityEditable, version: { increment: 1 }, updatedById: actor.userId,
+    } }));
 }

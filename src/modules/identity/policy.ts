@@ -2,6 +2,7 @@ import { ADMIN_ROLES, CLINICAL_ROLES } from "@/modules/access/catalogue";
 
 /** Sign-in and session rules. Pure values and functions, so they can be tested directly. */
 
+/** Unless the security.idleMinutes setting says otherwise. */
 export const SESSION_IDLE_MS = 15 * 60_000;
 export const SESSION_ABSOLUTE_MS = 12 * 60 * 60_000;
 /** Activity is written at most this often. */
@@ -18,12 +19,16 @@ export const MAX_SOURCE_FAILURES = 30;
 /** Holders of these roles must use two-step verification: administrators and clinicians. */
 export const MFA_REQUIRED_ROLES = [...ADMIN_ROLES, ...CLINICAL_ROLES];
 
-export function isSessionExpired(session: { createdAt: Date; updatedAt: Date }, now: Date): boolean {
+export function isSessionExpired(session: { createdAt: Date; updatedAt: Date }, now: Date, idleMs = SESSION_IDLE_MS): boolean {
   return (
-    now.getTime() - session.updatedAt.getTime() > SESSION_IDLE_MS ||
+    now.getTime() - session.updatedAt.getTime() > idleMs ||
     now.getTime() - session.createdAt.getTime() > SESSION_ABSOLUTE_MS
   );
 }
+
+/** Whether a password set at that moment has to be renewed. `days` is the security.passwordDays setting; 0 means never. */
+export const passwordExpired = (setAt: Date | undefined, now: Date, days: number): boolean =>
+  days > 0 && !!setAt && now.getTime() - setAt.getTime() > days * 86_400_000;
 
 /** The only value of HIMS_SECOND_FACTOR that turns two-step verification off. */
 export const DEMO_PASSWORD_ONLY = "off-demo-only";

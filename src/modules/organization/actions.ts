@@ -2,6 +2,7 @@
 
 import { runAction, type ActionState } from "@/modules/access/action";
 
+import * as beds from "./beds";
 import * as org from "./service";
 
 export async function createHospital(_: ActionState, form: FormData) {
@@ -76,4 +77,38 @@ export async function renameTeam(_: ActionState, form: FormData) {
 
 export async function setTeamActive(_: ActionState, form: FormData) {
   return runAction(form, async (actor, f) => void (await org.setTeamActive(actor, f("id"), f("active") === "true")));
+}
+
+export async function updateBranchDetails(_: ActionState, form: FormData) {
+  return runAction(form, async (actor, f) => void (await org.updateBranchDetails(actor, f("id"), { address: f("address"), phone: f("phone"), gstin: f("gstin") })));
+}
+
+export async function createBedType(_: ActionState, form: FormData) {
+  return runAction(form, async (actor, f) => {
+    await beds.createBedType(actor, { hospitalId: f("hospitalId"), code: f("code"), name: f("name"), isCritical: f("isCritical") === "on" });
+    return "Bed type added.";
+  });
+}
+
+export async function updateBedType(_: ActionState, form: FormData) {
+  return runAction(form, async (actor, f) => void (await beds.updateBedType(actor, f("id"), {
+    name: f("name"), isCritical: f("isCritical") === "on", isActive: f("isActive") === "on", version: Number(f("version")),
+  })));
+}
+
+export async function setBedCharge(_: ActionState, form: FormData) {
+  return runAction(form, async (actor, f) => void (await beds.setBedCharge(actor, f("bedTypeId"), f("serviceCode"), f("active") === "true")));
+}
+
+export async function createBed(_: ActionState, form: FormData) {
+  return runAction(form, async (actor, f) => {
+    await beds.createBed(actor, { branchId: f("branchId"), code: f("code"), locationId: f("locationId"), bedTypeId: f("bedTypeId") });
+    return "Bed added.";
+  });
+}
+
+export async function updateBed(_: ActionState, form: FormData) {
+  return runAction(form, async (actor, f) => void (await beds.updateBed(actor, f("id"), {
+    locationId: f("locationId"), bedTypeId: f("bedTypeId"), isActive: f("isActive") === "on", version: Number(f("version")),
+  })));
 }
