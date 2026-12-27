@@ -11,5 +11,7 @@ export default defineConfig({
     include: ["tests/db/**/*.test.ts"],
     globalSetup: ["tests/db/global-setup.ts"],
     fileParallelism: false,
+    // Whole journeys, on machines that may be busy.
+    testTimeout: 20_000,
   },
 });

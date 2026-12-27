@@ -8,12 +8,19 @@ import "server-only";
 import type { Prisma } from "@/generated/prisma/client";
 import { pricesOf } from "@/modules/pricing/service";
 
-import { openAccount, payerAt, postCharge, reverseCharge } from "./accounts";
+import { chargeLeft, openAccount, payerAt, postCharge, reverseCharge } from "./accounts";
+import type { Numeric } from "./money";
 
 type Tx = Prisma.TransactionClient;
 const SOURCE = "service_request";
 
-export async function chargeRequest(tx: Tx, actorId: string, requestId: string) {
+/** A price or discount given at the counter, for a service that allows it. The counter has checked that. */
+export interface GivenPrice {
+  unitPrice?: Numeric;
+  discount?: Numeric;
+}
+
+export async function chargeRequest(tx: Tx, actorId: string, requestId: string, given: GivenPrice = {}) {
   const request = await tx.serviceRequest.findUniqueOrThrow({
     where: { id: requestId },
     include: { service: true, branch: { select: { hospitalId: true } }, workItems: { select: { destinationDepartmentId: true }, orderBy: { number: "asc" }, take: 1 } },
@@ -21,19 +28,20 @@ export async function chargeRequest(tx: Tx, actorId: string, requestId: string) 
   if (!request.visitId) return null;
   const account = await openAccount(tx, actorId, { id: request.visitId, patientId: request.patientId, branchId: request.branchId });
   const payer = await payerAt(account.id, new Date(), tx);
-  const price = (await pricesOf({ serviceIds: [request.serviceId] }, { hospitalId: request.branch.hospitalId, branchId: request.branchId, payerId: payer?.payerId }, tx)).get(request.serviceId);
-  if (!price) return null;
+  const price = given.unitPrice ?? (await pricesOf({ serviceIds: [request.serviceId] }, { hospitalId: request.branch.hospitalId, branchId: request.branchId, payerId: payer?.payerId }, tx)).get(request.serviceId);
+  if (price === undefined) return null;
   return postCharge(tx, actorId, {
     accountId: account.id, kind: "SERVICE", heading: request.service.billHeading, description: request.service.name, serviceId: request.serviceId,
-    quantity: request.quantity, unitPrice: price, taxPercent: request.service.taxPercent, departmentId: request.workItems[0]?.destinationDepartmentId ?? null,
+    quantity: request.quantity, unitPrice: price, discount: given.discount, taxPercent: request.service.taxPercent, departmentId: request.workItems[0]?.destinationDepartmentId ?? null,
     source: { type: SOURCE, id: request.id },
   });
 }
 
 /** Safe to repeat: the second time there is nothing left to take back. */
 export async function unchargeRequest(tx: Tx, actorId: string, requestId: string, reason: string) {
-  const charge = await tx.charge.findFirst({ where: { sourceType: SOURCE, sourceId: requestId, reversesId: null }, include: { reversals: { select: { id: true } } } });
-  if (!charge || charge.reversals.length) return null;
+  const charge = await tx.charge.findFirst({ where: { sourceType: SOURCE, sourceId: requestId, reversesId: null }, select: { id: true } });
+  // Part of it may have been taken back at the counter already.
+  if (!charge || (await chargeLeft(tx, charge.id)).lte(0)) return null;
   return reverseCharge(tx, actorId, charge.id, { reason, source: { type: `${SOURCE}_cancelled`, id: requestId } });
 }
 

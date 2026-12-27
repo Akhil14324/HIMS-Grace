@@ -82,6 +82,9 @@ export default async function AppointmentPage({ params, searchParams }: PageProp
               </Link>
             )}
           </div>
+          {mayCheckIn && permits(actor, "billing", "create") && (
+            <p><Link className="font-medium underline" href={`/billing/counter?appointment=${id}`}>Check in at the billing counter</Link>, with the fee and the receipt in one step. Or without payment:</p>
+          )}
           {mayCheckIn && (
             <ActionForm action={queueActions.checkIn} hidden={{ id }} submit="Check in: patient has arrived" />
           )}

@@ -46,6 +46,7 @@ export default async function WalkInPage({ searchParams }: PageProps<"/appointme
           ) : (
             <>
               <p><Link className="underline" href="/appointments/walk-in">Choose another patient</Link></p>
+              {permits(actor, "billing", "create") && <p>This records the arrival only. <Link className="underline" href={`/billing/counter?patient=${patient.id}`}>Use the billing counter</Link> to take the fee and print the receipt as well.</p>}
               <ActionForm keep action={actions.walkIn} hidden={{ patientId: patient.id }} submit="Check in and issue token">
                 <PlaceFields choices={choices} branch={branch?.id} doctorOptional />
                 <SelectField label="Visit type" name="type">

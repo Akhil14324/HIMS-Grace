@@ -4,7 +4,7 @@
  */
 import "server-only";
 
-import type { EncounterStatus, Prisma, VisitType } from "@/generated/prisma/client";
+import type { ConsultationKind, EncounterStatus, Prisma, VisitType } from "@/generated/prisma/client";
 import { Invalid } from "@/modules/access/errors";
 import { encounterWhere, placeWhere, visitWhere } from "@/modules/access/policy";
 import { auditDenied, authorize, permits, requirePermission, type Actor } from "@/modules/access/service";
@@ -111,13 +111,14 @@ async function nextNumber(tx: Prisma.TransactionClient, prefix: "V" | "E", at: D
 
 async function createEncounter(
   tx: Prisma.TransactionClient, actorId: string,
-  input: { visitId: string; patientId: string; branchId: string; departmentId: string; providerId: string | null },
+  input: { visitId: string; patientId: string; branchId: string; departmentId: string; providerId: string | null; consultationKind?: ConsultationKind | null },
+  status: "PLANNED" | "IN_PROGRESS" = "PLANNED",
 ) {
   const encounter = await tx.encounter.create({
-    data: { ...input, encounterNumber: await nextNumber(tx, "E", new Date()), status: "PLANNED", createdById: actorId },
+    data: { ...input, encounterNumber: await nextNumber(tx, "E", new Date()), status, createdById: actorId },
     select: { id: true, encounterNumber: true },
   });
-  await tx.encounterEvent.create({ data: { encounterId: encounter.id, actorId, toStatus: "PLANNED" } });
+  await tx.encounterEvent.create({ data: { encounterId: encounter.id, actorId, toStatus: status } });
   return encounter;
 }
 
@@ -130,6 +131,17 @@ export interface Arrival {
   appointmentId: string | null;
   /** The start of today where the branch is. */
   since: Date;
+  consultationKind?: ConsultationKind | null;
+  /** What the counter asked. A visit already open today takes over what is given here. */
+  about?: VisitDetails;
+}
+
+export interface VisitDetails {
+  caseType?: string;
+  reason?: string | null;
+  origin?: string | null;
+  referrerId?: string | null;
+  isConfidential?: boolean;
 }
 
 /**
@@ -138,14 +150,19 @@ export interface Arrival {
  * has checked the permission to create a visit and holds the patient's lock.
  */
 export async function recordArrival(tx: Prisma.TransactionClient, actor: Actor, input: Arrival) {
-  const { since, appointmentId, type, ...place } = input;
+  const { since, appointmentId, type, consultationKind, about = {}, ...place } = input;
+  // Only what was filled in, so that a second arrival does not empty the first one's answers.
+  const details = Object.fromEntries(Object.entries(about).filter(([, value]) => value));
   const open = await tx.visit.findFirst({
     where: { patientId: place.patientId, branchId: place.branchId, type, status: "OPEN", startedAt: { gte: since } },
     select: { id: true, visitNumber: true }, orderBy: { startedAt: "desc" },
   });
+  if (open && Object.keys(details).length) {
+    await tx.visit.update({ where: { id: open.id }, data: { ...details, version: { increment: 1 }, updatedById: actor.userId } });
+  }
   const visit = open ?? await tx.visit.create({
     data: {
-      ...place, type, appointmentId, walkIn: !appointmentId,
+      ...place, ...details, type, appointmentId, walkIn: !appointmentId,
       visitNumber: await nextNumber(tx, "V", new Date()), createdById: actor.userId,
     },
     select: { id: true, visitNumber: true },
@@ -156,12 +173,67 @@ export async function recordArrival(tx: Prisma.TransactionClient, actor: Actor, 
       patientId: place.patientId, branchId: place.branchId,
     }, tx);
   }
-  const encounter = await createEncounter(tx, actor.userId, { visitId: visit.id, ...place });
+  const encounter = await createEncounter(tx, actor.userId, { visitId: visit.id, ...place, consultationKind });
   await recordAudit({
     ...by(actor), action: "encounter.planned", outcome: "SUCCESS", entityType: "encounter", entityId: encounter.id,
     patientId: place.patientId, branchId: place.branchId,
   }, tx);
   return { visit, encounter };
+}
+
+// ───── In-patients. The inpatient module has checked the permission and holds the admission's lock. ─────
+
+interface InpatientVisit { id: string; patientId: string; branchId: string }
+
+/**
+ * The department's encounter under way in an in-patient visit, or a new one. While it lasts, the
+ * department's doctors and nurses, and the doctor named, may open the patient.
+ */
+export async function joinDepartment(tx: Prisma.TransactionClient, actor: Actor, visit: InpatientVisit, departmentId: string, providerId: string | null) {
+  const current = await tx.encounter.findFirst({
+    where: { visitId: visit.id, departmentId, status: "IN_PROGRESS" }, select: { id: true, encounterNumber: true, providerId: true }, orderBy: { startedAt: "asc" },
+  });
+  if (current) return current;
+  const encounter = await createEncounter(tx, actor.userId, { visitId: visit.id, patientId: visit.patientId, branchId: visit.branchId, departmentId, providerId }, "IN_PROGRESS");
+  await recordAudit({
+    ...by(actor), action: "encounter.in_progress", outcome: "SUCCESS", entityType: "encounter", entityId: encounter.id, patientId: visit.patientId, branchId: visit.branchId,
+  }, tx);
+  return { ...encounter, providerId };
+}
+
+/** A visit for an admission, under way from the start with its main doctor. */
+export async function openInpatientVisit(
+  tx: Prisma.TransactionClient, actor: Actor, input: { patientId: string; branchId: string; departmentId: string; providerId: string },
+) {
+  const visit = await tx.visit.create({
+    data: { ...input, type: "INPATIENT", walkIn: true, visitNumber: await nextNumber(tx, "V", new Date()), createdById: actor.userId },
+    select: { id: true, visitNumber: true, patientId: true, branchId: true },
+  });
+  await recordAudit({
+    ...by(actor), action: "visit.created", outcome: "SUCCESS", entityType: "visit", entityId: visit.id, patientId: input.patientId, branchId: input.branchId,
+  }, tx);
+  return { visit, encounter: await joinDepartment(tx, actor, visit, input.departmentId, input.providerId) };
+}
+
+/** Puts an in-patient visit under another doctor. Departments already caring for the patient go on doing so. */
+export async function changeInpatientDoctor(
+  tx: Prisma.TransactionClient, actor: Actor, visit: InpatientVisit, to: { departmentId: string; providerId: string }, note: string,
+) {
+  const encounter = await joinDepartment(tx, actor, visit, to.departmentId, to.providerId);
+  if (encounter.providerId !== to.providerId) {
+    await tx.encounter.update({ where: { id: encounter.id }, data: { providerId: to.providerId, version: { increment: 1 }, updatedById: actor.userId } });
+    await tx.encounterEvent.create({ data: { encounterId: encounter.id, actorId: actor.userId, fromStatus: "IN_PROGRESS", toStatus: "IN_PROGRESS", note } });
+  }
+  await tx.visit.update({ where: { id: visit.id }, data: { ...to, version: { increment: 1 }, updatedById: actor.userId } });
+  return encounter;
+}
+
+export const setCaseType = (tx: Prisma.TransactionClient, actor: Actor, visitId: string, caseType: "GENERAL" | "MEDICO_LEGAL") =>
+  tx.visit.update({ where: { id: visitId }, data: { caseType, version: { increment: 1 }, updatedById: actor.userId } });
+
+/** An admitted patient's care ends by discharge, and changes doctor on the admission, never from the encounter. */
+async function refuseWhileAdmitted(tx: Prisma.TransactionClient, encounterId: string, message: string) {
+  if (await tx.encounter.count({ where: { id: encounterId, visit: { admission: { status: "ADMITTED" } } } })) throw new Invalid(message);
 }
 
 /** An encounter the caller may change this way, in their own department or assigned to them. */
@@ -197,6 +269,7 @@ export async function changeEncounter(
       ? "This encounter is closed and cannot be changed."
       : "That step is not possible for this encounter.");
   }
+  if (to === "COMPLETED") await refuseWhileAdmitted(tx, current.id, "This patient is admitted. The encounter ends with the discharge.");
   const now = new Date();
   const { count } = await tx.encounter.updateMany({
     where: { id: current.id, version: current.version },
@@ -221,6 +294,7 @@ export async function reassignEncounter(
   note: string,
 ) {
   if (current.status === "COMPLETED" || current.status === "CANCELLED") throw new Invalid("This encounter is closed and cannot be changed.");
+  await refuseWhileAdmitted(tx, current.id, "This patient is admitted. Change the doctor on the admission.");
   const { count } = await tx.encounter.updateMany({
     where: { id: current.id, version: current.version },
     data: { providerId: actor.userId, version: { increment: 1 }, updatedById: actor.userId },
@@ -270,6 +344,7 @@ export async function addEncounter(actor: Actor, visitId: string, departmentId: 
 export async function endVisit(tx: Prisma.TransactionClient, actor: Actor, visitId: string): Promise<boolean> {
   const encounters = await tx.encounter.findMany({ where: { visitId }, select: { status: true } });
   if (encounters.some((e) => e.status === "PLANNED" || e.status === "IN_PROGRESS")) return false;
+  if (await tx.admission.count({ where: { visitId, status: "ADMITTED" } })) return false;
   const status = encounters.some((e) => e.status === "COMPLETED") ? "CLOSED" : "CANCELLED";
   const visit = await tx.visit.findUniqueOrThrow({ where: { id: visitId }, select: { status: true, patientId: true, branchId: true } });
   if (visit.status !== "OPEN") return false;
@@ -304,4 +379,18 @@ export async function encounterInReach(actor: Actor, id: string) {
     where: { AND: [{ id }, encounterWhere(access)] },
     select: { id: true, visitId: true, patientId: true, branchId: true, departmentId: true, status: true, visit: { select: { type: true } } },
   });
+}
+
+/** For a counter: a visit in the caller's reach, and its latest encounter that was not cancelled. */
+export async function visitInReach(actor: Actor, id: string) {
+  const access = await authorize(actor, "visit", "read");
+  if (!uuid(id)) return null;
+  const visit = await getDb().visit.findFirst({
+    where: { AND: [{ id }, visitWhere(access)] },
+    select: {
+      id: true, patientId: true, branchId: true, type: true, status: true,
+      encounters: { where: { status: { not: "CANCELLED" } }, select: { id: true, departmentId: true, providerId: true }, orderBy: { createdAt: "desc" }, take: 1 },
+    },
+  });
+  return visit && { ...visit, encounter: visit.encounters[0] ?? null };
 }
