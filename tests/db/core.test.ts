@@ -280,7 +280,8 @@ describe("beds", () => {
     const stay = (admissionId: string) => db().bedStay.create({ data: { admissionId, bedId: h.beds[0].id, fromAt: new Date() } });
     const { won, lost } = await race(stay(one.id), stay(two.id));
     expect([won.length, lost.length]).toEqual([1, 1]);
-    expect(lost[0]).toMatch(/bed_stay_one_patient/);
+    // Straight at the database, without the service's lock, PostgreSQL may also end the tie as a deadlock.
+    expect(lost[0]).toMatch(/bed_stay_one_patient|deadlock/);
   });
 });
 
