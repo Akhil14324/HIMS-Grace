@@ -15,7 +15,7 @@ import { getDb } from "@/server/db/client";
 import { requireCounter, requireDispenser, saleWhere } from "./access";
 import { otherPharmacists } from "./giving";
 import { doseText } from "./policy";
-import { givenOf, prescriptionById, prescriptionByNumber, prescriptionsOf, waitingPrescriptions } from "./prescriptions";
+import { givenOf, prescriptionById, prescriptionByNumber, prescriptionsOf, requireInForce, waitingPrescriptions } from "./prescriptions";
 import { allergiesOf, audit, nameOf, personOf, stayOf } from "./sales";
 import { waitingRequests, wardReturns } from "./wards";
 
@@ -84,9 +84,9 @@ export async function startSale(actor: Actor, storeId: string, about: { prescrip
   const prescription = about.prescriptionId && isId(about.prescriptionId) ? await prescriptionById(about.prescriptionId) : null;
   if (about.prescriptionId && !prescription) throw new Invalid("No such prescription.");
   const asked = prescription?.patientId ?? (about.patientId && isId(about.patientId) ? about.patientId : null);
-  const store = await requireCounter(actor, storeId, "create", asked);
-  if (prescription && prescription.branchId !== store.branchId) throw new Invalid("That prescription belongs to another branch. Choose that branch above.");
-  if (prescription && prescription.status !== "ISSUED") throw new Invalid(prescription.status === "REPLACED" ? "The doctor has replaced this prescription. Find the new one." : "This prescription is not in force.");
+  const store = await requireCounter(actor, storeId, "create");
+  if (prescription) requireInForce(prescription, store.branchId);
+  if (asked) await requireCounter(actor, storeId, "create", asked);
   const place = { branchId: store.branchId };
   const [checkers, secondCheck, warnings, counter] = await Promise.all([otherPharmacists(store.branchId, actor.userId), settingOf("pharmacy.highRiskSecondCheck", place), settingOf("clinical.medicineWarnings", place), openCounter(actor, store.branchId)]);
   const base = { store: { id: store.id, name: store.name, branchId: store.branchId }, checkers: checkers.map((c) => ({ id: c.id, name: c.name })), secondCheck, counterOpen: !!counter };

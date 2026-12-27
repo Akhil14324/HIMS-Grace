@@ -22,7 +22,7 @@ import { nextNumber } from "@/server/db/number";
 import { requireCounter, requireDispenser, saleWhere } from "./access";
 import { give, type GiveLine } from "./giving";
 import { allergyTo, neverReturned } from "./policy";
-import { prescriptionById } from "./prescriptions";
+import { prescriptionById, requireInForce } from "./prescriptions";
 
 export const audit = (tx: Tx, actor: Actor, action: string, entityType: string, entityId: string, about: { branchId: string; patientId: string | null }, metadata?: Prisma.InputJsonValue) =>
   recordAudit({ actorId: actor.userId, sessionId: actor.sessionId, requestId: actor.requestId, action, outcome: "SUCCESS", entityType, entityId, ...about, metadata }, tx);
@@ -68,8 +68,9 @@ export async function sell(actor: Actor, input: SaleInput) {
   const prescription = input.prescriptionId ? (isId(input.prescriptionId) ? await prescriptionById(input.prescriptionId) : null) : null;
   if (input.prescriptionId && !prescription) throw new Invalid("No such prescription.");
   const asked = prescription?.patientId ?? (input.patientId || null);
-  const store = await requireCounter(actor, input.storeId, "create", asked);
-  if (prescription && prescription.branchId !== store.branchId) throw new Invalid("That prescription belongs to another branch.");
+  const store = await requireCounter(actor, input.storeId, "create");
+  if (prescription) requireInForce(prescription, store.branchId);
+  if (asked) await requireCounter(actor, input.storeId, "create", asked);
   const person = asked ? await personOf(asked) : null;
 
   if (person && !input.allergyChecked && await settingOf("clinical.medicineWarnings", { branchId: store.branchId })) {

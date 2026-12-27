@@ -34,7 +34,8 @@ export function storeWhere(actor: Actor, action: StoreAction): Prisma.StoreWhere
   const grants = action === "ask"
     ? [...grantsFor(actor.grants, "stock", "create"), ...grantsFor(actor.grants, "stock", "read").filter((g) => g.scope === "ASSIGNED")]
     : grantsFor(actor.grants, "stock", action);
-  return { OR: grants.map(reach) };
+  // Said outright: Prisma drops an empty OR inside an AND, which would open every store.
+  return grants.length ? { OR: grants.map(reach) } : { id: { in: [] } };
 }
 
 const STORE = {

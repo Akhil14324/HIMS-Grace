@@ -185,7 +185,7 @@ describe("counts and recalls", () => {
 
 describe("what waits, and what each role sees", () => {
   it("lists low and expiring stock, and keeps costs from wards", async () => {
-    const low = await makeStock(h, { quantity: 2, item: { name: `Low ${short()}`, minimumQuantity: 1000 } });
+    const low = await makeStock(h, { quantity: 2, item: { name: `Low ${short()}`, minimumQuantity: 1_000_000_000 } });
     const soon = await makeStock(h, { quantity: 2, expiry: new Date(Date.now() + 5 * 86_400_000), item: { name: `Soon ${short()}` } });
     const work = await stores.needsAction(h.storeKeeper, h.branchId);
     expect(work.low.map((l) => l.id)).toContain(low.itemId);

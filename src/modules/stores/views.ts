@@ -40,16 +40,16 @@ export async function needsAction(actor: Actor, branchId: string) {
   const mine = { AND: [storeWhere(actor, "read"), { branchId }] }, buys = seesCost(actor);
   const near = new Date(today().getTime() + (await settingOf("stock.nearExpiryDays", { branchId })) * 86_400_000);
   const expiring: Prisma.StockBalanceWhereInput = { storeId: { in: ids }, store: { kind: { not: "QUARANTINE" } }, quantity: { gt: 0 }, batch: { OR: [{ expiry: { lte: near } }, { recalledAt: { not: null } }] } };
-  // Below minimum is about the whole branch, so only for those who buy.
+  // Below minimum is about the whole branch, so only for those who buy; and only items the branch has ever held.
   const [low, soon, soonTotal, orders, cancellations, requests, counts] = await Promise.all([
     buys ? db.$queryRaw<Low[]>`
-      SELECT i."id", i."name", i."unit", i."minimumQuantity" AS minimum, coalesce(h.held, 0) AS held, count(*) OVER () AS total
-      FROM item i LEFT JOIN (
-        SELECT b."itemId", sum(s."quantity") AS held FROM stock_balance s JOIN item_batch b ON b."id" = s."batchId" JOIN store t ON t."id" = s."storeId"
-        WHERE t."branchId" = ${branchId}::uuid AND t."kind" <> 'QUARANTINE' AND b."recalledAt" IS NULL AND (b."expiry" IS NULL OR b."expiry" >= ${today()}::date) GROUP BY b."itemId"
+      SELECT i."id", i."name", i."unit", i."minimumQuantity" AS minimum, h.held AS held, count(*) OVER () AS total
+      FROM item i JOIN (
+        SELECT b."itemId", coalesce(sum(s."quantity") FILTER (WHERE b."recalledAt" IS NULL AND (b."expiry" IS NULL OR b."expiry" >= ${today()}::date)), 0) AS held FROM stock_balance s JOIN item_batch b ON b."id" = s."batchId" JOIN store t ON t."id" = s."storeId"
+        WHERE t."branchId" = ${branchId}::uuid AND t."kind" <> 'QUARANTINE' GROUP BY b."itemId"
       ) h ON h."itemId" = i."id"
-      WHERE i."isActive" AND i."minimumQuantity" > 0 AND coalesce(h.held, 0) < i."minimumQuantity"
-      ORDER BY coalesce(h.held, 0) / i."minimumQuantity", i."name" LIMIT 20` : [],
+      WHERE i."isActive" AND i."minimumQuantity" > 0 AND h.held < i."minimumQuantity"
+      ORDER BY h.held / i."minimumQuantity", i."name" LIMIT 20` : [],
     db.stockBalance.findMany({ where: expiring, include: { store: { select: { name: true } }, batch: { include: { item: true } } }, orderBy: { batch: { expiry: "asc" } }, take: 20 }),
     db.stockBalance.count({ where: expiring }),
     buys ? db.purchaseOrder.findMany({ where: { store: mine, status: "SUBMITTED" }, include: { vendor: { select: { name: true } }, store: { select: { name: true } } }, orderBy: { createdAt: "asc" }, take: 20 }) : [],

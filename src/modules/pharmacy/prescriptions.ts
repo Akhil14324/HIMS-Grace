@@ -52,6 +52,13 @@ export const prescriptionByNumber = (number: string, branchIds: string[]) => get
   where: { number, branchId: { in: branchIds }, status: "ISSUED" }, select: { id: true, number: true, issuedAt: true, patientId: true, doctor: { select: { name: true } } },
 });
 
+/** Said before the patient is checked: a prescription no longer in force does not open its patient either. */
+export function requireInForce(prescription: { status: string; branchId: string }, branchId: string) {
+  if (prescription.branchId !== branchId) throw new Invalid("That prescription belongs to another branch. Choose that branch above.");
+  const { status } = prescription;
+  if (status !== "ISSUED") throw new Invalid(status === "REPLACED" ? "The doctor has replaced this prescription. Open the new one." : status === "CANCELLED" ? "The doctor has cancelled this prescription." : "This prescription is not issued yet.");
+}
+
 /**
  * Holds the lines until the sale is saved, so that two counters cannot give the same medicine and a
  * doctor cannot stop it meanwhile. Refuses what may not be given any more.
@@ -66,8 +73,7 @@ export async function claimLines(tx: Tx, wanted: Map<string, Amount>, about: { p
   for (const id of ids) {
     const line = rows.find((r) => r.id === id);
     if (!line || !about.patientIds.includes(line.prescription.patientId) || line.prescription.branchId !== about.branchId) throw new Invalid("That prescription is not this patient's.");
-    const { status } = line.prescription;
-    if (status !== "ISSUED") throw new Invalid(status === "REPLACED" ? "The doctor has replaced this prescription. Open the new one." : status === "CANCELLED" ? "The doctor has cancelled this prescription." : "This prescription is not issued yet.");
+    requireInForce(line.prescription, about.branchId);
     if (line.stoppedAt) throw new Invalid(`The doctor has stopped ${line.medicineName}.`);
     const left = line.quantity?.minus(given.get(id) ?? 0);
     if (left && wanted.get(id)!.gt(left)) throw new Invalid(left.gt(0) ? `${line.medicineName}: only ${left} is still to be given on this prescription.` : `${line.medicineName} was already given in full.`);
