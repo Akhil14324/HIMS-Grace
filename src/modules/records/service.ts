@@ -76,6 +76,10 @@ export async function saveDraft(tx: Tx, actorId: string, recordId: string, input
   } });
 }
 
+/** Gives an unfinished draft to whoever has taken the patient over. The caller has checked that they have. */
+export const takeDraft = (tx: Tx, actorId: string, recordId: string) =>
+  tx.clinicalRecordVersion.updateMany({ where: { recordId, status: "DRAFT", authorId: { not: actorId } }, data: { authorId: actorId } });
+
 /** Signs the draft. After this nobody can change it. */
 export async function signDraft(tx: Tx, actorId: string, recordId: string, version?: number) {
   await lock(tx, `versions:${recordId}`);

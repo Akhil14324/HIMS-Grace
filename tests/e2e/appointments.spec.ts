@@ -146,12 +146,20 @@ test("availability, booking, check-in, queue and consultation, reached through t
   await doctor.getByRole("table", { name: "Open encounters" }).getByRole("row").filter({ hasText: patient.uhid }).getByRole("link").click();
   await doctor.getByRole("button", { name: "Start consultation" }).click();
   await expect(doctor.getByRole("button", { name: "Complete consultation" })).toBeVisible();
+  // A complaint and a diagnosis are asked for before completing.
+  await doctor.getByRole("button", { name: "Complete consultation" }).click();
+  await expect(doctor.getByText("Before completing, write the chief complaint and at least one diagnosis.")).toBeVisible();
+  await doctor.getByLabel("Chief complaint (required)").fill("Fictional review");
+  await doctor.getByLabel("Diagnosis 1", { exact: true }).fill("Fictional finding");
+  await doctor.getByRole("button", { name: "Save draft" }).click();
+  await expect(doctor.getByText(/^Saved at \d\d:\d\d$/)).toBeVisible();
   await doctor.getByRole("button", { name: "Complete consultation" }).click();
   await expect(doctor.getByText("This encounter is closed and cannot be changed.")).toBeVisible();
   await doctor.getByRole("link", { name: /^Visit V/ }).click();
   await expect(main(doctor)).toContainText("Completed");
   await sidebar(doctor, "OPD").click();
-  await expect(doctor.getByRole("table", { name: "Encounters" })).toContainText(patient.uhid);
+  await doctor.getByRole("navigation", { name: "Which patients" }).getByRole("link", { name: "Completed" }).click();
+  await expect(doctor.getByRole("table", { name: "Today's patients" })).toContainText(patient.uhid);
 
   // A colleague takes the walk-in over, with a reason, before seeing that patient (G6).
   const colleague = await open();
@@ -159,8 +167,11 @@ test("availability, booking, check-in, queue and consultation, reached through t
   await colleague.goto(`/appointments/queue?branch=${account("CARD_BRANCH")}`);
   await colleague.getByRole("row").filter({ hasText: walker.uhid }).getByRole("link", { name: "Encounter" }).click();
   await expect(colleague.getByRole("button", { name: "Start consultation" })).toHaveCount(0);
+  await colleague.getByText("Take over this patient").click();
   await colleague.getByLabel("Reason for taking over").fill("Covering a fictional colleague");
   await colleague.getByRole("button", { name: "Take over encounter" }).click();
+  await expect(colleague.getByRole("button", { name: "Take over encounter" })).toHaveCount(0);
+  await colleague.getByText("Status history").click();
   await expect(colleague.getByRole("list", { name: "Status history" })).toContainText("Taken over from Test OPDDOC: Covering a fictional colleague");
   await expect(colleague.getByRole("button", { name: "Start consultation" })).toBeVisible();
 
