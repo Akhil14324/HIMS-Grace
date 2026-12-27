@@ -23,21 +23,27 @@ asked for every module to be built, joined and tested.
 
 `tests/db/journey.test.ts` takes one fictional patient through all of them; bills, stock, beds and cash agree.
 
+Added after the first joining: medicines of one family share an allergy warning (penicillin and amoxicillin);
+an admission made by mistake can be cancelled; what an insurer refuses can be moved to the patient; a hospital
+logo, doctors' signatures and scan pictures (JPEG or PNG); Form F wording under Settings; the bell shows real work.
+
+Measured on one 4-core machine with the demonstration data: 150 people opening pages got them in 0.06 s in the
+middle and 0.2 s for 95 of 100, without errors. The journey test also passes with 27 ms added to every database call.
+Not measured: 150 people saving at once, or several years of clinical data.
+
 **Before real use** (none of these is optional):
 - Every rule and price is a starting value. No hospital has confirmed them
-- Allergy warnings compare the same generic name only: "penicillin" does not warn for amoxicillin
-- The medicine-clash list holds demonstration entries only
-- The Form F wording and indications must be checked by the person responsible
+- A senior doctor checks the allergy families and supplies the medicine-clash list, which holds samples only
+- Form F's indications and declarations are not checked against the official form
 - The role permissions, more of them now, are unreviewed
 
-**Not built:** cancelling a mistaken admission; moving an insurer's refusal to the patient; images from scan
-machines; a signature or logo picture; bill-number settings; a second nurse confirming by their own sign-in;
-selling in packs. Of the 45 listed modules, those marked `planned` in [MODULE_REGISTRY.md](MODULE_REGISTRY.md)
-(blood bank, dialysis, staff, housekeeping, kitchen, ambulance and others) have no screens.
+**Not built:** pictures straight from scan machines (DICOM); bill-number settings; a second nurse confirming by
+their own sign-in; selling in packs. Of the 45 listed modules, those marked `planned` in
+[MODULE_REGISTRY.md](MODULE_REGISTRY.md) (blood bank, dialysis, staff, housekeeping, kitchen, ambulance and others)
+have no screens; the older system has none of them either.
 
-**Needs a decision before deploying:** the hosted database needs the two migrations
-`20261228000000_hospital_modules` and `20261228000100_hospital_rules`, then `npm run db:bootstrap`, and the worker
-needs a service of its own.
+**Not deployed.** Steps, rehearsed on a copy built from `main` with its demonstration data:
+[BACKEND_SETUP.md](BACKEND_SETUP.md#upgrading-to-waves-1-to-3).
 
 ## Wave 0 — Preparing for the parallel build (2026-12-27, local; not yet checked by hand)
 

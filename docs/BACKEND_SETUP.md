@@ -127,8 +127,7 @@ What it does:
 It loads no hospitals, departments, services, patients or consent wording. The Super Admin creates
 hospitals, branches, departments, services, accounts and draft consent wording in the application.
 
-The header's branch selector lists the signed-in user's branches from the database. Dashboard
-figures are not built and show as not available, and the notifications menu still shows demo items.
+The header's branch selector lists the signed-in user's branches from the database.
 
 ## Demo data
 
@@ -166,6 +165,24 @@ npm run db:bootstrap
 
 A pre-deploy step runs only the first command. Until the second has been run, nobody can call, hold
 or cancel a queue place. This upgrade has been tested on local databases only.
+
+## Upgrading to waves 1 to 3
+
+For a database at the passkeys version (11 migrations). Rehearsed locally on such a copy, not on the hosted one.
+The older application keeps working after step 2, so do the steps in this order:
+
+1. Take a backup: [OPERATIONS.md](OPERATIONS.md).
+2. On a trusted computer, on this version of the code (`npm ci` first), with the owner login set as under
+   [Production bootstrap](#production-bootstrap): `npm run db:migrate` applies three migrations, then
+   `npm run db:bootstrap` loads five new roles and their permissions.
+3. Deploy this version.
+4. Demonstration only: in the host's Console, `npm run db:demo -- --confirm "LOAD FICTIONAL DATA"` adds staff, prices,
+   beds, stock and in-patients to the demonstration hospitals. Then `npm run db:demo-password` gives the new
+   demonstration staff the shared password. Run it near the database: from far away it is slow.
+5. Bed days are added whenever a running bill is opened. For every patient without that, run `npm run worker` as a
+   service of its own, with the same `DATABASE_URL`.
+
+The migration address for Prisma and the one for scripts differ in their TLS settings: see [Supabase](#supabase).
 
 ## Build and start
 

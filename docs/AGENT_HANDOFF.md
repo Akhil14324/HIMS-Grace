@@ -38,7 +38,7 @@ checking. Keep the code able to run in either place.
 1. **Owner tries it by hand** with the demonstration data, and checks the starting values in Part A of
    [MODULE_DATA_SPEC.md](MODULE_DATA_SPEC.md). No hospital has confirmed them.
 2. **Close the gaps** under "Before real use" and "Not built" in [PROGRESS.md](PROGRESS.md).
-3. **Wave 4:** speed with several years of data and 150 people, failure tests, an outside security review.
+3. **Wave 4:** speed with several years of data and 150 people saving, failure tests, an outside security review.
 4. **Deploy** only when the owner asks: migrations, `db:bootstrap`, and a service for the worker.
 
 New modules follow [BUILDING_A_MODULE.md](BUILDING_A_MODULE.md).
