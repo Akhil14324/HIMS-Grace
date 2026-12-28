@@ -69,7 +69,8 @@ function readRequest(source: URLSearchParams): { p: Params; client: Client } | R
 /** The person signed in to this browser with nothing left to do, or null. */
 async function signedInUser() {
   const user = await peekCurrentUser();
-  return user && !requiredStep(user, secondFactorRequired()) ? user : null;
+  // Consent given in an opened staff login would outlive it.
+  return user && !user.openedBy && !requiredStep(user, secondFactorRequired()) ? user : null;
 }
 
 export async function GET(request: Request, { params }: { params: Promise<{ step: string }> }) {

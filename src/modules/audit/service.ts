@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 
 import type { AuditOutcome, Prisma } from "@/generated/prisma/client";
 import { getDb } from "@/server/db/client";
+import { openedBy } from "@/server/staff-login";
 
 export interface AuditEntry {
   action: string;
@@ -21,7 +22,8 @@ export interface AuditEntry {
 
 /** Pass the transaction when recording a change, so both are saved or neither is. */
 export async function recordAudit(entry: AuditEntry, db: Prisma.TransactionClient = getDb()): Promise<void> {
-  await db.auditLog.create({ data: { ...entry, requestId: entry.requestId ?? randomUUID() } });
+  const openedById = entry.actorId ? await openedBy(entry.actorId) : null;
+  await db.auditLog.create({ data: { ...entry, openedById, requestId: entry.requestId ?? randomUUID() } });
 }
 
 export interface ChangedBy {

@@ -10,7 +10,8 @@ import { ADMIN_ROLES, ROLES } from "@/modules/access/catalogue";
 import { requireActor } from "@/modules/access/current";
 import { permits } from "@/modules/access/service";
 import { PASSWORD_MIN } from "@/modules/identity/policy";
-import { requireUser } from "@/modules/identity/service";
+import { OpenLogin } from "@/modules/identity/components/open-login";
+import { mayOpenLogins, requireUser } from "@/modules/identity/service";
 import { listBranches, listDepartments } from "@/modules/organization/service";
 import * as actions from "@/modules/users/actions";
 import { UploadField } from "@/modules/images/components/upload-field";
@@ -27,6 +28,8 @@ export default async function UserPage({ params }: PageProps<"/administration/us
   const user = await getUser(actor, id);
   if (!user) notFound();
 
+  const me = await requireUser();
+  const opens = user.status === "ACTIVE" && id !== me.id && await mayOpenLogins(me);
   const installation = permits(actor, "user", "update", {});
   const branches = user.manageable ? await listBranches(actor) : [];
   const signatureId = await imageOf({ userId: id });
@@ -39,6 +42,7 @@ export default async function UserPage({ params }: PageProps<"/administration/us
   return (
     <>
       <PageHeader title={user.name} description={`Employee ID ${user.employeeId} · ${user.status.toLowerCase()} · two-step verification ${user.twoFactorEnabled ? "authenticator app" : user._count.passkeys ? "passkey" : "off"}`}>
+        {opens && <OpenLogin userId={id} name={user.name} />}
         <Link className="text-sm underline" href="/administration/users">All users</Link>
       </PageHeader>
       {!user.manageable && <p className="text-sm text-muted-foreground">You cannot change this account. Nobody can change their own, and an account with no role yet is changed only by the administrator who created it or a Super Admin.</p>}

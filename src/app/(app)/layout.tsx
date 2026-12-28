@@ -32,9 +32,16 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           branchId={branchId}
           patientSearch={permits(actor, "patient", "read")}
           user={{ name: user.name, employeeId: user.employeeId, emergencyAccess,
-            twoStep: !secondFactorRequired() ? undefined : user.twoFactorEnabled ? "Switch to a passkey" : user.hasPasskey ? "Add another passkey" : "Set up two-step verification" }}
+            opened: !!user.openedBy,
+            twoStep: user.openedBy || !secondFactorRequired() ? undefined : user.twoFactorEnabled ? "Switch to a passkey" : user.hasPasskey ? "Add another passkey" : "Set up two-step verification" }}
           signOut={signOutAction}
         />
+        {user.openedBy && (
+          <div role="note" aria-label="Opened login" className="flex flex-wrap items-center justify-center gap-x-3 border-b bg-amber-100 px-4 py-1 text-center text-sm text-amber-950">
+            <span>You are in the login of <strong>{user.name}</strong> ({user.employeeId}), opened by {user.openedBy.name}. What you save is saved in their name; the audit log shows both.</span>
+            <form action={signOutAction}><button type="submit" className="underline">Close this login</button></form>
+          </div>
+        )}
         {process.env.HIMS_SECOND_FACTOR === DEMO_PASSWORD_ONLY && (
           <p className="border-b bg-muted px-4 py-1 text-center text-xs">
             Demo: two-step verification is off. Fictional data only.

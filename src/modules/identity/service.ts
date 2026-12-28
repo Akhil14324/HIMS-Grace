@@ -1,5 +1,5 @@
 import "server-only";
-import { createHmac } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
 import { isIP } from "node:net";
 import { isAPIError } from "better-auth/api";
 import { headers } from "next/headers";
@@ -12,6 +12,7 @@ import { getAuth } from "@/server/auth";
 import { getDb } from "@/server/db/client";
 import { getAuthEnv } from "@/server/env";
 import { agentUser } from "@/server/mcp/context";
+import { isLoginId, requestedLogin } from "@/server/staff-login";
 
 import {
   isSessionExpired, LOCKOUT_MS, MAX_PASSWORD_ATTEMPTS, MAX_SOURCE_FAILURES, mfaEnforced, newPasswordProblem,
@@ -28,6 +29,8 @@ export interface CurrentUser {
   hasPasskey: boolean;
   passkeyVerified: boolean;
   roleCodes: string[];
+  /** Set when a Super Admin opened this login: who is really there. */
+  openedBy?: { id: string; name: string };
 }
 
 export type Result = { ok: true } | { ok: false; error: string };
@@ -51,6 +54,78 @@ async function readSession(touch: boolean): Promise<CurrentUser | null> {
   // A tool call from a connected AI app, already checked against its token (server/mcp/oauth.ts).
   const agent = agentUser();
   if (agent) return agent;
+  const wanted = await requestedLogin();
+  const own = await readOwnSession(touch);
+  // Never the Super Admin's own login in its place: what was meant for one must not be done as the other.
+  return wanted ? own && staffLogin(own, wanted) : own;
+}
+
+const roleCodesOf = async (userId: string, now: Date) => (await getDb().userRole.findMany({
+  where: {
+    userId, revokedAt: null, pendingApproval: false, validFrom: { lte: now },
+    OR: [{ validTo: null }, { validTo: { gt: now } }], role: { isActive: true },
+  },
+  select: { role: { select: { code: true } } },
+})).map((r) => r.role.code);
+
+/** Whether this person may open staff logins now: a Super Admin, in person, with their own sign-in finished. */
+export async function mayOpenLogins(user: CurrentUser): Promise<boolean> {
+  return !user.openedBy && !agentUser() && user.roleCodes.includes("SUPER_ADMIN")
+    && !requiredStep(user, secondFactorRequired()) && await settingOf("security.openLogins", {});
+}
+
+/** The staff login `id`, if it was opened from this very sign-in and both people may still use it. */
+async function staffLogin(own: CurrentUser, id: string): Promise<CurrentUser | null> {
+  if (!isLoginId(id) || !(await mayOpenLogins(own))) return null;
+  const session = await getDb().session.findFirst({
+    where: { id, openedFromId: own.sessionId, user: { status: "ACTIVE" } }, include: { user: true },
+  });
+  if (!session) return null;
+  const roleCodes = await roleCodesOf(session.userId, new Date());
+  if (roleCodes.includes("SUPER_ADMIN")) return null;
+  return {
+    id: session.userId, sessionId: session.id, name: session.user.name, employeeId: session.user.employeeId,
+    twoFactorEnabled: false, mustChangePassword: false, hasPasskey: false, passkeyVerified: false, roleCodes,
+    openedBy: { id: own.id, name: own.name },
+  };
+}
+
+/** Opens another person's login beside the Super Admin's own. No password is read or changed. */
+export async function openLogin(userId: string): Promise<{ id?: string; error?: string }> {
+  const own = await requireUser();
+  const db = getDb();
+  if (!(await mayOpenLogins(own))) {
+    await recordAudit({ action: "auth.login_opened", outcome: "DENIED", entityType: "user", entityId: isLoginId(userId) ? userId : null, actorId: own.id, sessionId: own.sessionId });
+    return { error: "Only a Super Admin can open somebody's login, from their own." };
+  }
+  const user = isLoginId(userId) ? await db.user.findUnique({ where: { id: userId }, select: { id: true, status: true } }) : null;
+  if (!user || user.id === own.id) return { error: "Choose somebody else's login." };
+  if (user.status !== "ACTIVE") return { error: "This account is switched off. Reactivate it first." };
+  if ((await roleCodesOf(user.id, new Date())).includes("SUPER_ADMIN")) return { error: "Another Super Admin's login cannot be opened. It can do nothing that yours cannot." };
+  const open = await db.session.findFirst({ where: { userId: user.id, openedFromId: own.sessionId }, select: { id: true } });
+  if (open) return { id: open.id };
+  const parent = await db.session.findUniqueOrThrow({ where: { id: own.sessionId }, select: { expiresAt: true, absoluteExpiresAt: true } });
+  return db.$transaction(async (tx) => {
+    // The token is never given out, so nobody can sign in with it.
+    const session = await tx.session.create({ data: { ...parent, userId: user.id, openedFromId: own.sessionId, token: randomBytes(32).toString("hex") }, select: { id: true } });
+    await recordAudit({ action: "auth.login_opened", outcome: "SUCCESS", entityType: "user", entityId: user.id, actorId: own.id, sessionId: own.sessionId, ipAddress: await sourceAddress() }, tx);
+    return session;
+  });
+}
+
+/**
+ * For pictures inside a page, whose requests cannot say which tab they are in: the staff logins open
+ * from this browser first, then its own.
+ */
+export async function pictureViewers(): Promise<CurrentUser[]> {
+  const user = await requireUser();
+  if (user.openedBy || !(await mayOpenLogins(user))) return [user];
+  const open = await getDb().session.findMany({ where: { openedFromId: user.sessionId }, select: { id: true } });
+  const staff = await Promise.all(open.map((s) => staffLogin(user, s.id)));
+  return [...staff.filter((s) => s !== null), user];
+}
+
+async function readOwnSession(touch: boolean): Promise<CurrentUser | null> {
   // Read the request first: that marks the page as per-request, so a build never needs the
   // sign-in settings.
   const requestHeaders = await headers();
@@ -80,17 +155,6 @@ async function readSession(touch: boolean): Promise<CurrentUser | null> {
     await db.session.updateMany({ where: { id: session.id }, data: { updatedAt: now } });
   }
 
-  const roles = await db.userRole.findMany({
-    where: {
-      userId: session.userId,
-      revokedAt: null,
-      pendingApproval: false,
-      validFrom: { lte: now },
-      OR: [{ validTo: null }, { validTo: { gt: now } }],
-      role: { isActive: true },
-    },
-    select: { role: { select: { code: true } } },
-  });
   return {
     id: session.userId,
     sessionId: session.id,
@@ -100,7 +164,7 @@ async function readSession(touch: boolean): Promise<CurrentUser | null> {
     mustChangePassword: session.user.mustChangePassword || passwordExpired(session.user.accounts.at(0)?.updatedAt, now, passwordDays),
     hasPasskey: session.user._count.passkeys > 0,
     passkeyVerified: session.passkeyVerifiedAt !== null,
-    roleCodes: roles.map((r) => r.role.code),
+    roleCodes: await roleCodesOf(session.userId, now),
   };
 }
 
@@ -110,7 +174,7 @@ async function readSession(touch: boolean): Promise<CurrentUser | null> {
  */
 export async function requireUser(): Promise<CurrentUser> {
   const user = await getCurrentUser();
-  if (!user) redirect("/sign-in");
+  if (!user) redirect((await requestedLogin()) ? "/login-closed" : "/sign-in");
   const step = requiredStep(user, secondFactorRequired());
   if (step) redirect(step);
   return user;
@@ -259,7 +323,9 @@ export async function changePassword(current: string, next: string, confirmation
 /** The signed-in user, who may not yet have passed the passkey check. */
 export async function sessionUser(): Promise<CurrentUser> {
   const user = await getCurrentUser();
-  if (!user) redirect("/sign-in");
+  if (!user) redirect((await requestedLogin()) ? "/login-closed" : "/sign-in");
+  // The library works on the browser's own sign-in, so this would change the Super Admin's account.
+  if (user.openedBy) redirect("/dashboard");
   return user;
 }
 
@@ -299,16 +365,24 @@ export async function confirmMfaSetup(code: string): Promise<Result> {
   // Sessions that started without a code must not outlive this. The library has just replaced
   // the current one, so keep only the newest.
   const db = getDb();
-  const newest = await db.session.findFirst({ where: { userId: user.id }, orderBy: { createdAt: "desc" } });
+  const newest = await db.session.findFirst({ where: { userId: user.id, openedFromId: null }, orderBy: { createdAt: "desc" } });
   await db.session.deleteMany({ where: { userId: user.id, id: { not: newest?.id } } });
   await recordAudit({ action: "auth.mfa_enabled", outcome: "SUCCESS", entityType: "user", entityId: user.id, actorId: user.id });
   return { ok: true };
 }
 
-export async function signOut(): Promise<void> {
+/** Ends the browser's own sign-in with every staff login opened from it; in a staff login, only that one. */
+export async function signOut(): Promise<"/sign-in" | "/login-closed"> {
   const user = await getCurrentUser();
+  if (user?.openedBy) {
+    await recordAudit({ action: "auth.login_closed", outcome: "SUCCESS", entityType: "user", entityId: user.id, actorId: user.id, sessionId: user.sessionId });
+    await getDb().session.deleteMany({ where: { id: user.sessionId } });
+    return "/login-closed";
+  }
+  if (await requestedLogin()) return "/login-closed";
   if (user) {
     await getAuth().api.signOut({ headers: await headers() });
     await recordAudit({ action: "auth.sign_out", outcome: "SUCCESS", entityType: "user", entityId: user.id, actorId: user.id });
   }
+  return "/sign-in";
 }

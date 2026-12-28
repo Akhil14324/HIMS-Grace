@@ -1,6 +1,16 @@
 # Progress
 
-## Five more modules (2026-12-28; on a branch, not deployed)
+## A Super Admin opens staff logins (2026-12-28; on a branch, not deployed)
+
+Administration, Users and roles, "Open login": the staff member's login opens in a new tab without a password, with exactly
+their permissions, while the Super Admin stays signed in. Several can be open at once. How it works and what it refuses:
+`docs/AUTHENTICATION.md`. Tests: `tests/db/open-login.test.ts`, `tests/e2e/demo-login.spec.ts`. Migration
+`20261231000000_open_staff_login`.
+
+**Before real use:** the hospital decides whether to keep it (setting "A Super Admin may open staff logins without a password").
+One person can then act for two, so rules that need a second person rest on the audit log.
+
+## Five more modules (2026-12-28; live on the demo)
 
 Asked for by the owner, who left four questions open. Built with the starting answers given then: blood is stored, not
 collected; no payroll; a file for the accountant instead of full accounting. `tests/db/operations.test.ts` covers them.

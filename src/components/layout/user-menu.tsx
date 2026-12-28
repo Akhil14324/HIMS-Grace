@@ -16,6 +16,8 @@ export interface MenuUser {
   /** The label of the two-step verification link, or nothing to hide it. */
   twoStep?: string;
   emergencyAccess: boolean;
+  /** A staff login opened by a Super Admin: its password is not theirs to change. */
+  opened?: boolean;
 }
 
 export function UserMenu({ user, signOut }: { user: MenuUser; signOut: () => Promise<void> }) {
@@ -39,13 +41,13 @@ export function UserMenu({ user, signOut }: { user: MenuUser; signOut: () => Pro
         {user.emergencyAccess && (
           <DropdownMenuItem asChild><Link href="/emergency-access">Emergency access</Link></DropdownMenuItem>
         )}
-        <DropdownMenuItem asChild><Link href="/change-password">Change password</Link></DropdownMenuItem>
+        {!user.opened && <DropdownMenuItem asChild><Link href="/change-password">Change password</Link></DropdownMenuItem>}
         {user.twoStep && (
           <DropdownMenuItem asChild><Link href="/set-up-mfa">{user.twoStep}</Link></DropdownMenuItem>
         )}
         <DropdownMenuItem asChild><Link href="/settings">Settings (planned)</Link></DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={() => startTransition(signOut)}>Sign out</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => startTransition(signOut)}>{user.opened ? "Close this login" : "Sign out"}</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
