@@ -91,7 +91,7 @@ describe("hand-written database objects", () => {
     const found = await names(`SELECT conname AS name FROM pg_constraint WHERE contype = 'x'`);
     expect(found.sort()).toEqual([
       "account_payer_no_overlap", "appointment_no_patient_overlap", "appointment_no_provider_overlap", "bed_stay_one_bed", "bed_stay_one_patient",
-      "doctor_fee_no_overlap", "imaging_study_no_overlap", "price_no_overlap", "surgery_booking_no_overlap",
+      "doctor_fee_no_overlap", "imaging_study_no_overlap", "leave_request_no_overlap", "price_no_overlap", "roster_entry_no_overlap", "surgery_booking_no_overlap",
     ]);
   });
 

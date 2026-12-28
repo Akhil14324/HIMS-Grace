@@ -25,6 +25,7 @@ import { getDb } from "../../src/server/db/client";
 import { approveFromServer } from "./approve-admin";
 import { createUser } from "./create-user";
 import { careUnderWay } from "./demo-care";
+import { operationsUnderWay } from "./demo-operations";
 import { addRouting } from "./demo-routing";
 
 const ZONE = "Asia/Kolkata";
@@ -151,6 +152,7 @@ async function staff(setup: Actor, branches: Branch[], showPassword?: (line: str
       ["INS", "Indira Demo (insurance)", "INSURANCE_EXECUTIVE", ""], ["MGR", "Mohan Demo (manager)", "DEPARTMENT_MANAGER", "GENMED"],
       ["PATH", "Dr Pooja Demo (pathology)", "PATHOLOGIST", "LAB"], ["XRAY", "Ganesh Demo (X-ray)", "RADIOLOGY_TECHNICIAN", "RAD"],
       ["HEAD", "Harish Demo (billing head)", "BILLING_HEAD", ""], ["CASH", "Chandra Demo (cashier)", "CASHIER", ""], ["STORE", "Satish Demo (stores)", "STORE_KEEPER", ""],
+      ["QUAL", "Kavita Demo (quality)", "QUALITY_OFFICER", ""], ["HR", "Hema Demo (HR)", "HR_EXECUTIVE", ""], ["ACC", "Ashok Demo (accounts)", "ACCOUNTANT", ""],
       ["ANAES", "Dr Arvind Demo (anaesthesia)", "DOCTOR", "ANAES"], ["NURSE3", "Reena Demo (nurse)", "NURSE", "GENMED"], ["NURSE4", "Sheela Demo (theatre nurse)", "NURSE", "GENSURG"],
     ]) others.set(suffix, await account(`${tag}-${suffix}`, name, role, branch, dept, admin, main));
     teams.push({ branch, admin, desks, doctors, nurses, others });
@@ -518,12 +520,16 @@ export async function loadDemo({ say = console.log as (line: string) => void, sh
       say(`5/5 Merges, emergency access and checks of ${team.branch.code}`);
       await special(team, i);
     }));
-    say("Departments: in-patients, tests, medicines and a surgery");
+    say("Departments: in-patients, tests, medicines, a surgery, staff, blood, quality, accounts and feedback");
     for (const [number, team] of teams.entries()) {
       const at = async (suffix: string) => loadActor(team.others.get(suffix)!.id);
       await careUnderWay({
         number, branch: team.branch, desk: await loadActor(team.desks[0].userId), physician: await loadActor(team.doctors[0].id), surgeon: await loadActor(team.doctors[4].id), nurse: await loadActor(team.nurses[0].id),
         anaesthetist: await at("ANAES"), technician: await at("LAB"), pathologist: await at("PATH"),
+      });
+      await operationsUnderWay({
+        number, branch: team.branch, admin: await loadActor(team.admin.userId), desk: await loadActor(team.desks[0].userId), nurse: await loadActor(team.nurses[0].id), surgeon: await loadActor(team.doctors[4].id),
+        technician: await at("LAB"), manager: await at("MGR"), head: await at("HEAD"), officer: await at("QUAL"), hr: await at("HR"), accountant: await at("ACC"),
       });
     }
   } finally {

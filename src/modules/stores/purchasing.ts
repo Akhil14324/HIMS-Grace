@@ -6,6 +6,7 @@ import { Invalid, text } from "@/modules/access/errors";
 import type { Actor } from "@/modules/access/service";
 import { D, paise, sum, type Amount } from "@/modules/billing/money";
 import { announce } from "@/modules/events/service";
+import { receiptIsPaid } from "@/modules/finance/service";
 import { batchFor, moveStock } from "@/modules/stock/service";
 import { getDb } from "@/server/db/client";
 import { lock } from "@/server/db/lock";
@@ -277,6 +278,10 @@ export async function decideReceiptCancel(actor: Actor, id: string, input: { app
   if (receipt.updatedById === actor.userId) throw new Invalid("Someone else has to approve your own request.");
   await saving(async (tx) => {
     if (receipt.orderId) await lock(tx, `order:${receipt.orderId}`);
+    if (input.approve) {
+      await lock(tx, `payables:${receipt.store.branchId}:${receipt.vendorId}`);
+      if (await receiptIsPaid(tx, id)) throw new Invalid("A payment for this invoice was made or asked for. Accounts cancels the payment first.");
+    }
     const { count } = await tx.goodsReceipt.updateMany({
       where: { id, version: input.version, cancelledAt: null, cancelReason: { not: null } },
       data: { ...(input.approve ? { cancelledAt: new Date() } : { cancelReason: null }), version: { increment: 1 } },

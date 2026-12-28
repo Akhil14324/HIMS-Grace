@@ -1,5 +1,24 @@
 # Progress
 
+## Five more modules (2026-12-28; on a branch, not deployed)
+
+Asked for by the owner, who left four questions open. Built with the starting answers given then: blood is stored, not
+collected; no payroll; a file for the accountant instead of full accounting. `tests/db/operations.test.ts` covers them.
+
+| Module | Works | Not built |
+| --- | --- | --- |
+| Blood (`/laboratory/blood`) | Stock by group and expiry, request by a doctor, patient's group, cross-match, issue with charge and slip, consent, two-person check, reactions, bags coming back | Donors, donation camps, splitting bags, the national stock portal |
+| Staff (`/operations/staff`, `/my-work/shifts`) | Records with or without a login, shifts, roster with rest and leave rules, attendance, leave, training and registration renewals | Payroll, recruitment, appraisal, fingerprint machines |
+| Quality (`/operations/quality`) | Infections with isolation shown on the admission, health authority report, antibiotics to review, staff exposure, audits with actions | Infection rates for each device day |
+| Accounts (`/billing/suppliers`, `/billing/expenses`) | What is owed, from goods received by itself; expenses; payments that a second person approves; day book whose two sides agree | Ledgers, balance sheet, tax deducted at source, a direct link to Tally (the file was not tried there) |
+| Feedback (`/patients/feedback`) | Complaints with a time limit, somebody responsible and a history; ratings; reports | A form patients fill in themselves, messages to them |
+
+New roles: Quality Officer, HR Executive, Accountant. Thirteen reports. Migration `20261230000000_operations_modules`; the
+roles changed, so a hosted copy also needs `db:bootstrap` (or its SQL).
+
+**Before real use:** a senior doctor checks the blood group rules (`src/modules/blood/policy.ts`), the 30 minutes for a bag to
+come back and the 72 hours of a cross-match. The hospital confirms the rest and leave rules and the new roles.
+
 ## Gaps found by walking one patient through (2026-12-27; on the hosted demonstration since 2026-12-28)
 
 A kidney stone was only the example: each of these concerns every specialty. `tests/db/real-life.test.ts` covers them.

@@ -204,6 +204,8 @@ model Admission {
   dischargeClearances     DischargeClearance[]     @relation("DischargeClearanceAdmission")
   surgeryBookings         SurgeryBooking[]         @relation("SurgeryBookingAdmission")
 
+  infectionCases InfectionCase[] @relation("InfectionCaseAdmission")
+
   @@unique([patientId], map: "admission_one_open_per_patient", where: raw("(status = 'ADMITTED'::\"AdmissionStatus\")"))
   @@index([branchId, status])
   @@index([patientId])

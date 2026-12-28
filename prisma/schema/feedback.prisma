@@ -1,0 +1,88 @@
+// What patients and visitors say: complaints that somebody answers, and ratings.
+
+enum ConcernKind {
+  COMPLAINT
+  SUGGESTION
+  PRAISE
+}
+
+enum ConcernStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+model Concern {
+  id            String        @id @default(uuid(7)) @db.Uuid
+  number        String        @unique
+  branchId      String        @db.Uuid
+  departmentId  String?       @db.Uuid
+  patientId     String?       @db.Uuid
+  personName    String?
+  phone         String?
+  kind          ConcernKind
+  category      String
+  urgent        Boolean       @default(false)
+  channel       String
+  description   String
+  status        ConcernStatus @default(OPEN)
+  assignedToId  String?       @db.Uuid
+  dueAt         DateTime?     @db.Timestamptz(3)
+  resolution    String?
+  resolvedAt    DateTime?     @db.Timestamptz(3)
+  resolvedById  String?       @db.Uuid
+  timesReopened Int           @default(0)
+  requestKey    String?       @unique
+  version       Int           @default(1)
+  updatedAt     DateTime      @updatedAt @db.Timestamptz(3)
+  updatedById   String?       @db.Uuid
+  createdAt     DateTime      @default(now()) @db.Timestamptz(3)
+  createdById   String?       @db.Uuid
+  branch        Branch        @relation("ConcernBranch", fields: [branchId], references: [id], onDelete: Restrict)
+  department    Department?   @relation("ConcernDepartment", fields: [departmentId], references: [id], onDelete: Restrict)
+  patient       Patient?      @relation("ConcernPatient", fields: [patientId], references: [id], onDelete: Restrict)
+  assignedTo    User?         @relation("ConcernAssignedTo", fields: [assignedToId], references: [id], onDelete: Restrict)
+
+  concernEvents ConcernEvent[] @relation("ConcernEventConcern")
+
+  @@index([branchId, status])
+  @@index([assignedToId])
+  @@map("concern")
+}
+
+/// Append-only.
+model ConcernEvent {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  concernId   String   @db.Uuid
+  type        String
+  note        String?
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  createdById String?  @db.Uuid
+  concern     Concern  @relation("ConcernEventConcern", fields: [concernId], references: [id], onDelete: Restrict)
+
+  @@index([concernId])
+  @@map("concern_event")
+}
+
+/// Append-only.
+model Rating {
+  id           String      @id @default(uuid(7)) @db.Uuid
+  branchId     String      @db.Uuid
+  departmentId String?     @db.Uuid
+  patientId    String?     @db.Uuid
+  channel      String
+  /// Each question with 1 to 5.
+  answers      Json
+  average      Decimal     @db.Decimal(3, 2)
+  comment      String?
+  requestKey   String?     @unique
+  createdAt    DateTime    @default(now()) @db.Timestamptz(3)
+  createdById  String?     @db.Uuid
+  branch       Branch      @relation("RatingBranch", fields: [branchId], references: [id], onDelete: Restrict)
+  department   Department? @relation("RatingDepartment", fields: [departmentId], references: [id], onDelete: Restrict)
+  patient      Patient?    @relation("RatingPatient", fields: [patientId], references: [id], onDelete: Restrict)
+
+  @@index([branchId, createdAt])
+  @@map("rating")
+}

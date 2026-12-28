@@ -226,6 +226,7 @@ export default async function EncounterPage({ params }: PageProps<"/opd/encounte
         {c.clinical && (
           <aside className="flex min-w-0 flex-col gap-4" aria-label="About the patient">
             <History c={c} mayAdd={permits(actor, "clinical-history", "create")} />
+            {c.status === "IN_PROGRESS" && permits(actor, "blood", "create") && <p className="text-sm"><Link className="underline" href={`/laboratory/blood/new?encounter=${id}`}>Ask for blood</Link></p>}
             {c.status !== "PLANNED" && <AdviseAdmission actor={actor} encounterId={id} />}
             <VitalsCard readings={c.vitals} patientId={c.patientId} place={{ encounterId: id }} path={path} zone={zone} fields={OP_VITALS} mayRecord={!closed && mayUpdate} />
             <Card>

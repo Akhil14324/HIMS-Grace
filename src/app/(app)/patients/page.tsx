@@ -45,6 +45,7 @@ export default async function PatientsPage() {
       <PageHeader title="Patient Management" description="Search before registering. Open a patient to edit, record consent or print. Fictional data only.">
         <div className="flex flex-wrap items-center gap-3">
           {permits(actor, "patient-merge", "read") && <Button variant="outline" asChild><Link href="/patients/merges">Merge requests</Link></Button>}
+          {permits(actor, "feedback", "read") && <Button variant="outline" asChild><Link href="/patients/feedback">Feedback</Link></Button>}
           {canRegister && <Button asChild><Link href="/patients/new">Register Patient</Link></Button>}
         </div>
       </PageHeader>

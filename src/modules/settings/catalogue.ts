@@ -79,6 +79,24 @@ export const SETTINGS = define({
   "pharmacy.highRiskSecondCheck": { group: "Pharmacy and stores", label: "A second person checks high-risk medicines", type: "boolean", default: true, scope: "hospital" },
   "stock.nearExpiryDays": { group: "Pharmacy and stores", label: "Near expiry means within (days)", type: "integer", default: 90, min: 1, max: 730, scope: "hospital" },
 
+  "blood.returnMinutes": { group: "Blood", label: "An unused bag comes back into stock within (minutes)", help: "Later than this it is discarded. A senior doctor must check this before real use.", type: "integer", default: 30, min: 0, max: 240, scope: "hospital" },
+  "blood.matchHours": { group: "Blood", label: "A cross-match is good for (hours)", help: "A senior doctor must check this before real use.", type: "integer", default: 72, min: 1, max: 168, scope: "hospital" },
+  "blood.nearExpiryDays": { group: "Blood", label: "Near expiry means within (days)", type: "integer", default: 5, min: 1, max: 30, scope: "hospital" },
+
+  "staff.leaveTypes": { group: "Staff", label: "Kinds of leave", type: "list", default: ["Casual leave", "Sick leave", "Earned leave", "Maternity leave", "Unpaid leave"], scope: "hospital" },
+  "staff.minRestHours": { group: "Staff", label: "Rest between two shifts (hours)", help: "0 means no rule.", type: "integer", default: 8, min: 0, max: 24, scope: "hospital" },
+  "staff.maxDaysInRow": { group: "Staff", label: "Longest run of working days", help: "0 means no rule.", type: "integer", default: 6, min: 0, max: 31, scope: "hospital" },
+
+  "quality.antibioticReviewHours": { group: "Quality", label: "Review an antibiotic after (hours)", help: "In-patients on one for longer are listed.", type: "integer", default: 72, min: 12, max: 336, scope: "hospital" },
+
+  "finance.expenseCategories": { group: "Accounts", label: "Kinds of expense", type: "list", default: ["Electricity", "Water", "Rent", "Repairs", "Cleaning", "Oxygen and gases", "Salaries", "Professional fees", "Telephone and internet", "Printing", "Miscellaneous"], scope: "hospital" },
+
+  "feedback.questions": { group: "Feedback", label: "Questions rated from 1 to 5", type: "list", default: ["Registration and billing", "Waiting time", "Doctors", "Nursing", "Cleanliness", "Would you recommend us?"], scope: "hospital" },
+  "feedback.categories": { group: "Feedback", label: "What complaints are about", type: "list", default: ["Waiting time", "Billing", "Staff behaviour", "Treatment", "Cleanliness", "Food", "Building and equipment", "Other"], scope: "hospital" },
+  "feedback.channels": { group: "Feedback", label: "How feedback comes", type: "list", default: ["In person", "Phone", "Paper form", "Email", "Website"], scope: "hospital" },
+  "feedback.answerHours": { group: "Feedback", label: "Answer a complaint within (hours)", type: "integer", default: 72, min: 1, max: 720, scope: "hospital" },
+  "feedback.urgentHours": { group: "Feedback", label: "Answer an urgent complaint within (hours)", type: "integer", default: 24, min: 1, max: 720, scope: "hospital" },
+
   "security.idleMinutes": { group: "Security", label: "Sign out after this many idle minutes", type: "integer", default: 15, min: 2, max: 120, scope: "installation" },
   "security.passwordDays": { group: "Security", label: "Password must be changed after (days)", help: "0 means never.", type: "integer", default: 0, min: 0, max: 365, scope: "installation" },
 });

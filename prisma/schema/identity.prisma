@@ -106,6 +106,12 @@ model User {
   serviceRequestsAsOrderedBy       ServiceRequest[]         @relation("ServiceRequestOrderedBy")
   storedImages                     StoredImage[]            @relation("StoredImageUser")
 
+  bloodRequests BloodRequest[] @relation("BloodRequestOrderedBy")
+  crossmatchs   Crossmatch[]   @relation("CrossmatchTestedBy")
+  bloodIssues   BloodIssue[]   @relation("BloodIssueIssuedBy")
+  staffMember   StaffMember?   @relation("StaffMemberUser")
+  concerns      Concern[]      @relation("ConcernAssignedTo")
+
   @@map("user")
 }
 

@@ -1,0 +1,130 @@
+// Infection control, staff exposure and quality audits. Incidents are in inpatient.prisma.
+
+enum InfectionKind {
+  SURGICAL_SITE
+  URINARY_CATHETER
+  CENTRAL_LINE
+  VENTILATOR
+  OTHER_HOSPITAL
+  COMMUNITY
+}
+
+enum ExposureKind {
+  NEEDLE_STICK
+  SPLASH
+  INHALATION
+  CONTACT
+  OTHER
+}
+
+model InfectionCase {
+  id                 String        @id @default(uuid(7)) @db.Uuid
+  number             String        @unique
+  patientId          String        @db.Uuid
+  visitId            String        @db.Uuid
+  admissionId        String?       @db.Uuid
+  branchId           String        @db.Uuid
+  departmentId       String?       @db.Uuid
+  kind               InfectionKind
+  onsetOn            DateTime      @db.Date
+  organism           String?
+  multiResistant     Boolean       @default(false)
+  isolation          Boolean       @default(false)
+  details            String
+  /// The law asks that the health authority is told.
+  notifiable         Boolean       @default(false)
+  authorityToldOn    DateTime?     @db.Date
+  authorityReference String?
+  closedAt           DateTime?     @db.Timestamptz(3)
+  closedById         String?       @db.Uuid
+  closeNote          String?
+  requestKey         String?       @unique
+  version            Int           @default(1)
+  updatedAt          DateTime      @updatedAt @db.Timestamptz(3)
+  updatedById        String?       @db.Uuid
+  createdAt          DateTime      @default(now()) @db.Timestamptz(3)
+  createdById        String?       @db.Uuid
+  patient            Patient       @relation("InfectionCasePatient", fields: [patientId], references: [id], onDelete: Restrict)
+  visit              Visit         @relation("InfectionCaseVisit", fields: [visitId], references: [id], onDelete: Restrict)
+  admission          Admission?    @relation("InfectionCaseAdmission", fields: [admissionId], references: [id], onDelete: Restrict)
+  branch             Branch        @relation("InfectionCaseBranch", fields: [branchId], references: [id], onDelete: Restrict)
+  department         Department?   @relation("InfectionCaseDepartment", fields: [departmentId], references: [id], onDelete: Restrict)
+
+  @@index([branchId, onsetOn])
+  @@index([admissionId])
+  @@map("infection_case")
+}
+
+model StaffExposure {
+  id           String       @id @default(uuid(7)) @db.Uuid
+  number       String       @unique
+  branchId     String       @db.Uuid
+  departmentId String?      @db.Uuid
+  personName   String
+  kind         ExposureKind
+  occurredAt   DateTime     @db.Timestamptz(3)
+  description  String
+  actionTaken  String?
+  followUpOn   DateTime?    @db.Date
+  closedAt     DateTime?    @db.Timestamptz(3)
+  closeNote    String?
+  requestKey   String?      @unique
+  version      Int          @default(1)
+  updatedAt    DateTime     @updatedAt @db.Timestamptz(3)
+  updatedById  String?      @db.Uuid
+  createdAt    DateTime     @default(now()) @db.Timestamptz(3)
+  createdById  String?      @db.Uuid
+  branch       Branch       @relation("StaffExposureBranch", fields: [branchId], references: [id], onDelete: Restrict)
+  department   Department?  @relation("StaffExposureDepartment", fields: [departmentId], references: [id], onDelete: Restrict)
+
+  @@index([branchId, occurredAt])
+  @@map("staff_exposure")
+}
+
+model AuditTopic {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  hospitalId  String   @db.Uuid
+  title       String
+  questions   String[]
+  isActive    Boolean  @default(true)
+  version     Int      @default(1)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+  updatedById String?  @db.Uuid
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  createdById String?  @db.Uuid
+  hospital    Hospital @relation("AuditTopicHospital", fields: [hospitalId], references: [id], onDelete: Restrict)
+
+  qualityAudits QualityAudit[] @relation("QualityAuditTopic")
+
+  @@unique([hospitalId, title])
+  @@map("audit_topic")
+}
+
+model QualityAudit {
+  id           String     @id @default(uuid(7)) @db.Uuid
+  number       String     @unique
+  branchId     String     @db.Uuid
+  topicId      String     @db.Uuid
+  departmentId String     @db.Uuid
+  doneOn       DateTime   @db.Date
+  answers      Json
+  passed       Int
+  asked        Int
+  finding      String?
+  action       String?
+  actionDueOn  DateTime?  @db.Date
+  actionDoneAt DateTime?  @db.Timestamptz(3)
+  actionNote   String?
+  requestKey   String?    @unique
+  version      Int        @default(1)
+  updatedAt    DateTime   @updatedAt @db.Timestamptz(3)
+  updatedById  String?    @db.Uuid
+  createdAt    DateTime   @default(now()) @db.Timestamptz(3)
+  createdById  String?    @db.Uuid
+  branch       Branch     @relation("QualityAuditBranch", fields: [branchId], references: [id], onDelete: Restrict)
+  topic        AuditTopic @relation("QualityAuditTopic", fields: [topicId], references: [id], onDelete: Restrict)
+  department   Department @relation("QualityAuditDepartment", fields: [departmentId], references: [id], onDelete: Restrict)
+
+  @@index([branchId, doneOn])
+  @@map("quality_audit")
+}

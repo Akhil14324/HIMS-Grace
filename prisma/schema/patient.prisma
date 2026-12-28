@@ -130,6 +130,11 @@ model Patient {
   procedureConsents       ProcedureConsent[]       @relation("ProcedureConsentPatient")
   storedImages            StoredImage[]            @relation("StoredImagePatient")
 
+  bloodRequests  BloodRequest[]  @relation("BloodRequestPatient")
+  infectionCases InfectionCase[] @relation("InfectionCasePatient")
+  concerns       Concern[]       @relation("ConcernPatient")
+  ratings        Rating[]        @relation("RatingPatient")
+
   @@index([mobile])
   @@index([dateOfBirth])
   @@index([mergedIntoId])

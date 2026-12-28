@@ -220,6 +220,12 @@ describe("a patient's journey", () => {
     expect(totalOf("tax:rate", "total")).toBe(outpatient + total);
     expect([totalOf("concessions", "amount"), totalOf("refunds", "amount"), totalOf("dues:account", "owed"), totalOf("counters", "difference")]).toEqual([2000, 40, 0, 0]);
     expect(totalOf("pharmacy-sales:item", "total")).toBe(60 + 50 + 100);
+    // The accountant's day book: both sides equal on every day, and the income is the same as in the Income report.
+    for (const by of ["day", "ledger"]) expect(totalOf(`daybook:${by}`, "debit")).toBe(totalOf(`daybook:${by}`, "credit"));
+    const book = shown.get("daybook:ledger")!.rows, side = (test: RegExp) => book.filter((r) => test.test(String(r.ledger))).reduce((t, r) => t + n(r.credit as string) - n(r.debit as string), 0);
+    expect(side(/^(Income|GST on sales)/)).toBe(outpatient + total);
+    expect(-side(/^(Cash|UPI|Bank|Card|Cheque)$/)).toBe(outpatient + total);
+    expect(side(/^Patients and payers$/)).toBe(0);
     expect(shown.get("medicine-returns")!.rows.map((r) => [n(r.quantity as string), r.again])).toEqual([[3, "Yes"], [4, "Yes"]]);
     expect(shown.get("below-minimum")!.count).toBe(0);
     expect(shown.get("surgeries:all")!.rows).toMatchObject([{ procedures: "Test appendix removal, right side", surgeon: (await db().user.findUniqueOrThrow({ where: { id: h.surgeon.userId } })).name, status: "COMPLETED" }]);

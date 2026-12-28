@@ -1,0 +1,162 @@
+// People who work here, with or without a login: shifts, attendance, leave and training. No payroll.
+
+enum Employment {
+  PERMANENT
+  CONTRACT
+  VISITING
+  TRAINEE
+}
+
+enum AttendanceStatus {
+  PRESENT
+  HALF_DAY
+  ABSENT
+}
+
+enum LeaveStatus {
+  REQUESTED
+  APPROVED
+  REFUSED
+  CANCELLED
+}
+
+model StaffMember {
+  id                  String      @id @default(uuid(7)) @db.Uuid
+  hospitalId          String      @db.Uuid
+  branchId            String      @db.Uuid
+  departmentId        String?     @db.Uuid
+  userId              String?     @unique @db.Uuid
+  number              String
+  name                String
+  designation         String
+  phone               String?
+  emergencyContact    String?
+  employment          Employment  @default(PERMANENT)
+  joinedOn            DateTime?   @db.Date
+  leftOn              DateTime?   @db.Date
+  registrationNumber  String?
+  registrationValidTo DateTime?   @db.Date
+  version             Int         @default(1)
+  updatedAt           DateTime    @updatedAt @db.Timestamptz(3)
+  updatedById         String?     @db.Uuid
+  createdAt           DateTime    @default(now()) @db.Timestamptz(3)
+  createdById         String?     @db.Uuid
+  hospital            Hospital    @relation("StaffMemberHospital", fields: [hospitalId], references: [id], onDelete: Restrict)
+  branch              Branch      @relation("StaffMemberBranch", fields: [branchId], references: [id], onDelete: Restrict)
+  department          Department? @relation("StaffMemberDepartment", fields: [departmentId], references: [id], onDelete: Restrict)
+  user                User?       @relation("StaffMemberUser", fields: [userId], references: [id], onDelete: Restrict)
+
+  rosterEntries  RosterEntry[]   @relation("RosterEntryStaff")
+  attendances    Attendance[]    @relation("AttendanceStaff")
+  leaveRequests  LeaveRequest[]  @relation("LeaveRequestStaff")
+  staffTrainings StaffTraining[] @relation("StaffTrainingStaff")
+
+  @@unique([hospitalId, number])
+  @@index([branchId])
+  @@map("staff_member")
+}
+
+model Shift {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  branchId    String   @db.Uuid
+  code        String
+  name        String
+  startMinute Int
+  minutes     Int
+  isActive    Boolean  @default(true)
+  version     Int      @default(1)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+  updatedById String?  @db.Uuid
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  createdById String?  @db.Uuid
+  branch      Branch   @relation("ShiftBranch", fields: [branchId], references: [id], onDelete: Restrict)
+
+  rosterEntries RosterEntry[] @relation("RosterEntryShift")
+
+  @@unique([branchId, code])
+  @@map("shift")
+}
+
+model RosterEntry {
+  id           String      @id @default(uuid(7)) @db.Uuid
+  staffId      String      @db.Uuid
+  shiftId      String      @db.Uuid
+  day          DateTime    @db.Date
+  startsAt     DateTime    @db.Timestamptz(3)
+  endsAt       DateTime    @db.Timestamptz(3)
+  cancelledAt  DateTime?   @db.Timestamptz(3)
+  cancelReason String?
+  version      Int         @default(1)
+  updatedAt    DateTime    @updatedAt @db.Timestamptz(3)
+  updatedById  String?     @db.Uuid
+  createdAt    DateTime    @default(now()) @db.Timestamptz(3)
+  createdById  String?     @db.Uuid
+  staff        StaffMember @relation("RosterEntryStaff", fields: [staffId], references: [id], onDelete: Restrict)
+  shift        Shift       @relation("RosterEntryShift", fields: [shiftId], references: [id], onDelete: Restrict)
+
+  @@index([day])
+  @@map("roster_entry")
+}
+
+model Attendance {
+  id          String           @id @default(uuid(7)) @db.Uuid
+  staffId     String           @db.Uuid
+  day         DateTime         @db.Date
+  status      AttendanceStatus @default(PRESENT)
+  inAt        DateTime?        @db.Timestamptz(3)
+  outAt       DateTime?        @db.Timestamptz(3)
+  note        String?
+  version     Int              @default(1)
+  updatedAt   DateTime         @updatedAt @db.Timestamptz(3)
+  updatedById String?          @db.Uuid
+  createdAt   DateTime         @default(now()) @db.Timestamptz(3)
+  createdById String?          @db.Uuid
+  staff       StaffMember      @relation("AttendanceStaff", fields: [staffId], references: [id], onDelete: Restrict)
+
+  @@unique([staffId, day])
+  @@index([day])
+  @@map("attendance")
+}
+
+model LeaveRequest {
+  id           String      @id @default(uuid(7)) @db.Uuid
+  number       String      @unique
+  staffId      String      @db.Uuid
+  type         String
+  fromDay      DateTime    @db.Date
+  toDay        DateTime    @db.Date
+  reason       String
+  status       LeaveStatus @default(REQUESTED)
+  decidedById  String?     @db.Uuid
+  decidedAt    DateTime?   @db.Timestamptz(3)
+  decisionNote String?
+  requestKey   String?     @unique
+  version      Int         @default(1)
+  updatedAt    DateTime    @updatedAt @db.Timestamptz(3)
+  updatedById  String?     @db.Uuid
+  createdAt    DateTime    @default(now()) @db.Timestamptz(3)
+  createdById  String?     @db.Uuid
+  staff        StaffMember @relation("LeaveRequestStaff", fields: [staffId], references: [id], onDelete: Restrict)
+
+  @@index([staffId])
+  @@index([status])
+  @@map("leave_request")
+}
+
+model StaffTraining {
+  id          String      @id @default(uuid(7)) @db.Uuid
+  staffId     String      @db.Uuid
+  title       String
+  heldOn      DateTime    @db.Date
+  validTo     DateTime?   @db.Date
+  cancelledAt DateTime?   @db.Timestamptz(3)
+  version     Int         @default(1)
+  updatedAt   DateTime    @updatedAt @db.Timestamptz(3)
+  updatedById String?     @db.Uuid
+  createdAt   DateTime    @default(now()) @db.Timestamptz(3)
+  createdById String?     @db.Uuid
+  staff       StaffMember @relation("StaffTrainingStaff", fields: [staffId], references: [id], onDelete: Restrict)
+
+  @@index([staffId])
+  @@map("staff_training")
+}

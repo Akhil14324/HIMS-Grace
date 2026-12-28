@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 
 import { LiveRefresh } from "@/components/shared/live-refresh";
 import { PageHeader } from "@/components/shared/page-header";
+import { Links } from "@/components/shared/sections";
 import { Badge } from "@/components/ui/badge";
+import { permits } from "@/modules/access/service";
 import { requireUser } from "@/modules/identity/service";
 import { Empty, here, NoStores, Section, Status, StoresNav } from "@/modules/stores/components/parts";
 import { ItemFinder } from "@/modules/stores/components/item-finder";
@@ -15,12 +18,16 @@ export const metadata: Metadata = { title: "Hospital Operations" };
 export default async function OperationsPage() {
   await requireUser();
   const { actor, branch, sees } = await here();
+  if (!sees && branch) {
+    if (permits(actor, "staff", "read")) redirect("/operations/staff");
+    if (permits(actor, "quality", "read")) redirect("/operations/quality");
+  }
   if (!sees) return <NoStores title="Hospital Operations" />;
   const work = await needsAction(actor, branch.id), now = today();
   const approvals = work.orders.length + work.cancellations.length;
   return (
     <>
-      <PageHeader title="Hospital Operations: stores" description={`What needs action at ${branch.name}`} />
+      <PageHeader title="Hospital Operations: stores" description={`What needs action at ${branch.name}`}><Links label="Operations" links={[permits(actor, "staff", "read") && ["/operations/staff", "Staff"], permits(actor, "quality", "read") && ["/operations/quality", "Quality"]]} /></PageHeader>
       <StoresNav actor={actor} />
       <LiveRefresh topics={["stock"]} branch={branch.id} />
       <ItemFinder />

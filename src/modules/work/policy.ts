@@ -21,7 +21,7 @@ export const ORDER_GROUPS = {
 };
 export type OrderGroup = keyof typeof ORDER_GROUPS;
 /** Arranged elsewhere: at the desk, on the ward, by the theatre, or as a prescription. */
-export const NOT_ORDERED = ["ADMIN", "BED_DAY", "THEATRE", "SURGERY", "ASSESSMENT", "MEDICINE"];
+export const NOT_ORDERED = ["ADMIN", "BED_DAY", "THEATRE", "SURGERY", "ASSESSMENT", "MEDICINE", "BLOOD"];
 export const groupOf = (category: string): OrderGroup =>
   (Object.keys(ORDER_GROUPS) as OrderGroup[]).find((g) => ORDER_GROUPS[g].categories.includes(category)) ?? "OTHER";
 

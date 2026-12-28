@@ -4,7 +4,7 @@ import "server-only";
 import type { Prisma } from "@/generated/prisma/client";
 
 /** Screens listen to topics. A module adds its own here. */
-export const TOPICS = ["queue", "order", "result", "billing", "approval", "pharmacy", "stock", "bed", "ward", "theatre"] as const;
+export const TOPICS = ["queue", "order", "result", "billing", "approval", "pharmacy", "stock", "bed", "ward", "theatre", "blood"] as const;
 export type Topic = (typeof TOPICS)[number];
 
 /** Call inside the transaction that makes the change, so nothing is announced that was not saved. */

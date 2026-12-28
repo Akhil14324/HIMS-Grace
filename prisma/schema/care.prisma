@@ -130,6 +130,9 @@ model Visit {
   surgeryBookings   SurgeryBooking[]   @relation("SurgeryBookingVisit")
   procedureConsents ProcedureConsent[] @relation("ProcedureConsentVisit")
 
+  bloodRequests  BloodRequest[]  @relation("BloodRequestVisit")
+  infectionCases InfectionCase[] @relation("InfectionCaseVisit")
+
   @@unique([id, patientId, branchId])
   @@unique([appointmentId, patientId, branchId])
   @@index([patientId, startedAt])
@@ -175,6 +178,8 @@ model Encounter {
   referralsAsResultEncounter Referral[]         @relation("ReferralResultEncounter")
   admissionRequests          AdmissionRequest[] @relation("AdmissionRequestEncounter")
   admissions                 Admission[]        @relation("AdmissionEncounter")
+
+  bloodRequests BloodRequest[] @relation("BloodRequestEncounter")
 
   @@unique([id, visitId])
   @@index([visitId])

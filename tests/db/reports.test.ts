@@ -227,10 +227,12 @@ describe("who sees what", () => {
   it("each role is offered its own reports and refused the rest", async () => {
     expect(await keys(h.nurse)).toEqual([]);
     expect(await keys(h.doctor)).toEqual([]);
-    expect(await keys(h.tech)).toEqual([]);
+    expect(await keys(h.tech)).toEqual(["blood-use", "blood-discarded"]);
     expect(await keys(h.cashier)).toEqual(["collections", "receipts", "refunds", "other-money", "counters", "in-hospital", "admissions", "discharges", "occupancy"]);
     expect(await keys(h.storeKeeper)).toEqual(["stock-now", "stock-period", "near-expiry", "below-minimum", "purchases"]);
-    expect(await keys(h.pathologist)).toEqual(["tests-laboratory", "tests-radiology", "turnaround", "rejected-samples", "critical-results"]);
+    expect(await keys(h.pathologist)).toEqual(["tests-laboratory", "tests-radiology", "turnaround", "rejected-samples", "critical-results", "blood-use", "blood-discarded"]);
+    expect(await keys(await actor("ACCOUNTANT", { branchId: h.branchId }))).toEqual(["stock-now", "stock-period", "near-expiry", "below-minimum", "purchases", "daybook", "expenses", "supplier-payments"]);
+    expect(await keys(await actor("HR_EXECUTIVE", { branchId: h.branchId }))).toEqual(["attendance", "staff-renewals"]);
     expect(await keys(h.pharmacist)).toContain("pharmacy-profit");
     expect(await keys(h.pharmacist)).not.toContain("income");
     expect(await keys(h.admin)).toEqual(REPORTS.map((r) => r.key));

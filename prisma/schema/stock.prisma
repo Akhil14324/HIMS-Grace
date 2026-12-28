@@ -271,6 +271,9 @@ model Vendor {
   goodsReceipts  GoodsReceipt[]  @relation("GoodsReceiptVendor")
   vendorReturns  VendorReturn[]  @relation("VendorReturnVendor")
 
+  expenses         Expense[]         @relation("ExpenseVendor")
+  supplierPayments SupplierPayment[] @relation("SupplierPaymentVendor")
+
   @@unique([hospitalId, name])
   @@map("vendor")
 }
@@ -336,6 +339,8 @@ model GoodsReceipt {
   order         PurchaseOrder? @relation("GoodsReceiptOrder", fields: [orderId], references: [id], onDelete: Restrict)
 
   goodsReceiptLines GoodsReceiptLine[] @relation("GoodsReceiptLineReceipt")
+
+  supplierPaymentLines SupplierPaymentLine[] @relation("SupplierPaymentLineReceipt")
 
   @@index([storeId, createdAt])
   @@map("goods_receipt")
@@ -410,6 +415,8 @@ model VendorReturn {
   vendor      Vendor   @relation("VendorReturnVendor", fields: [vendorId], references: [id], onDelete: Restrict)
 
   vendorReturnLines VendorReturnLine[] @relation("VendorReturnLineReturn")
+
+  supplierPaymentLines SupplierPaymentLine[] @relation("SupplierPaymentLineVendorReturn")
 
   @@map("vendor_return")
 }

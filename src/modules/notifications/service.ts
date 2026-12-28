@@ -2,11 +2,16 @@
 import "server-only";
 
 import { medicineRequestStates } from "@/modules/pharmacy/waiting";
+import { holdsAt } from "@/modules/access/input";
 import { grantsFor } from "@/modules/access/policy";
 import { permits, type Actor } from "@/modules/access/service";
 import { notesToSign } from "@/modules/consultation/service";
+import { keepsBlood, waitingRequests } from "@/modules/blood/service";
+import { concernsOfMine } from "@/modules/feedback/service";
+import { paymentsToApprove } from "@/modules/finance/service";
 import { countAdvice } from "@/modules/inpatient/service";
 import { incomingReferrals } from "@/modules/referrals/service";
+import { countLeave } from "@/modules/staff/service";
 import { resultsReady } from "@/modules/results/service";
 import { ordersToConfirm } from "@/modules/work/service";
 import { getDb } from "@/server/db/client";
@@ -30,5 +35,9 @@ export async function noticesFor(actor: Actor, branch: { id: string; hospitalId:
   const wards = here("admission", "update").flatMap((g) => g.departmentId ?? []);
   add(wards.length > 0, "Medicines to receive on the ward", "/ipd/ward", () => getDb().medicineRequest.count({ where: { departmentId: { in: wards }, status: { in: medicineRequestStates.toReceive } } }));
   add(may("admission", "create") && !doctor, "Patients advised to be admitted", "/ipd/admit", () => countAdvice(actor, branch.id));
+  add(keepsBlood(actor, branch), "Blood requests", "/laboratory/blood", () => waitingRequests(branch.id));
+  add(may("staff", "approve") || here("staff", "approve").length > 0, "Leave to decide", "/operations/staff/leave", () => countLeave(actor, branch));
+  add(holdsAt(actor, "finance", "approve", branch), "Payments to approve", "/billing/supplier-payments", () => paymentsToApprove(actor, branch));
+  add(true, "Complaints given to you", "/patients/feedback", () => concernsOfMine(actor, branch.id));
   return (await Promise.all(wanted)).filter((n) => n.count > 0);
 }

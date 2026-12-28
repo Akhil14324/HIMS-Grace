@@ -35,6 +35,9 @@ model Hospital {
   bedTypes        BedType[]        @relation("BedTypeHospital")
   storedImages    StoredImage[]    @relation("StoredImageHospital")
 
+  staffMembers StaffMember[] @relation("StaffMemberHospital")
+  auditTopics  AuditTopic[]  @relation("AuditTopicHospital")
+
   @@map("hospital")
 }
 
@@ -91,6 +94,18 @@ model Branch {
   surgeryBookings   SurgeryBooking[]   @relation("SurgeryBookingBranch")
   storedImages      StoredImage[]      @relation("StoredImageBranch")
 
+  bloodUnits       BloodUnit[]       @relation("BloodUnitBranch")
+  bloodRequests    BloodRequest[]    @relation("BloodRequestBranch")
+  staffMembers     StaffMember[]     @relation("StaffMemberBranch")
+  shifts           Shift[]           @relation("ShiftBranch")
+  infectionCases   InfectionCase[]   @relation("InfectionCaseBranch")
+  staffExposures   StaffExposure[]   @relation("StaffExposureBranch")
+  qualityAudits    QualityAudit[]    @relation("QualityAuditBranch")
+  expenses         Expense[]         @relation("ExpenseBranch")
+  supplierPayments SupplierPayment[] @relation("SupplierPaymentBranch")
+  concerns         Concern[]         @relation("ConcernBranch")
+  ratings          Rating[]          @relation("RatingBranch")
+
   @@unique([hospitalId, code])
   @@map("branch")
 }
@@ -138,6 +153,13 @@ model Department {
   admissions        Admission[]        @relation("AdmissionDepartment")
   incidents         Incident[]         @relation("IncidentDepartment")
   surgeryBookings   SurgeryBooking[]   @relation("SurgeryBookingDepartment")
+
+  staffMembers   StaffMember[]   @relation("StaffMemberDepartment")
+  infectionCases InfectionCase[] @relation("InfectionCaseDepartment")
+  staffExposures StaffExposure[] @relation("StaffExposureDepartment")
+  qualityAudits  QualityAudit[]  @relation("QualityAuditDepartment")
+  concerns       Concern[]       @relation("ConcernDepartment")
+  ratings        Rating[]        @relation("RatingDepartment")
 
   @@unique([branchId, code])
   @@unique([id, branchId])

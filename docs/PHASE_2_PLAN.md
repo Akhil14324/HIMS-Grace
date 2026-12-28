@@ -117,6 +117,9 @@ R read, C create, U update, A approve, – none.
 | Billing Head | – | R | R | R | – | – |
 | Cashier | – | R | R | R | – | – |
 | Store Keeper | – | R | R | – | – | – |
+| Quality Officer | – | R | R | R | – | – |
+| HR Executive | – | R | R | – | – | – |
+| Accountant | – | R | R | – | – | – |
 | Patient | – | – | – | R (self) | – | – |
 
 ### Clinical intake, coverage and emergency access
@@ -172,7 +175,27 @@ Approved by the project owner with the module data specification; hospital manag
 | Billing Head | RCU | RCUA | RCA | – | R | – |
 | Cashier | R | RC | RC | – | R | – |
 | Store Keeper | – | – | – | RCU | – | – |
+| Accountant | – | – | – | R | – | – |
 | Insurance Executive | R | – | – | – | R | – |
+
+### Blood, staff, quality, accounts and feedback (added 2026-12-28)
+
+Starting values with the modules of that day; hospital management has not confirmed them. Three roles are new: Quality
+Officer, HR Executive and Accountant, each for one or more branches.
+
+| Role | Blood | Staff | Quality | Finance | Feedback |
+| --- | --- | --- | --- | --- | --- |
+| Hospital Admin | R | RCUA | RCUA | RA | RCUA |
+| Receptionist | – | – | – | – | RC |
+| Doctor | RC | – | RC | – | – |
+| Nurse | R | – | RC | – | RC |
+| Lab Technician | RU | – | – | – | – |
+| Pathologist | RUA | – | RC | – | – |
+| Billing Head | – | – | – | RA | – |
+| Department Manager | – | RCUA | R | – | RU |
+| Quality Officer | – | – | RCUA | – | RCUA |
+| HR Executive | – | RCUA | – | – | – |
+| Accountant | – | – | – | RCU | – |
 
 A = sign clinical notes and reports, or approve reassignment and cancellation of tasks.
 Nobody may change their own roles, approve their own merge request, or edit the audit log.

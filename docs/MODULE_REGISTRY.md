@@ -24,12 +24,12 @@ No module is complete. Codes are stable keys: never rename or reuse one.
 | 11 | `operation-theatre` | Operation Theatre | operation-theatre | 8 | in-progress | Scheduling, Anaesthesia |
 | 12 | `laboratory` | Laboratory Information System | laboratory | 6 | in-progress | – |
 | 13 | `radiology` | Radiology Information System / PACS | radiology | 6 | in-progress | PACS |
-| 14 | `blood-bank` | Blood Bank | laboratory | 8 | planned | – |
+| 14 | `blood-bank` | Blood Bank | laboratory | 8 | in-progress | – |
 | 15 | `dialysis` | Dialysis | clinical | 8 | planned | – |
 | 16 | `rehabilitation` | Rehabilitation / Physiotherapy | clinical | 8 | planned | – |
 | 17 | `billing` | Hospital Billing | billing | 7 | in-progress | Payments, Tariffs and packages |
 | 18 | `insurance` | Insurance / TPA | insurance | 7 | in-progress | – |
-| 19 | `accounts-finance` | Accounts & Finance | billing | 7 | planned | – |
+| 19 | `accounts-finance` | Accounts & Finance | billing | 7 | in-progress | – |
 | 20 | `revenue-cycle` | Revenue Cycle | billing | 7 | planned | – |
 | 21 | `pharmacy` | Pharmacy | pharmacy | 6 | in-progress | Dispensing, Pharmacy stock |
 | 22 | `inventory` | Inventory & Stores | operations | 9 | in-progress | – |
@@ -37,14 +37,14 @@ No module is complete. Codes are stable keys: never rename or reuse one.
 | 24 | `housekeeping-laundry` | Housekeeping, Laundry & Linen | operations | 9 | planned | – |
 | 25 | `diet-kitchen` | Diet & Kitchen | operations | 9 | planned | – |
 | 26 | `ambulance-transport` | Ambulance & Transport | emergency | 8 | planned | – |
-| 27 | `human-resources` | Human Resources | operations | 9 | planned | – |
+| 27 | `human-resources` | Human Resources | operations | 9 | in-progress | – |
 | 28 | `medical-records` | Medical Records Department (MRD) | patients | 4 | planned | – |
-| 29 | `quality-infection-control` | Quality & Infection Control | operations | 9 | planned | – |
+| 29 | `quality-infection-control` | Quality & Infection Control | operations | 9 | in-progress | – |
 | 30 | `facility-administration` | Hospital Administration & Facility | administration | 9 | planned | – |
 | 31 | `patient-portal` | Patient Portal | patients | 11 | planned | – |
 | 32 | `telemedicine` | Telemedicine | appointments | 11 | planned | – |
 | 33 | `patient-relationship` | CRM / Patient Relationship | patients | 11 | planned | – |
-| 34 | `feedback-complaints` | Feedback & Complaints | patients | 11 | planned | – |
+| 34 | `feedback-complaints` | Feedback & Complaints | patients | 11 | in-progress | – |
 | 35 | `queue-token` | Queue & Token | appointments | 2 | planned | – |
 | 36 | `equipment-integration` | Medical Equipment Integration | operations | 11 | planned | – |
 | 37 | `biomedical-engineering` | Biomedical Engineering | operations | 9 | planned | – |

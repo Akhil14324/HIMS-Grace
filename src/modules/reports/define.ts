@@ -33,6 +33,11 @@ export const WHO = {
   tests: [{ needs: [["visit", "read"], ["user", "read"]], at: "department" }, { needs: [["result", "approve"]], at: "department" }],
   sales: [...HEAD, { needs: [["dispensing", "update"]], at: "counter" }],
   stock: [{ needs: [["stock", "read"]], at: "counter" }],
+  blood: [{ needs: [["blood", "update"]], at: "counter" }, { needs: [["quality", "update"]], at: "branch" }],
+  quality: [{ needs: [["quality", "update"]], at: "branch" }],
+  staff: [{ needs: [["staff", "read"]], at: "department" }],
+  finance: [{ needs: [["finance", "read"]], at: "branch" }],
+  feedback: [{ needs: [["feedback", "update"]], at: "department" }],
 } satisfies Record<string, Who[]>;
 
 /** Everything a query may depend on. All of it is checked before it gets here. */

@@ -1,10 +1,13 @@
 import type { Metadata } from "next";
+import Link from "next/link";
+import { redirect } from "next/navigation";
 
 import { AccessDenied } from "@/components/shared/access-denied";
 import { LiveRefresh } from "@/components/shared/live-refresh";
 import { PageHeader } from "@/components/shared/page-header";
 import { Card, CardContent } from "@/components/ui/card";
 import { requireActor } from "@/modules/access/current";
+import { seesBlood } from "@/modules/blood/service";
 import { requireUser } from "@/modules/identity/service";
 import { findOrders } from "@/modules/laboratory/actions";
 import { LAB_STATES } from "@/modules/laboratory/policy";
@@ -33,6 +36,7 @@ export default async function LaboratoryPage({ searchParams }: PageProps<"/labor
   const actor = await requireActor();
   const branch = await shownBranch(await myBranches(actor));
   const place = branch ? await workplaces(actor, branch.id) : null;
+  if (branch && !place!.laboratories.length && !place!.wards.length && seesBlood(actor)) redirect("/laboratory/blood");
   if (!branch || (!place!.laboratories.length && !place!.wards.length)) {
     return <AccessDenied title="Laboratory" needs="This page is for Laboratory Technicians and Pathologists, and for nurses who take samples in their own department." />;
   }
@@ -46,7 +50,7 @@ export default async function LaboratoryPage({ searchParams }: PageProps<"/labor
 
   return (
     <>
-      <PageHeader title="Laboratory" description={`${list.laboratory ? "Tests" : "Samples for the tests of your department"} at ${branch.name}`} />
+      <PageHeader title="Laboratory" description={`${list.laboratory ? "Tests" : "Samples for the tests of your department"} at ${branch.name}`}>{seesBlood(actor) && <Link className="text-sm underline" href="/laboratory/blood">Blood</Link>}</PageHeader>
       <LiveRefresh topics={["order", "result", "billing"]} branch={branch.id} />
       {list.laboratory && <OrderFinder find={findOrders} path="/laboratory/orders" label="Find: Patient ID, name or sample number" />}
       <Card>

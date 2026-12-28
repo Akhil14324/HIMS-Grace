@@ -12,6 +12,7 @@ export function BillingNav({ actor }: { actor: Actor }) {
     permits(actor, "payment", "read") && ["/billing/cash", "Cash"],
     ["/billing/bills", "Bills"],
     permits(actor, "insurance", "read") && ["/insurance", "Insurance"],
+    permits(actor, "finance", "read") && ["/billing/suppliers", "What we owe"],
   ].filter((l): l is string[] => !!l);
   return (
     <nav aria-label="Billing screens" className="flex flex-wrap gap-x-4 gap-y-1 text-sm">

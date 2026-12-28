@@ -51,6 +51,7 @@ export async function progressOf(admissions: { id: string; branchId: string; vis
   const tests = await db.serviceRequest.findMany({ where: { visitId, status: { in: ["ROUTED", "UNROUTED"] } }, select: { visitId: true, service: { select: { name: true } }, ...begun } });
   const mayWait = admissions.length > 0 && await settingOf("beds.leaveWithPendingReports", { branchId: admissions[0].branchId }, db);
   const operations = await db.surgeryBooking.groupBy({ by: ["visitId"], where: { visitId, status: { in: ["BOOKED", "IN_THEATRE", "RECOVERY"] } }, _count: true });
+  const blood = await db.bloodRequest.groupBy({ by: ["visitId"], where: { visitId, status: "REQUESTED" }, _count: true });
   const requests = await db.medicineRequest.groupBy({ by: ["visitId"], where: { visitId, status: { in: ["REQUESTED", "PART_ISSUED", "ISSUED"] } }, _count: true });
   const issues = await db.pharmacySale.groupBy({ by: ["accountId"], where: { accountId, medicineRequestId: { not: null } }, _max: { createdAt: true } });
   const drafts = await db.clinicalRecord.findMany({ where: { admissionId: { in: ids }, type: "DISCHARGE_SUMMARY" }, select: { admissionId: true, clinicalRecordVersions: { select: { status: true } } } });
@@ -66,6 +67,7 @@ export async function progressOf(admissions: { id: string; branchId: string; vis
     const names = (rows: typeof tests) => [...new Set(rows.map((t) => t.service.name))];
     const awaited = names(unfinished.filter((t) => !open.includes(t)));
     const theatre = operations.find((o) => o.visitId === a.visitId)?._count ?? 0;
+    const bags = blood.some((b) => b.visitId === a.visitId);
     const asked = requests.find((r) => r.visitId === a.visitId)?._count ?? 0;
     const lastIssue = issues.find((i) => i.accountId === a.accountId)?._max.createdAt;
     const returned = row("MEDICINES")?.doneAt;
@@ -79,7 +81,7 @@ export async function progressOf(admissions: { id: string; branchId: string; vis
     const issued = !!row("BILL")?.doneAt && rest.lte(0);
     const states: Record<Step, [boolean, string]> = {
       MEDICINES: [!asked && checked, asked ? `${asked} request${asked > 1 ? "s" : ""} to the pharmacy still open` : checked ? "" : "A nurse has to confirm that nothing unused is left"],
-      TESTS: [!open.length && !theatre, [...names(open), ...(theatre ? ["an operation"] : [])].join(", ")],
+      TESTS: [!open.length && !theatre && !bags, [...names(open), ...(theatre ? ["an operation"] : []), ...(bags ? ["a blood request"] : [])].join(", ")],
       SUMMARY: [!!row("SUMMARY")?.doneAt, draft ? "Written, not signed" : "Not signed"],
       BILL: [issued && owes.lte(due), !issued ? (row("BILL")?.doneAt ? "Something was charged after the final bill" : "Final bill not issued") : "Waiting for payment"],
       ROOM: [!!row("ROOM")?.doneAt, "Belongings, lines and room to be checked"],

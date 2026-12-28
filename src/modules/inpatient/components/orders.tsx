@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 
+import Link from "next/link";
+
 import { ActionForm } from "@/components/shared/action-form";
 import { SelectField, TextField } from "@/components/shared/fields";
 import { Badge } from "@/components/ui/badge";
@@ -73,6 +75,7 @@ export async function Orders({ actor, admission: a }: { actor: Actor; admission:
                 )}
               </ActionForm>
             )}
+            {permits(actor, "blood", "read") && <p className="flex flex-wrap gap-4">{a.mayUpdate && a.encounterId && permits(actor, "blood", "create") && <Link className="underline" href={`/laboratory/blood/new?encounter=${a.encounterId}`}>Ask for blood</Link>}<Link className="underline" href="/laboratory/blood">Blood requests</Link></p>}
             <Requests rows={requests} label="Tests and scans" empty="Nothing ordered during this stay." />
           </CardContent>
         </Card>

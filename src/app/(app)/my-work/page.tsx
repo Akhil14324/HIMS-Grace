@@ -39,7 +39,7 @@ export default async function MyWorkPage() {
 
   return (
     <>
-      <PageHeader title="My Work" description={`Today${branch ? ` at ${branch.name}` : ""}.`} />
+      <PageHeader title="My Work" description={`Today${branch ? ` at ${branch.name}` : ""}.`}><Link className="text-sm underline" href="/my-work/shifts">My shifts and leave</Link></PageHeader>
       {!queue && !appointments && !tasks && <p className="text-sm">Your role has no queue or appointments to show.</p>}
       {tasks && (
         <>

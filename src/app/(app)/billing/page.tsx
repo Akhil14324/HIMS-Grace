@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 
 import { AccessDenied } from "@/components/shared/access-denied";
 import { LiveRefresh } from "@/components/shared/live-refresh";
@@ -22,6 +23,8 @@ export const metadata: Metadata = { title: "Billing" };
 export default async function BillingPage() {
   await requireUser();
   const actor = await requireActor();
+  // The Accountant works with suppliers, not with patients' bills.
+  if (!permits(actor, "billing", "read") && permits(actor, "finance", "read")) redirect("/billing/suppliers");
   if (!permits(actor, "billing", "read")) return <AccessDenied title="Billing" needs={BILLING_ROLES} />;
   const branch = await shownBranch(await branchesWith(actor, "billing", "read"));
   if (!branch) return <AccessDenied title="Billing" needs="No branch is open to you." />;

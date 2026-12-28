@@ -1,0 +1,158 @@
+// Blood storage: units received from a blood bank, requests, matching, issue and transfusion.
+
+enum BloodGroup {
+  A_POS
+  A_NEG
+  B_POS
+  B_NEG
+  AB_POS
+  AB_NEG
+  O_POS
+  O_NEG
+}
+
+enum BloodComponent {
+  WHOLE_BLOOD
+  RED_CELLS
+  PLATELETS
+  PLASMA
+  CRYOPRECIPITATE
+}
+
+enum BloodUnitStatus {
+  AVAILABLE
+  RESERVED
+  ISSUED
+  TRANSFUSED
+  DISCARDED
+}
+
+enum BloodRequestStatus {
+  REQUESTED
+  DONE
+  CANCELLED
+}
+
+model BloodUnit {
+  id               String          @id @default(uuid(7)) @db.Uuid
+  branchId         String          @db.Uuid
+  /// As printed on the bag.
+  number           String
+  source           String
+  component        BloodComponent
+  group            BloodGroup
+  collectedOn      DateTime?       @db.Date
+  expiresAt        DateTime        @db.Timestamptz(3)
+  volumeMl         Int?
+  /// The supplier's certificate says that the unit was tested for infections.
+  testedBySupplier Boolean
+  status           BloodUnitStatus @default(AVAILABLE)
+  requestId        String?         @db.Uuid
+  discardReason    String?
+  version          Int             @default(1)
+  updatedAt        DateTime        @updatedAt @db.Timestamptz(3)
+  updatedById      String?         @db.Uuid
+  createdAt        DateTime        @default(now()) @db.Timestamptz(3)
+  createdById      String?         @db.Uuid
+  branch           Branch          @relation("BloodUnitBranch", fields: [branchId], references: [id], onDelete: Restrict)
+  request          BloodRequest?   @relation("BloodUnitRequest", fields: [requestId], references: [id], onDelete: Restrict)
+
+  crossmatches Crossmatch[] @relation("CrossmatchUnit")
+  bloodIssues  BloodIssue[] @relation("BloodIssueUnit")
+
+  @@unique([branchId, source, number, component])
+  @@index([branchId, status])
+  @@map("blood_unit")
+}
+
+model BloodRequest {
+  id              String             @id @default(uuid(7)) @db.Uuid
+  number          String             @unique
+  patientId       String             @db.Uuid
+  visitId         String             @db.Uuid
+  encounterId     String             @db.Uuid
+  branchId        String             @db.Uuid
+  component       BloodComponent
+  units           Int
+  urgency         Priority           @default(ROUTINE)
+  reason          String
+  neededAt        DateTime?          @db.Timestamptz(3)
+  orderedById     String             @db.Uuid
+  /// From the sample taken for this request.
+  patientGroup    BloodGroup?
+  groupTestedById String?            @db.Uuid
+  groupTestedAt   DateTime?          @db.Timestamptz(3)
+  status          BloodRequestStatus @default(REQUESTED)
+  closeReason     String?
+  requestKey      String?            @unique
+  version         Int                @default(1)
+  updatedAt       DateTime           @updatedAt @db.Timestamptz(3)
+  updatedById     String?            @db.Uuid
+  createdAt       DateTime           @default(now()) @db.Timestamptz(3)
+  createdById     String?            @db.Uuid
+  patient         Patient            @relation("BloodRequestPatient", fields: [patientId], references: [id], onDelete: Restrict)
+  visit           Visit              @relation("BloodRequestVisit", fields: [visitId], references: [id], onDelete: Restrict)
+  encounter       Encounter          @relation("BloodRequestEncounter", fields: [encounterId], references: [id], onDelete: Restrict)
+  branch          Branch             @relation("BloodRequestBranch", fields: [branchId], references: [id], onDelete: Restrict)
+  orderedBy       User               @relation("BloodRequestOrderedBy", fields: [orderedById], references: [id], onDelete: Restrict)
+
+  bloodUnits   BloodUnit[]  @relation("BloodUnitRequest")
+  crossmatches Crossmatch[] @relation("CrossmatchRequest")
+  bloodIssues  BloodIssue[] @relation("BloodIssueRequest")
+
+  @@index([branchId, status])
+  @@index([patientId])
+  @@map("blood_request")
+}
+
+/// Append-only.
+model Crossmatch {
+  id          String       @id @default(uuid(7)) @db.Uuid
+  requestId   String       @db.Uuid
+  unitId      String       @db.Uuid
+  compatible  Boolean
+  note        String?
+  testedById  String       @db.Uuid
+  createdAt   DateTime     @default(now()) @db.Timestamptz(3)
+  createdById String?      @db.Uuid
+  request     BloodRequest @relation("CrossmatchRequest", fields: [requestId], references: [id], onDelete: Restrict)
+  unit        BloodUnit    @relation("CrossmatchUnit", fields: [unitId], references: [id], onDelete: Restrict)
+  testedBy    User         @relation("CrossmatchTestedBy", fields: [testedById], references: [id], onDelete: Restrict)
+
+  @@index([requestId])
+  @@index([unitId])
+  @@map("crossmatch")
+}
+
+model BloodIssue {
+  id              String       @id @default(uuid(7)) @db.Uuid
+  number          String       @unique
+  requestId       String       @db.Uuid
+  unitId          String       @db.Uuid
+  issuedById      String       @db.Uuid
+  takenBy         String
+  /// Why it was given out before the cross-match, or although the groups differ.
+  exceptionReason String?
+  startedAt       DateTime?    @db.Timestamptz(3)
+  startedById     String?      @db.Uuid
+  checkedById     String?      @db.Uuid
+  finishedAt      DateTime?    @db.Timestamptz(3)
+  finishedById    String?      @db.Uuid
+  givenMl         Int?
+  reaction        Boolean?
+  reactionDetails String?
+  returnedAt      DateTime?    @db.Timestamptz(3)
+  returnReason    String?
+  version         Int          @default(1)
+  updatedAt       DateTime     @updatedAt @db.Timestamptz(3)
+  updatedById     String?      @db.Uuid
+  createdAt       DateTime     @default(now()) @db.Timestamptz(3)
+  createdById     String?      @db.Uuid
+  request         BloodRequest @relation("BloodIssueRequest", fields: [requestId], references: [id], onDelete: Restrict)
+  unit            BloodUnit    @relation("BloodIssueUnit", fields: [unitId], references: [id], onDelete: Restrict)
+  issuedBy        User         @relation("BloodIssueIssuedBy", fields: [issuedById], references: [id], onDelete: Restrict)
+
+  @@unique([unitId], map: "blood_issue_one_open", where: raw("(\"returnedAt\" IS NULL)"))
+  @@index([requestId])
+  @@map("blood_issue")
+}
