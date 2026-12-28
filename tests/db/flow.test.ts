@@ -174,7 +174,7 @@ describe("appointments", () => {
     await expect(appointments.cancelAppointment(theirs.desk, appointmentId, "x")).rejects.toThrow(Invalid);
     await expect(queue.checkIn(theirs.desk, appointmentId)).rejects.toThrow(Invalid);
     await expect(walkIn(id, mine.gen, theirs.desk)).rejects.toThrow(AccessDenied);
-    await expect(appointments.listAppointments(root)).rejects.toThrow(AccessDenied);
+    await expect(appointments.listAppointments(await actor("STORE_KEEPER", { branchId: mine.branchId }))).rejects.toThrow(AccessDenied);
     // Another department does not see it; the department does, without the name unless booked with them (G5).
     expect(await appointments.getAppointment(mine.cardiologist, appointmentId)).toBeNull();
     expect((await appointments.getAppointment(mine.nurse, appointmentId))!.patient).toBeNull();

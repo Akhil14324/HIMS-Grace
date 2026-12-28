@@ -2,7 +2,7 @@
 import "server-only";
 
 import type { Prisma } from "@/generated/prisma/client";
-import { patientWhere, type Access } from "@/modules/access/policy";
+import { everywhere, patientWhere, type Access } from "@/modules/access/policy";
 import { AccessDenied, auditDenied, authorize, permits, requireAtBranch, type Actor } from "@/modules/access/service";
 import { requireStore } from "@/modules/stores/service";
 
@@ -22,9 +22,9 @@ export async function requireCounter(actor: Actor, storeId: string, action: "cre
 
 /** Sales of one's branch for the pharmacy and billing; for doctors and nurses, those of their patients. */
 export function saleWhere(access: Access): Prisma.PharmacySaleWhereInput {
+  if (everywhere(access.grants)) return {};
   return { OR: access.grants.map((g): Prisma.PharmacySaleWhereInput => {
     switch (g.scope) {
-      case "INSTALLATION": return {};
       case "HOSPITAL": return { branch: { hospitalId: g.hospitalId! } };
       case "BRANCH":
       case "DEPARTMENT": return { branchId: g.branchId! };

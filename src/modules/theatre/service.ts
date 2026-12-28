@@ -7,7 +7,7 @@ import "server-only";
 
 import type { AnaesthesiaType, BookingStatus, Prisma } from "@/generated/prisma/client";
 import { Invalid, text } from "@/modules/access/errors";
-import { visitWhere } from "@/modules/access/policy";
+import { everywhere, grantsFor, visitWhere } from "@/modules/access/policy";
 import { auditDenied, authorize, requirePermission, type Actor } from "@/modules/access/service";
 import { BOOKING_DAYS_AHEAD, isDate, parseClock, zonedTime } from "@/modules/appointments/policy";
 import { recordAudit } from "@/modules/audit/service";
@@ -43,6 +43,7 @@ export const auditOf = (actor: Actor, action: string, b: { id: string; patientId
 /** Doctors and nurses only. Others who read encounters, such as radiologists, have no work here. */
 async function readable(actor: Actor): Promise<Prisma.SurgeryBookingWhereInput> {
   const access = await authorize(actor, "encounter", "read");
+  if (everywhere(access.grants)) return {};
   const grants = access.grants.filter((g) => g.scope === "ASSIGNED");
   const departments = grants.flatMap((g) => (g.departmentId ? [g.departmentId] : []));
   const branches = grants.map((g) => g.branchId!);
@@ -78,7 +79,8 @@ export async function bookingInReach(actor: Actor, id: string): Promise<Booking 
 const ownDepartments = (actor: Actor, action: "create" | "update", branchId: string) => [...new Set(actor.grants
   .filter((g) => g.resource === "encounter" && g.action === action && g.scope === "ASSIGNED" && g.branchId === branchId && g.departmentId).map((g) => g.departmentId!))];
 
-const rolesOf = (actor: Actor, b: Booking) => b.surgeryTeamMembers.filter((m) => m.userId === actor.userId).map((m) => m.role as TeamRole);
+/** The part of the team the person is. A Super Admin may do what any of them may. */
+const rolesOf = (actor: Actor, b: Booking) => everywhere(grantsFor(actor.grants, "encounter", "update")) ? Object.keys(TEAM_ROLES) as TeamRole[] : b.surgeryTeamMembers.filter((m) => m.userId === actor.userId).map((m) => m.role as TeamRole);
 
 /** Whether the person works on this booking: for showing buttons. `writable` is what protects. */
 export function worksOn(actor: Actor, b: Booking) {

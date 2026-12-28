@@ -7,7 +7,7 @@ import "server-only";
 import type { Prisma } from "@/generated/prisma/client";
 import type { Action } from "@/modules/access/catalogue";
 import { Invalid } from "@/modules/access/errors";
-import { grantsFor, type Grant } from "@/modules/access/policy";
+import { everywhere, grantsFor, type Grant } from "@/modules/access/policy";
 import { AccessDenied, auditDenied, authorize, permits, requirePermission, type Actor } from "@/modules/access/service";
 import { recordAudit } from "@/modules/audit/service";
 import { D, type Amount, type Numeric } from "@/modules/billing/money";
@@ -34,6 +34,7 @@ export function storeWhere(actor: Actor, action: StoreAction): Prisma.StoreWhere
   const grants = action === "ask"
     ? [...grantsFor(actor.grants, "stock", "create"), ...grantsFor(actor.grants, "stock", "read").filter((g) => g.scope === "ASSIGNED")]
     : grantsFor(actor.grants, "stock", action);
+  if (everywhere(grants)) return {};
   // Said outright: Prisma drops an empty OR inside an AND, which would open every store.
   return grants.length ? { OR: grants.map(reach) } : { id: { in: [] } };
 }

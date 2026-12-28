@@ -54,6 +54,9 @@ export function isUsable(grant: Grant): boolean {
 export const grantsFor = (grants: Grant[], resource: Resource, action: Action) =>
   grants.filter((g) => g.resource === resource && g.action === action && isUsable(g));
 
+/** Whether one of these grants reaches every place. */
+export const everywhere = (grants: Grant[]) => grants.some((g) => g.scope === "INSTALLATION");
+
 /** Whether a grant reaches a place. For ASSIGNED, the care relationship is checked by the query. */
 export function covers(grant: Grant, target: Target): boolean {
   if (!isUsable(grant)) return false;

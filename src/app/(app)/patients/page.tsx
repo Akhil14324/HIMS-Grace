@@ -27,7 +27,7 @@ export default async function PatientsPage() {
         <Card>
           <CardHeader>
             <CardTitle>Who can use it</CardTitle>
-            <CardDescription>This is deliberate: administering accounts does not give access to patients.</CardDescription>
+            <CardDescription>Patient records open only for roles that need them.</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-2 text-sm">
             <p>Sign in as a Receptionist to register and edit patients, or as a Hospital Admin to view them and approve merges.</p>

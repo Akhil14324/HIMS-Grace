@@ -212,9 +212,17 @@ describe("branch isolation and care relationships", () => {
     expect(items.every((i) => i.destinationDepartmentId === departments[`${A.branchId}:LAB`])).toBe(true);
   });
 
-  it("gives the Super Admin no patient access", async () => {
+  it("gives the Super Admin every patient, in every hospital, and a change to one", async () => {
     const who = await actor("SUPER_ADMIN");
-    await expect(getPatient(who, patients["HSP-000101"])).rejects.toThrow(AccessDenied);
+    expect(await getPatient(who, patients["HSP-000101"])).not.toBeNull();
+    expect((await searchPatients(who, "HSP-000101")).length).toBeGreaterThan(0);
+    await expect(requirePermission(who, "clinical-history", "create", { branchId: other.branchId, patientId: patients["HSP-000101"] })).resolves.toBeUndefined();
+    expect(permits(who, "audit-log", "update")).toBe(false);
+  });
+  it("puts a Super Admin in every open department, and nobody else", async () => {
+    const mine = async (code: string) => new Set((await actor(code, { hospitalId: A.hospitalId })).grants.flatMap((g) => g.departmentId ?? [])).size;
+    expect(await mine("SUPER_ADMIN")).toBeGreaterThan(1);
+    expect(await mine("HOSPITAL_ADMIN")).toBe(0);
   });
 });
 

@@ -1,5 +1,17 @@
 # Progress
 
+## The Super Admin reaches everything (2026-12-28; on a branch, not deployed)
+
+Decided by the owner; it replaces the rule of 2026-12-24 that a Super Admin opens no patients or bills. The role has every
+permission in every hospital and counts as a member of every open department (`everyDepartment` in `access/service.ts`).
+`tests/db/journey.test.ts` runs the whole hospital stay a second time with Super Admins alone. Kept on purpose: the audit log
+cannot be changed, nobody approves their own request, and another doctor's encounter is taken over first.
+Someone who works in several branches now registers in the one the header shows. The role changed, so a hosted copy needs
+`db:bootstrap` (or its SQL).
+
+**Before real use:** a Super Admin can now write prescriptions and sign reports in their own name without being a doctor.
+The hospital has to decide who may hold this role.
+
 ## A Super Admin opens staff logins (2026-12-28; on a branch, not deployed)
 
 Administration, Users and roles, "Open login": the staff member's login opens in a new tab without a password, with exactly

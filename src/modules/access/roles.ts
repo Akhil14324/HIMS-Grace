@@ -16,7 +16,7 @@ import { Invalid } from "./errors";
 import { requirePermission, type Actor } from "./service";
 
 const LETTERS = Object.keys(ACTION_LETTERS);
-/** The Super Admin's own role cannot be changed, so it can neither lock itself out nor reach patients. */
+/** The Super Admin's own role cannot be changed, so it cannot lock itself out. */
 export const editableRoles = ROLES.filter((r) => r.code !== "SUPER_ADMIN" && r.isActive !== false);
 
 export async function roleMatrix(actor: Actor) {

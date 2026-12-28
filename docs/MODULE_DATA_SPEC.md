@@ -206,7 +206,7 @@ value, its default, who changed it last and when.
 their own role; clinical and administrator roles wait for a second administrator. To add: the last active Super Admin
 cannot be switched off, and a change to what a role may do needs a second administrator.
 
-**Super Admin and patients.** The Super Admin changes settings and accounts, but still cannot open patients or bills.
+**Super Admin and patients.** Replaced on 2026-12-28: the owner gave the Super Admin everything. Before that: The Super Admin changes settings and accounts, but still cannot open patients or bills.
 That was approved on 2026-12-24, and this section does not change it. Wave 1 also gives the Super Admin no access to
 **prices**; since the owner wants prices changeable by the Super Admin, `price` should be RCU for that role too.
 

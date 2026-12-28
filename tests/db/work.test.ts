@@ -143,7 +143,7 @@ describe("raising a request", () => {
     const { encounterId } = await arrival();
     const blood = await service("Test blood count", mine.lab);
     const input = { encounterId, serviceId: blood, priority: "ROUTINE" };
-    for (const who of [mine.tech, mine.admin, root]) {
+    for (const who of [mine.tech, mine.admin, await actor("STORE_KEEPER", { branchId: mine.branchId })]) {
       await expect(work.raiseRequest(who, { ...input, key: randomUUID() })).rejects.toThrow(AccessDenied);
     }
     // Another department's doctor, and another hospital's, cannot use this encounter.
@@ -227,8 +227,7 @@ describe("when nobody can perform it", () => {
     expect(listed.missing).toEqual(["Test scan"]);
     expect((await work.listUnrouted(theirs.admin)).map((r) => r.id)).not.toContain(made.id);
     await expect(work.listUnrouted(mine.doctor)).rejects.toThrow(AccessDenied);
-    // The Super Admin may fix routing but has no patient access, so no name comes with it.
-    expect((await work.listUnrouted(root)).find((r) => r.id === made.id)!.patient).toBeNull();
+    expect((await work.listUnrouted(root)).find((r) => r.id === made.id)!.patient).not.toBeNull();
     await expect(work.routeAgain(theirs.admin, made.id)).rejects.toThrow(Invalid);
     await expect(work.routeAgain(mine.admin, made.id)).rejects.toThrow(/Still no department/);
 
@@ -329,7 +328,7 @@ describe("working on a task", () => {
     expect(await work.listPatientRequests(theirs.doctor, patientId)).toEqual([]);
     const lab = await work.myTasks(mine.tech, mine.branchId);
     expect(lab.incoming.flatMap((r) => r.tasks.map((t) => t.id))).not.toContain(id);
-    await expect(work.myTasks(root, mine.branchId)).rejects.toThrow(AccessDenied);
+    await expect(work.myTasks(await actor("STORE_KEEPER", { branchId: mine.branchId }), mine.branchId)).rejects.toThrow(AccessDenied);
   });
 });
 

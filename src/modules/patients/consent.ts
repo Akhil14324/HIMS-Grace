@@ -97,7 +97,7 @@ export async function listPolicies(actor: Actor) {
 }
 
 export const canApprovePolicies = (actor: Actor) =>
-  grantsFor(actor.grants, "organisation", "update").some((g) => g.scope === "HOSPITAL");
+  grantsFor(actor.grants, "organisation", "update").some((g) => g.scope === "HOSPITAL" || g.scope === "INSTALLATION");
 
 export async function draftPolicy(actor: Actor, input: { purpose: string; version: string; title: string; statement: string; isNotice: boolean }) {
   // Wording covers every hospital, so only an installation-wide grant may draft it.

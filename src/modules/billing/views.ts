@@ -2,7 +2,7 @@
 import "server-only";
 
 import type { BillHeading, Prisma } from "@/generated/prisma/client";
-import type { Access } from "@/modules/access/policy";
+import { everywhere, type Access } from "@/modules/access/policy";
 import { Invalid } from "@/modules/access/errors";
 import { auditDenied, authorize, permits, requireAtBranch, type Actor } from "@/modules/access/service";
 import { localParts, zonedTime } from "@/modules/appointments/policy";
@@ -20,9 +20,9 @@ const person = { select: { name: true } } as const;
 
 /** Billing people see their branch or hospital. A pharmacist sees only accounts the pharmacy charged. */
 function accountWhere(access: Access): Prisma.PatientAccountWhereInput {
+  if (everywhere(access.grants)) return {};
   return { OR: access.grants.map((g): Prisma.PatientAccountWhereInput => {
     switch (g.scope) {
-      case "INSTALLATION": return {};
       case "HOSPITAL": return { branch: { hospitalId: g.hospitalId! } };
       case "BRANCH": return { branchId: g.branchId! };
       default: return { branchId: g.branchId!, OR: [{ pharmacySales: { some: {} } }, { charges: { some: { departmentId: g.departmentId! } } }] };

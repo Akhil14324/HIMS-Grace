@@ -3,7 +3,7 @@ import "server-only";
 
 import type { CareOrderKind, IncidentKind, Prisma } from "@/generated/prisma/client";
 import { Invalid, text } from "@/modules/access/errors";
-import { covers, grantsFor } from "@/modules/access/policy";
+import { covers, everywhere, grantsFor } from "@/modules/access/policy";
 import { AccessDenied, auditDenied, authorize, type Actor } from "@/modules/access/service";
 import { localParts, zonedTime } from "@/modules/appointments/policy";
 import { announce } from "@/modules/events/service";
@@ -350,6 +350,7 @@ export async function handoversOf(actor: Actor, admissionId: string) {
  */
 const mayReport = (actor: Actor, branchId: string) => grantsFor(actor.grants, "work-item", "update").some((g) => g.branchId === branchId);
 function reviewScope(actor: Actor): Prisma.IncidentWhereInput[] {
+  if (everywhere(grantsFor(actor.grants, "admission", "approve"))) return [{}];
   return [
     ...grantsFor(actor.grants, "admission", "approve").flatMap((g) => (g.hospitalId ? [{ branch: { hospitalId: g.hospitalId } }] : [])),
     ...grantsFor(actor.grants, "work-item", "approve").flatMap((g) => (g.departmentId ? [{ departmentId: g.departmentId }] : [])),

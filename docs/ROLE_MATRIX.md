@@ -6,31 +6,31 @@ No role can delete.
 
 | Resource | Super | HospAdm | Recep | Doctor | Nurse | Lab | Pathol | RadTech | Radiol | Pharm | Billing | BillHead | Cashier | Store | Insur | DeptMgr | ClinRev |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| user | RCU | RCU | – | – | – | – | – | – | – | – | – | – | – | – | – | R | – |
-| organisation | RCU | RCU | R | R | R | R | R | R | R | R | R | R | R | R | R | R | R |
-| catalogue | RCU | RCU | R | R | R | R | R | R | R | R | R | R | R | R | R | R | R |
-| patient | – | R | RCU | R | RU | R | R | R | R | R | R | R | R | – | R | R | – |
-| patient-merge | – | RA | C | C | – | – | – | – | – | – | – | – | – | – | – | – | – |
+| user | RCUA | RCU | – | – | – | – | – | – | – | – | – | – | – | – | – | R | – |
+| organisation | RCUA | RCU | R | R | R | R | R | R | R | R | R | R | R | R | R | R | R |
+| catalogue | RCUA | RCU | R | R | R | R | R | R | R | R | R | R | R | R | R | R | R |
+| patient | RCUA | R | RCU | R | RU | R | R | R | R | R | R | R | R | – | R | R | – |
+| patient-merge | RCUA | RA | C | C | – | – | – | – | – | – | – | – | – | – | – | – | – |
 | audit-log | R | R | – | – | – | – | – | – | – | – | – | – | – | – | – | R | – |
-| clinical-history | – | – | C | RCUA | RCUA | – | – | – | – | R | – | – | – | – | – | – | – |
-| coverage | – | R | RCU | R | – | – | – | – | – | – | R | R | R | – | RCU | – | – |
-| emergency-access | – | RA | – | C | C | – | – | – | – | – | – | – | – | – | – | – | RA |
-| appointment | – | R | RCU | R | R | – | – | – | – | – | R | R | R | – | – | R | – |
-| visit | – | R | RC | RCU | RU | R | R | R | R | R | R | R | R | – | R | R | – |
-| queue | – | – | U | U | U | – | – | – | – | – | – | – | – | – | – | – | – |
-| encounter | – | – | – | RCUA | RCU | – | – | – | R | – | – | – | – | – | – | – | – |
-| order | – | – | – | RCU | R | R | R | R | R | R | R | R | – | – | – | R | – |
-| result | – | – | – | R | R | RCU | RCUA | RCU | RCUA | R | – | – | – | – | – | – | – |
-| dispensing | – | – | – | R | R | – | – | – | – | RCU | R | R | – | – | – | – | – |
-| billing | – | R | RC | – | – | – | – | – | – | RC | RCU | RCUA | RC | – | R | – | – |
-| insurance | – | R | R | – | – | – | – | – | – | – | R | R | R | – | RCU | – | – |
-| work-item | – | R | RC | RCU | RCU | RU | RU | RU | RU | RU | RU | RU | – | – | RCU | RCUA | – |
-| price | RCU | RCU | R | R | – | – | – | – | – | R | R | RCU | R | – | R | – | – |
-| payment | – | R | RC | – | – | – | – | – | – | RC | RC | RCUA | RC | – | – | – | – |
-| approval | – | RCA | RC | – | – | – | – | – | – | RC | RC | RCA | RC | – | – | – | – |
-| stock | – | RA | – | – | R | – | – | – | – | RCU | – | – | – | RCU | – | – | – |
-| admission | – | RA | RC | RCU | RU | – | – | – | – | R | R | R | R | – | R | – | – |
-| setting | RCU | RCU | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – |
+| clinical-history | RCUA | – | C | RCUA | RCUA | – | – | – | – | R | – | – | – | – | – | – | – |
+| coverage | RCUA | R | RCU | R | – | – | – | – | – | – | R | R | R | – | RCU | – | – |
+| emergency-access | RCUA | RA | – | C | C | – | – | – | – | – | – | – | – | – | – | – | RA |
+| appointment | RCUA | R | RCU | R | R | – | – | – | – | – | R | R | R | – | – | R | – |
+| visit | RCUA | R | RC | RCU | RU | R | R | R | R | R | R | R | R | – | R | R | – |
+| queue | RCUA | – | U | U | U | – | – | – | – | – | – | – | – | – | – | – | – |
+| encounter | RCUA | – | – | RCUA | RCU | – | – | – | R | – | – | – | – | – | – | – | – |
+| order | RCUA | – | – | RCU | R | R | R | R | R | R | R | R | – | – | – | R | – |
+| result | RCUA | – | – | R | R | RCU | RCUA | RCU | RCUA | R | – | – | – | – | – | – | – |
+| dispensing | RCUA | – | – | R | R | – | – | – | – | RCU | R | R | – | – | – | – | – |
+| billing | RCUA | R | RC | – | – | – | – | – | – | RC | RCU | RCUA | RC | – | R | – | – |
+| insurance | RCUA | R | R | – | – | – | – | – | – | – | R | R | R | – | RCU | – | – |
+| work-item | RCUA | R | RC | RCU | RCU | RU | RU | RU | RU | RU | RU | RU | – | – | RCU | RCUA | – |
+| price | RCUA | RCU | R | R | – | – | – | – | – | R | R | RCU | R | – | R | – | – |
+| payment | RCUA | R | RC | – | – | – | – | – | – | RC | RC | RCUA | RC | – | – | – | – |
+| approval | RCUA | RCA | RC | – | – | – | – | – | – | RC | RC | RCA | RC | – | – | – | – |
+| stock | RCUA | RA | – | – | R | – | – | – | – | RCU | – | – | – | RCU | – | – | – |
+| admission | RCUA | RA | RC | RCU | RU | – | – | – | – | R | R | R | R | – | R | – | – |
+| setting | RCUA | RCU | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – |
 
 | Column | Role | Scope | Exception |
 | --- | --- | --- | --- |

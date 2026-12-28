@@ -35,8 +35,9 @@ export interface RoleDefinition {
 const setup = { organisation: "R", catalogue: "R" };
 
 export const ROLES: RoleDefinition[] = [
+  // Everything, everywhere (decided by the owner on 2026-12-28), but nobody can change the audit log. `loadActor` also makes them a member of every department.
   { code: "SUPER_ADMIN", name: "Super Admin", scope: "INSTALLATION", permissions: {
-    user: "RCU", organisation: "RCU", catalogue: "RCU", "audit-log": "R", price: "RCU", setting: "RCU" } },
+    ...Object.fromEntries(RESOURCES.map((r) => [r, "RCUA"])), "audit-log": "R" } },
   { code: "HOSPITAL_ADMIN", name: "Hospital Admin", scope: "HOSPITAL", permissions: {
     user: "RCU", organisation: "RCU", catalogue: "RCU", patient: "R", "patient-merge": "RA", "audit-log": "R",
     coverage: "R", "emergency-access": "RA", appointment: "R", visit: "R", billing: "R", insurance: "R", "work-item": "R",

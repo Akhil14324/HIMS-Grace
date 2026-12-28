@@ -75,7 +75,7 @@ section 7). PostgreSQL row-level security is a possible second barrier (decision
 
 | Role | Scope | Patient access |
 | --- | --- | --- |
-| Super Admin | Installation | None |
+| Super Admin | Installation | Everything, in every hospital (owner, 2026-12-28) |
 | Hospital Admin | Hospital | Demographics, merge approval |
 | Receptionist | Assigned branches | Demographics, appointments |
 | Doctor | Branch and department | Clinical, only patients under their care |
@@ -100,7 +100,7 @@ R read, C create, U update, A approve, – none.
 
 | Role | Users and roles | Organisation and departments | Modules, services, routing | Patient demographics | Patient merge | Audit log |
 | --- | --- | --- | --- | --- | --- | --- |
-| Super Admin | RCU | RCU | RCU | – | – | R |
+| Super Admin | RCUA | RCUA | RCUA | RCUA | RCUA | R |
 | Hospital Admin | RCU | RCU | RCU | R | RA | R (own hospital) |
 | Receptionist | – | R | R | RCU | C (request) | – |
 | Doctor | – | R | R | R | C (request) | – |
@@ -126,6 +126,7 @@ R read, C create, U update, A approve, – none.
 
 | Role | Allergies and history | Insurance details | Emergency access |
 | --- | --- | --- | --- |
+| Super Admin | RCUA | RCUA | RCUA |
 | Hospital Admin | – | R | R and review |
 | Receptionist | C (unverified) | RCU | – |
 | Clinical Reviewer | – | – | R and review |
@@ -142,7 +143,7 @@ R read, C create, U update, A approve, – none.
 
 | Role | Appointments | Visits | Queue | Encounters and notes | Orders | Results and reports | Dispensing | Billing | Insurance | Work items |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Super Admin | – | – | – | – | – | – | – | – | – | – |
+| Super Admin | RCUA | RCUA | RCUA | RCUA | RCUA | RCUA | RCUA | RCUA | RCUA | RCUA |
 | Hospital Admin | R | R | – | – | – | – | – | R | R | R |
 | Receptionist | RCU | RC | U | – | – | – | – | RC | R | RC |
 | Doctor | R | RCU | U | RCUA | RCU | R | R | – | – | RCU |
@@ -165,7 +166,7 @@ Approved by the project owner with the module data specification; hospital manag
 
 | Role | Prices | Payments | Approvals | Stock | Admissions | Settings |
 | --- | --- | --- | --- | --- | --- | --- |
-| Super Admin | RCU | – | – | – | – | RCU |
+| Super Admin | RCUA | RCUA | RCUA | RCUA | RCUA | RCUA |
 | Hospital Admin | RCU | R | RCA | RA | RA | RCU |
 | Receptionist | R | RC | RC | – | RC | – |
 | Doctor | R | – | – | – | RCU | – |
@@ -185,6 +186,7 @@ Officer, HR Executive and Accountant, each for one or more branches.
 
 | Role | Blood | Staff | Quality | Finance | Feedback |
 | --- | --- | --- | --- | --- | --- |
+| Super Admin | RCUA | RCUA | RCUA | RCUA | RCUA |
 | Hospital Admin | R | RCUA | RCUA | RA | RCUA |
 | Receptionist | – | – | – | – | RC |
 | Doctor | RC | – | RC | – | – |

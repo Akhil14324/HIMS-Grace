@@ -4,8 +4,8 @@ import { randomUUID } from "node:crypto";
 import { recordAudit } from "@/modules/audit/service";
 import { getDb } from "@/server/db/client";
 
-import type { Action, Resource } from "./catalogue";
-import { covers, grantsFor, patientWhere, type Access, type Grant, type Target } from "./policy";
+import { ACTION_LETTERS, type Action, type Resource } from "./catalogue";
+import { covers, everywhere, grantsFor, patientWhere, type Access, type Grant, type Target } from "./policy";
 
 export interface Actor {
   userId: string;
@@ -67,8 +67,10 @@ export async function loadActor(userId: string, sessionId: string | null = null)
       departmentId: a.departmentId,
     })));
 
+  if (grants.some((g) => g.role === "SUPER_ADMIN" && g.scope === "INSTALLATION")) grants.push(...await everyDepartment());
+
   // A grant dies with the right to invoke it, for example when the role is revoked.
-  const branches = grantsFor(grants, "emergency-access", "create").map((g) => g.branchId!);
+  const branches = grantsFor(grants, "emergency-access", "create").flatMap((g) => g.branchId ?? []);
   const emergency = branches.length
     ? await db.emergencyAccess.findMany({
         where: { userId, branchId: { in: branches }, endedAt: null, expiresAt: { gt: now } },
@@ -77,6 +79,19 @@ export async function loadActor(userId: string, sessionId: string | null = null)
     : [];
 
   return { userId, sessionId, requestId: randomUUID(), grants, emergencyPatientIds: emergency.map((e) => e.patientId) };
+}
+
+/**
+ * A Super Admin reaches every record already. Work that happens in a department (a queue, a ward, a
+ * laboratory) also asks which one the person belongs to: a Super Admin belongs to all that are open.
+ * These come after the installation-wide grants, which filters look at first.
+ */
+async function everyDepartment(): Promise<Grant[]> {
+  const departments = await getDb().department.findMany({
+    where: { isActive: true, branch: { isActive: true, hospital: { isActive: true } } }, select: { id: true, branchId: true }, orderBy: [{ branch: { hospital: { name: "asc" } } }, { branch: { code: "asc" } }, { code: "asc" }],
+  });
+  return departments.flatMap((d) => [...PATIENT_BOUND, "patient-merge" as const, "stock" as const].flatMap((resource) => Object.values(ACTION_LETTERS).map((action): Grant => (
+    { role: "SUPER_ADMIN", resource, action, scope: "ASSIGNED", hospitalId: null, branchId: d.branchId, departmentId: d.id }))));
 }
 
 /** A yes/no answer for showing or hiding things. It records nothing and protects nothing. */
@@ -158,7 +173,7 @@ export async function requireAtBranch(actor: Actor, resource: Resource, action: 
 /** Branches in which the person holds a permission, for choosing one and for filtering lists. */
 export async function branchesWith(actor: Actor, resource: Resource, action: Action) {
   const grants = grantsFor(actor.grants, resource, action);
-  const all = grants.some((g) => g.scope === "INSTALLATION");
+  const all = everywhere(grants);
   return getDb().branch.findMany({
     where: { isActive: true, ...(all ? {} : { OR: [
       { hospitalId: { in: grants.filter((g) => g.scope === "HOSPITAL").map((g) => g.hospitalId!) } },
@@ -171,7 +186,7 @@ export async function branchesWith(actor: Actor, resource: Resource, action: Act
 /** Hospitals a permission reaches, whatever the scope: a Billing Head's is the hospital of their branch. */
 export async function hospitalsWith(actor: Actor, resource: Resource, action: Action) {
   const grants = grantsFor(actor.grants, resource, action);
-  const all = grants.some((g) => g.scope === "INSTALLATION");
+  const all = everywhere(grants);
   const rows = await getDb().hospital.findMany({
     where: { isActive: true, ...(all ? {} : { OR: [
       { id: { in: grants.filter((g) => g.scope === "HOSPITAL").map((g) => g.hospitalId!) } },

@@ -105,7 +105,7 @@ New resources: `price`, `payment`, `approval`, `stock`, `admission`. R read, C c
 | Doctor | R | – | – | – | – | RCU |
 | Nurse | – | – | – | – | R | RU |
 
-Super Admin still has no access to patients or their bills. An approval counts only within that role's
+Super Admin had no access to patients or their bills until 2026-12-28, when the owner gave the role everything. An approval counts only within that role's
 `approval_limit`.
 
 ## 7. Tests that must pass before wave 2

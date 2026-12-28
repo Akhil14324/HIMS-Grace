@@ -3,7 +3,7 @@ import "server-only";
 
 import type { AdmissionKind, Prisma } from "@/generated/prisma/client";
 import { Invalid, text } from "@/modules/access/errors";
-import { visitWhere } from "@/modules/access/policy";
+import { everywhere, grantsFor, visitWhere } from "@/modules/access/policy";
 import { authorize, permits, requireAtBranch, requirePermission, type Actor } from "@/modules/access/service";
 import { requireDoctor } from "@/modules/appointments/availability";
 import { addDays, isDate, localParts } from "@/modules/appointments/policy";
@@ -61,7 +61,8 @@ export async function adviseAdmission(actor: Actor, input: Advice) {
   const priority = input.priority === "URGENT" || input.priority === "EMERGENCY" ? input.priority : "ROUTINE";
   const [departmentId, doctorId] = [input.departmentId || encounter.departmentId, input.doctorId || actor.userId];
   if (!(await openDepartments([encounter.branchId])).some((d) => d.id === departmentId)) throw new Invalid("Choose a department of this branch.");
-  await requireDoctor(departmentId, doctorId);
+  // A Super Admin may write the advice without being a doctor; the desk then chooses who treats the patient.
+  if (doctorId !== actor.userId || !everywhere(grantsFor(actor.grants, "admission", "create"))) await requireDoctor(departmentId, doctorId);
   if (input.bedTypeId && !(uuid(input.bedTypeId) && await getDb().bedType.count({ where: { id: input.bedTypeId, isActive: true, hospital: { branches: { some: { id: encounter.branchId } } } } }))) {
     throw new Invalid("Choose a bed type of this hospital.");
   }

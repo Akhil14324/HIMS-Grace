@@ -239,7 +239,7 @@ describe("consent and privacy", () => {
     const policy = await draft();
     const { id } = await register(mine.desk);
     await expect(consents.recordConsent(mine.desk, id, answer(policy.purpose, "GIVEN"))).rejects.toThrow(/approved wording/);
-    await expect(consents.changePolicy(root, policy.id, "approve")).rejects.toThrow(AccessDenied);
+    await expect(consents.changePolicy(root, policy.id, "approve")).rejects.toThrow(/different person/);
     await expect(consents.draftPolicy(mine.admin, { purpose: "X", version: "1", title: "X", statement: "X", isNotice: false })).rejects.toThrow(AccessDenied);
     await consents.changePolicy(mine.admin, policy.id, "approve");
     await expect(db().consentPolicy.update({ where: { id: policy.id }, data: { statement: "Changed" } })).rejects.toThrow();
@@ -323,7 +323,7 @@ describe("patient directory", () => {
     expect((await patients.browsePatients(mine.desk, { q: family, branchId: theirs.branchId })).total).toBe(0);
     expect((await patients.browsePatients(mine.desk, { q: family, status: "MERGED", sex: "nonsense" })).total).toBe(21);
     expect((await patients.browsePatients(mine.nurse, { q: family })).total).toBe(0);
-    await expect(patients.browsePatients(root)).rejects.toThrow(AccessDenied);
+    await expect(patients.browsePatients(await actor("STORE_KEEPER", { branchId: mine.branchId }))).rejects.toThrow(AccessDenied);
     const entries = await db().auditLog.findMany({ where: { actorId: mine.desk.userId, action: "patient.search" } });
     expect(JSON.stringify(entries.map((e) => e.metadata))).not.toContain(family);
   }, 30_000);

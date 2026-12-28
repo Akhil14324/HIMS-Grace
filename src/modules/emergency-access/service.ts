@@ -2,7 +2,7 @@
 import "server-only";
 
 import type { ReviewOutcome } from "@/generated/prisma/client";
-import { grantsFor, EMERGENCY_ACCESS_HOURS } from "@/modules/access/policy";
+import { everywhere, grantsFor, EMERGENCY_ACCESS_HOURS } from "@/modules/access/policy";
 import { authorize, type Actor } from "@/modules/access/service";
 import { recordAudit } from "@/modules/audit/service";
 import { resolvePatientId } from "@/modules/patients/service";
@@ -16,6 +16,7 @@ const patient = { select: { uhid: true, givenName: true, familyName: true } };
 
 export async function invokeEmergencyAccess(actor: Actor, uhid: string, reason: string): Promise<Result> {
   const { grants } = await authorize(actor, "emergency-access", "create");
+  if (everywhere(grants)) return fail("You can open every patient already. Emergency access is for people who cannot.");
   const why = reason.trim();
   if (why.length < 10 || why.length > 500) return fail("Give a reason of 10 to 500 characters.");
   const patientId = await resolvePatientId(uhid);
@@ -74,7 +75,7 @@ export async function listForReview(actor: Actor) {
     where: {
       reviewedAt: null,
       userId: { not: actor.userId },
-      branch: { hospitalId: { in: grants.map((g) => g.hospitalId!) } },
+      ...(everywhere(grants) ? {} : { branch: { hospitalId: { in: grants.map((g) => g.hospitalId!) } } }),
     },
     select: {
       id: true, reason: true, startedAt: true, expiresAt: true, endedAt: true, patient,
@@ -90,11 +91,11 @@ export async function reviewEmergencyAccess(actor: Actor, id: string, outcome: R
   if (outcome !== "JUSTIFIED" && outcome !== "NOT_JUSTIFIED") return fail("Choose an outcome.");
   const text = note.trim().slice(0, 500);
   if (outcome === "NOT_JUSTIFIED" && !text) return fail("Say why it was not justified.");
-  const hospitals = grantsFor(grants, "emergency-access", "approve").map((g) => g.hospitalId!);
+  const place = everywhere(grants) ? {} : { branch: { hospitalId: { in: grantsFor(grants, "emergency-access", "approve").map((g) => g.hospitalId!) } } };
 
   return getDb().$transaction(async (tx) => {
     const row = await tx.emergencyAccess.findFirst({
-      where: { id, reviewedAt: null, userId: { not: actor.userId }, branch: { hospitalId: { in: hospitals } } },
+      where: { id, reviewedAt: null, userId: { not: actor.userId }, ...place },
     });
     if (!row) return fail("That entry is not waiting for your review.");
     const now = new Date();

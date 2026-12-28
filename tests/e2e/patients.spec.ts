@@ -177,16 +177,20 @@ test("a Hospital Admin reaches patients and the merge queue from the sidebar, wi
   await expect(page.getByRole("heading", { level: 1, name: "Merge requests" })).toBeVisible();
 });
 
-test("the Super Admin is told why, instead of being shown a placeholder", async ({ page }) => {
-  await signInAndEnrol(page, account("LISTSUPER"));
+test("someone without patient access is told why, instead of being shown a placeholder", async ({ page }) => {
+  await signIn(page, "ROLE_STORE_KEEPER");
   await sidebar(page).click();
   await expect(page.getByText("No access for your role")).toBeVisible();
   await expect(page.getByText("Not implemented")).toHaveCount(0);
-  await page.getByRole("link", { name: "Create those accounts in Users and roles" }).click();
-  await expect(page).toHaveURL(/\/administration\/users$/);
-  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Dashboard" }).click();
-  await page.getByRole("link", { name: "Register patient" }).click();
-  await expect(page.getByText("No access for your role")).toBeVisible();
+});
+
+test("the Super Admin opens patients and may register one", async ({ page }) => {
+  await signInAndEnrol(page, account("LISTSUPER"));
+  await sidebar(page).click();
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page.getByText("No access for your role")).toHaveCount(0);
+  await page.goto("/patients/new");
+  await expect(page.getByRole("button", { name: /^Register/ }).first()).toBeVisible();
 });
 
 test("a closed record and a missing one look the same", async ({ page }) => {

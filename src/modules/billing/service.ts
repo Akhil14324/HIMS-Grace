@@ -3,6 +3,7 @@ import "server-only";
 
 import { Prisma, type ApprovalKind, type PaymentMode } from "@/generated/prisma/client";
 import { Invalid, text } from "@/modules/access/errors";
+import { everywhere, grantsFor } from "@/modules/access/policy";
 import { requireAtBranch, type Actor } from "@/modules/access/service";
 import { recordAudit } from "@/modules/audit/service";
 import { announce } from "@/modules/events/service";
@@ -211,8 +212,10 @@ async function billFor(tx: Tx, accountId: string, amount: Amount, billId?: strin
 /** Tells what this person may approve at a branch, from the limits of the roles they hold in its hospital. */
 export async function approvalLimits(tx: Tx, actor: Actor, branchId: string) {
   const branch = await tx.branch.findUniqueOrThrow({ where: { id: branchId }, select: { hospitalId: true } });
+  // A Super Admin has no limit. Nobody decides their own request all the same.
+  if (everywhere(grantsFor(actor.grants, "approval", "approve"))) return () => true;
   const roles = [...new Set(actor.grants.filter((g) => g.resource === "approval" && g.action === "approve"
-    && (g.scope === "INSTALLATION" || (g.scope === "HOSPITAL" ? g.hospitalId === branch.hospitalId : g.branchId === branchId))).map((g) => g.role))];
+    && (g.scope === "HOSPITAL" ? g.hospitalId === branch.hospitalId : g.branchId === branchId)).map((g) => g.role))];
   const limits = await tx.approvalLimit.findMany({ where: { hospitalId: branch.hospitalId, roleCode: { in: roles } } });
   // A role with no row may approve nothing: limits are given, never assumed.
   return (request: { kind: ApprovalKind; amount: Amount; percent: Amount | null }) => limits.some((l) => l.kind === request.kind &&

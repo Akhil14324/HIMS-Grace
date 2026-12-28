@@ -19,7 +19,7 @@ confirmed it (D5).**
 | Insurance | No orders or results until they can be limited to a claim |
 | Task lists | Reception, billing and insurance: tasks they raised or their department's |
 | Reception, billing, insurance, hospital administrators | Patient demographics across all branches (D1); visits and tasks only within their scope |
-| Super Admin | No patient access |
+| Super Admin | Everything, in every hospital and department (owner, 2026-12-28) |
 | Writes | Clinical and department roles need an existing care relationship with the patient |
 | Queries | Filtered inside the database, never after fetching |
 | Audit | Patient search, view and lists, refusals, emergency access. IDs and counts, never what was typed |
