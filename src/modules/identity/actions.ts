@@ -79,6 +79,9 @@ export async function finishPasskeyCheckAction(response: AuthenticationResponseJ
 }
 
 export async function signOutAction(): Promise<void> {
-  await identity.signOut();
-  redirect("/sign-in");
+  redirect(await identity.signOut());
+}
+
+export async function openLoginAction(userId: string) {
+  return identity.openLogin(String(userId));
 }

@@ -130,10 +130,15 @@ model Session {
   /// The one outstanding passkey challenge; cleared when used.
   webauthnChallenge String?
   webauthnIssuedAt  DateTime? @db.Timestamptz(3)
+  /// A staff login that a Super Admin opened: their own session, which ends this one when it ends.
+  openedFromId      String?   @db.Uuid
   user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  openedFrom        Session?  @relation("OpenedFrom", fields: [openedFromId], references: [id], onDelete: Cascade)
+  opened            Session[] @relation("OpenedFrom")
 
   @@index([userId])
   @@index([expiresAt])
+  @@index([openedFromId])
   @@map("session")
 }
 

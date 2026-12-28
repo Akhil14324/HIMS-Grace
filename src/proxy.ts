@@ -1,5 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
+import { LOGIN_COOKIE, LOGIN_TIMING } from "@/modules/identity/tab-login";
+
 /**
  * Content-Security-Policy with a new nonce for each request, so that only scripts this server put
  * in the page can run. Next.js reads the nonce from the request header and adds it to its scripts.
@@ -27,6 +29,9 @@ export function proxy(request: NextRequest) {
   headers.set("Content-Security-Policy", policy);
   const response = NextResponse.next({ request: { headers } });
   response.headers.set("Content-Security-Policy", policy);
+  // Which login this page is for, as in server/staff-login.ts, so that the tab can check it is its own.
+  const login = request.headers.get("sec-fetch-mode") === "navigate" ? request.cookies.get(LOGIN_COOKIE)?.value ?? "" : "";
+  if (/^[0-9a-f-]*$/i.test(login)) response.headers.set("Server-Timing", `${LOGIN_TIMING};desc="${login}"`);
   return response;
 }
 

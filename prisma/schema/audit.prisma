@@ -17,6 +17,8 @@ model AuditLog {
   occurredAt DateTime     @default(now()) @db.Timestamptz(3)
   actorId    String?      @db.Uuid
   sessionId  String?      @db.Uuid
+  /// The Super Admin who did it with the login of `actorId`.
+  openedById String?      @db.Uuid
   action     String
   outcome    AuditOutcome
   entityType String

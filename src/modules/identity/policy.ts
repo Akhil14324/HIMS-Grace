@@ -51,6 +51,8 @@ export interface AccountState {
   hasPasskey?: boolean;
   passkeyVerified?: boolean;
   roleCodes: string[];
+  /** A staff login opened by a Super Admin, who has finished their own steps. */
+  openedBy?: { id: string; name: string };
 }
 
 /** A passkey-only account whose session has had the password but not the passkey. */
@@ -61,6 +63,7 @@ export const passkeyPending = (account: AccountState, enforced: boolean): boolea
 export function requiredStep(
   account: AccountState, enforced = true,
 ): "/verify-passkey" | "/change-password" | "/set-up-mfa" | null {
+  if (account.openedBy) return null;
   // First, so a password alone cannot change the password or add another second factor.
   if (passkeyPending(account, enforced)) return "/verify-passkey";
   if (account.mustChangePassword) return "/change-password";

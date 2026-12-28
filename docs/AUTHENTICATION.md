@@ -88,3 +88,17 @@ Create Prisma connections only with `createAdapter()` (`src/server/db/adapter.ts
 a server set to India time stores every timestamp 5½ hours early. This affected the step 2b seed;
 the seeded rows in `hims_dev` were corrected. Two audit entries written before the fix remain
 5½ hours early, because audit records cannot be edited.
+
+## Staff logins opened by a Super Admin
+
+- `openLogin` makes a `session` row for the staff member with `openedFromId` set to the Super Admin's session. Its token is
+  never given out. It is valid only together with that sign-in, so signing out, timing out or losing the Super Admin role ends it.
+- Tabs share cookies, so each request names its login: the `x-hims-login` header on what a page fetches, and the ten-second
+  `hims_login` cookie for opening a page (`src/server/staff-login.ts`). The value is an ID, not a secret.
+- Every page checks that it was served for the login its tab remembers, and otherwise hides itself and opens again
+  (`src/modules/identity/tab-login.ts`). `src/instrumentation-client.ts` does it for pages Next.js sends without our layout.
+- A login that cannot be used gives "This login is closed", never the Super Admin's own in its place.
+- Refused: another Super Admin's login, an account that is switched off, opening one login from another, and, inside an opened
+  login, changing the password, the second step or giving an AI connector access.
+- `audit_log.openedById` names the Super Admin beside `actorId` on everything done there.
+- The setting `security.openLogins` switches it off, which also ends the logins that are open.

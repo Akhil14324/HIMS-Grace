@@ -10,7 +10,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { requireActor } from "@/modules/access/current";
 import { permits } from "@/modules/access/service";
-import { requireUser } from "@/modules/identity/service";
+import { OpenLogin } from "@/modules/identity/components/open-login";
+import { mayOpenLogins, requireUser } from "@/modules/identity/service";
 import * as actions from "@/modules/users/actions";
 import { listPendingRoles, listUsers } from "@/modules/users/service";
 
@@ -21,6 +22,8 @@ export default async function UsersPage({ searchParams }: PageProps<"/administra
   const actor = await requireActor();
   if (!permits(actor, "user", "read")) notFound();
   const { q, status } = await searchParams;
+  const me = await requireUser();
+  const opens = await mayOpenLogins(me);
   const query = typeof q === "string" ? q : "";
   const state = typeof status === "string" ? status : "";
   const users = await listUsers(actor, query, state);
@@ -81,7 +84,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/administra
             {users.map((u) => (
               <li key={u.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
                 <Link className="underline" href={`/administration/users/${u.id}`}>{u.name}</Link>
-                <span className="text-muted-foreground">{u.employeeId} · {u.status.toLowerCase()}</span>
+                <span className="flex flex-wrap items-center gap-3 text-muted-foreground">{u.employeeId} · {u.status.toLowerCase()}{opens && u.status === "ACTIVE" && u.id !== me.id && <OpenLogin userId={u.id} name={u.name} />}</span>
               </li>
             ))}
           </ul>

@@ -44,7 +44,7 @@ export default async function AuditPage({ searchParams }: PageProps<"/administra
               {rows.map((r) => (
                 <TableRow key={r.id}>
                   <TableCell>{dateTimeIn(r.occurredAt, "Asia/Kolkata")}</TableCell>
-                  <TableCell>{r.actor ? <>{r.actor.name}<span className="block text-xs text-muted-foreground">{r.actor.employeeId}</span></> : "Not signed in"}</TableCell>
+                  <TableCell>{r.actor ? <>{r.actor.name}<span className="block text-xs text-muted-foreground">{r.actor.employeeId}{r.openedBy && `, login opened by ${r.openedBy.name} (${r.openedBy.employeeId})`}</span></> : "Not signed in"}</TableCell>
                   <TableCell className="font-mono text-xs">{r.action}</TableCell>
                   <TableCell><Badge variant={r.outcome === "SUCCESS" ? "outline" : "destructive"}>{words(r.outcome)}</Badge></TableCell>
                   <TableCell className="max-w-md whitespace-normal break-all text-xs">{words(r.entityType)} {r.entityId ?? ""}{r.metadata && <span className="block text-muted-foreground">{JSON.stringify(r.metadata)}</span>}</TableCell>

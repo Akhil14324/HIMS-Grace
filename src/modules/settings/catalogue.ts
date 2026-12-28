@@ -98,6 +98,7 @@ export const SETTINGS = define({
   "feedback.urgentHours": { group: "Feedback", label: "Answer an urgent complaint within (hours)", type: "integer", default: 24, min: 1, max: 720, scope: "hospital" },
 
   "security.idleMinutes": { group: "Security", label: "Sign out after this many idle minutes", type: "integer", default: 15, min: 2, max: 120, scope: "installation" },
+  "security.openLogins": { group: "Security", label: "A Super Admin may open staff logins without a password", help: "Switch this off before real patients unless the hospital agrees. The audit log names both people.", type: "boolean", default: true, scope: "installation" },
   "security.passwordDays": { group: "Security", label: "Password must be changed after (days)", help: "0 means never.", type: "integer", default: 0, min: 0, max: 365, scope: "installation" },
 });
 

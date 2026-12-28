@@ -83,9 +83,9 @@ async function find(actor: Actor, filter: AuditFilter, take: number, timezone: s
     orderBy: { id: "desc" }, take,
   });
   const people = new Map((await getDb().user.findMany({
-    where: { id: { in: [...new Set(rows.flatMap((r) => r.actorId ?? []))] } }, select: { id: true, name: true, employeeId: true },
+    where: { id: { in: [...new Set(rows.flatMap((r) => [r.actorId ?? [], r.openedById ?? []].flat()))] } }, select: { id: true, name: true, employeeId: true },
   })).map((u) => [u.id, u]));
-  return rows.map((r) => ({ ...r, actor: r.actorId ? people.get(r.actorId) ?? null : null }));
+  return rows.map((r) => ({ ...r, actor: r.actorId ? people.get(r.actorId) ?? null : null, openedBy: r.openedById ? people.get(r.openedById) ?? null : null }));
 }
 
 /** One page, newest first. There is no total: counting years of entries would be slow. */
@@ -101,7 +101,7 @@ export async function exportAudit(actor: Actor, filter: AuditFilter, timezone = 
     action: "audit.exported", outcome: "SUCCESS", entityType: "audit_log", actorId: actor.userId, sessionId: actor.sessionId, requestId: actor.requestId, metadata: { rows: rows.length },
   });
   return toCsv([
-    ["When (UTC)", "Employee ID", "Name", "Action", "Outcome", "Record kind", "Record", "Patient record", "Branch", "Address", "Details"],
-    ...rows.map((r) => [r.occurredAt.toISOString(), r.actor?.employeeId, r.actor?.name, r.action, r.outcome, r.entityType, r.entityId, r.patientId, r.branchId, r.ipAddress, r.metadata ? JSON.stringify(r.metadata) : ""]),
+    ["When (UTC)", "Employee ID", "Name", "Login opened by", "Action", "Outcome", "Record kind", "Record", "Patient record", "Branch", "Address", "Details"],
+    ...rows.map((r) => [r.occurredAt.toISOString(), r.actor?.employeeId, r.actor?.name, r.openedBy?.employeeId, r.action, r.outcome, r.entityType, r.entityId, r.patientId, r.branchId, r.ipAddress, r.metadata ? JSON.stringify(r.metadata) : ""]),
   ]);
 }
