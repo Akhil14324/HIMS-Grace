@@ -11,6 +11,7 @@ import { settingOf } from "@/modules/settings/service";
 import { getAuth } from "@/server/auth";
 import { getDb } from "@/server/db/client";
 import { getAuthEnv } from "@/server/env";
+import { agentUser } from "@/server/mcp/context";
 
 import {
   isSessionExpired, LOCKOUT_MS, MAX_PASSWORD_ATTEMPTS, MAX_SOURCE_FAILURES, mfaEnforced, newPasswordProblem,
@@ -47,6 +48,9 @@ export const getCurrentUser = cache(() => readSession(true));
 export const peekCurrentUser = cache(() => readSession(false));
 
 async function readSession(touch: boolean): Promise<CurrentUser | null> {
+  // A tool call from a connected AI app, already checked against its token (server/mcp/oauth.ts).
+  const agent = agentUser();
+  if (agent) return agent;
   // Read the request first: that marks the page as per-request, so a build never needs the
   // sign-in settings.
   const requestHeaders = await headers();
