@@ -1,6 +1,6 @@
 # Progress
 
-## Five more modules (2026-12-28; on a branch, not deployed)
+## Five more modules (2026-12-28; live on the demo)
 
 Asked for by the owner, who left four questions open. Built with the starting answers given then: blood is stored, not
 collected; no payroll; a file for the accountant instead of full accounting. `tests/db/operations.test.ts` covers them.
