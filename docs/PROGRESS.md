@@ -1,6 +1,6 @@
 # Progress
 
-## The Super Admin reaches everything (2026-12-28; on a branch, not deployed)
+## The Super Admin reaches everything (2026-12-28; live on the demo)
 
 Decided by the owner; it replaces the rule of 2026-12-24 that a Super Admin opens no patients or bills. The role has every
 permission in every hospital and counts as a member of every open department (`everyDepartment` in `access/service.ts`).
@@ -12,7 +12,7 @@ Someone who works in several branches now registers in the one the header shows.
 **Before real use:** a Super Admin can now write prescriptions and sign reports in their own name without being a doctor.
 The hospital has to decide who may hold this role.
 
-## A Super Admin opens staff logins (2026-12-28; on a branch, not deployed)
+## A Super Admin opens staff logins (2026-12-28; live on the demo)
 
 Administration, Users and roles, "Open login": the staff member's login opens in a new tab without a password, with exactly
 their permissions, while the Super Admin stays signed in. Several can be open at once. How it works and what it refuses:
