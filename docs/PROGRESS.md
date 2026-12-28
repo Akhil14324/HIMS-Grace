@@ -1,6 +1,6 @@
 # Progress
 
-## Gaps found by walking one patient through (2026-12-27; on a branch, not deployed)
+## Gaps found by walking one patient through (2026-12-27; on the hosted demonstration since 2026-12-28)
 
 A kidney stone was only the example: each of these concerns every specialty. `tests/db/real-life.test.ts` covers them.
 

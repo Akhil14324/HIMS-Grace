@@ -63,5 +63,5 @@ lists. The blueprint has demonstration values to use until then.
 
 - The routing screen cannot set teams or required documents.
 - `outbox_event` drives live updates; no messages (SMS, e-mail) are sent.
-- The hosted demonstration has them, but not yet what [PROGRESS.md](PROGRESS.md) lists first.
+- The hosted demonstration has them, and what [PROGRESS.md](PROGRESS.md) lists first since 2026-12-28.
 - Never put a filter that may be an empty `OR: []` inside an `AND`: Prisma drops it and every row matches.
