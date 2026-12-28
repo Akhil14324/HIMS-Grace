@@ -1,5 +1,24 @@
 # Progress
 
+## Live workflow check of service requests (2026-12-28; hosted demonstration, commit `080082d`)
+
+One fictional patient (`HSP-000187`, encounter `E26-0001568`) was taken through by hand on the live site.
+Steps 1 to 6 were confirmed by reading the hosted database (SELECT only); step 7 is the tester's report.
+
+| Step | Request | Result |
+| --- | --- | --- |
+| 1. Walk-in check-in (2026-12-26, release `200be21`) | | Passed |
+| 2. Doctor orders blood count (Urgent) and chest X-ray (Routine) | `SR26-0000019`, `SR26-0000020` | Passed |
+| 3. Counter payment, sample, results, pathologist's signature | `SR26-0000019` | Passed |
+| 4. Radiology refuses with a reason; charge reversed | `SR26-0000020` | Passed |
+| 5. Doctor cancels before work starts; charge reversed | `SR26-0000021` | Passed |
+| 6. Theatre booking blocked until the assessment is done; hold and resume | `SR26-0000022` | Passed |
+| 7. Doctor sees the result, outcomes and reasons | | Passed (as reported) |
+
+Not covered: department manager assignment, required-document ticks, requests with no department to route to,
+insurance pre-authorisation, rejecting a sample, and pharmacy (medicines are now prescriptions).
+The consultation was left in progress.
+
 ## Gaps found by walking one patient through (2026-12-27; on a branch, not deployed)
 
 A kidney stone was only the example: each of these concerns every specialty. `tests/db/real-life.test.ts` covers them.
